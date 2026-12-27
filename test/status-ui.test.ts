@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { createServer } from "node:http"
+import { createServer, type Server } from "node:http"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -36,11 +36,22 @@ async function findFreePort(): Promise<number> {
   })
 }
 
+/** Close a listening HTTP test server idempotently so failed assertions never leak open handles. */
+async function closeHttpServer(srv: Server): Promise<void> {
+  if (!srv.listening) return
+  await new Promise<void>((resolveClose) => {
+    srv.closeAllConnections?.()
+    srv.close(() => resolveClose())
+  })
+}
+
 const PKG_ROOT = resolve(import.meta.dirname, "../..")
 const MONOREPO_ROOT = resolve(PKG_ROOT, "../..")
 const HAS_MONOREPO_TOKENS = existsSync(join(MONOREPO_ROOT, DESIGN_TOKENS_REL_PATH))
 
 function resolveUiTestRepoRoot(tempDir: string): string {
+  // Never synthesize a partial tokens.json when running outside the monorepo: let
+  // buildDesignTokenCss fall back to the build-time bundled dist/assets/tokens.css.
   return HAS_MONOREPO_TOKENS ? MONOREPO_ROOT : tempDir
 }
 
@@ -402,13 +413,14 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       res.end()
     })
     await new Promise<void>((resolve) => sib.listen(0, UI_BIND_HOST, () => resolve()))
-    const sibUrl = `http://127.0.0.1:${(sib.address() as { port: number }).port}`
-
-    const logger = createLogger({ name: "wotter-cockpits-test", logDir: join(dir, "logs"), console: false })
-    const ui = await startStatusUiServer({ config: loaded.config, logger, env })
-    assert.ok(ui)
+    let ui: Awaited<ReturnType<typeof startStatusUiServer>> = null
 
     try {
+      const sibUrl = `http://127.0.0.1:${(sib.address() as { port: number }).port}`
+      const logger = createLogger({ name: "wotter-cockpits-test", logDir: join(dir, "logs"), console: false })
+      ui = await startStatusUiServer({ config: loaded.config, logger, env })
+      assert.ok(ui)
+
       // wotter registered itself in cmoniq-tools.json with fast /healthz (strictly from inside wotter).
       const regEntry = readCmoniqToolsRegistry(registryPath).tools["wotter"]
       assert.equal(regEntry?.uiUrl, `http://127.0.0.1:${port}`)
@@ -432,14 +444,46 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       assert.deepEqual(expanded.available, [{ tool: "rattorney", label: "Rattorney", url: sibUrl }])
 
       // Shrink when sibling stops.
-      await new Promise<void>((resolve) => {
-        sib.closeAllConnections?.()
-        sib.close(() => resolve())
-      })
+      await closeHttpServer(sib)
       const shrunk = (await (await fetch(`http://127.0.0.1:${port}/api/cockpits?refresh=1`)).json()) as {
         available: Array<{ tool: string; label: string; url: string }>
       }
       assert.deepEqual(shrunk.available, [])
+    } finally {
+      await closeHttpServer(sib)
+      await ui?.close()
+    }
+  })
+
+  it("starts the Service Cockpit from bundled tokens.css when repoRoot has no tokens.json", async () => {
+    const dir = makeTempDir()
+    const port = await findFreePort()
+    const registryPath = join(dir, "cmoniq-tools.json")
+    const env: NodeJS.ProcessEnv = { CMONIQ_TOOLS_FILE: registryPath }
+    const cfgPath = join(dir, "config.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        repoRoot: dir,
+        pollIntervalSeconds: 60,
+        uiPort: port,
+        stateDir: join(dir, "state"),
+        targets: [{ name: "pkg-wotter", kind: "package-build", packageDir: PKG_ROOT }],
+      }),
+    )
+    const loaded = loadConfig(cfgPath)
+    assert.equal(loaded.ok, true)
+
+    const logger = createLogger({ name: "wotter-bundled-tokens-test", logDir: join(dir, "logs"), console: false })
+    const ui = await startStatusUiServer({ config: loaded.config, logger, env, registerUi: false })
+    assert.ok(ui)
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/`)
+      assert.equal(res.status, 200)
+      const html = await res.text()
+      assert.match(html, /--wot-bg:/)
+      assert.match(html, /--wot-radius-sm:/)
+      assert.match(html, /--wot-shadow-topbar:/)
     } finally {
       await ui.close()
     }
