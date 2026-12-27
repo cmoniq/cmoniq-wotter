@@ -97,10 +97,13 @@ describe("SRQ-WOT-003: wotter serve interval loop, unchanged-failure suppression
     assert.equal(recovered.results[0]?.action, "updated")
   })
 
-  it("wires .rattorney/land.json to wotter update and retires legacy rebuild/refresh scripts", () => {
+  it("wires .rattorney/land.json to wotter update and retires legacy rebuild/refresh scripts", (t) => {
     const repoRoot = resolve(import.meta.dirname, "../../../..")
     const landPath = join(repoRoot, ".rattorney", "land.json")
-    if (!existsSync(landPath)) return
+    if (!existsSync(landPath)) {
+      t.skip("monorepo .rattorney/land.json not present in standalone repository")
+      return
+    }
     const land = JSON.parse(readFileSync(landPath, "utf8")) as { after?: string[]; after_unlocked?: string[] }
     const postLand = [...(land.after ?? []), ...(land.after_unlocked ?? [])]
     assert.equal(

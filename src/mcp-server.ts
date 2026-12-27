@@ -4,7 +4,7 @@
  * Speaks newline-delimited JSON-RPC 2.0 over stdin/stdout and exposes strictly the 5 tools in
  * `mcp-tools.ts` (`wotter_discover`, `wotter_status`, `wotter_plan`, `wotter_apply`, `wotter_toggle`).
  */
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
@@ -63,13 +63,22 @@ export interface WotterMcpDeps {
 const NOTIFICATION_METHODS = new Set(["notifications/initialized", "notifications/cancelled"])
 
 function readWotterVersion(): string {
-  try {
-    const pkgPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json")
-    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version?: string }
-    return typeof pkg.version === "string" ? pkg.version : "0.1.0"
-  } catch {
-    return "0.1.0"
+  let cursor = dirname(fileURLToPath(import.meta.url))
+  for (let depth = 0; depth <= 3; depth += 1) {
+    const candidate = join(cursor, "package.json")
+    if (existsSync(candidate)) {
+      try {
+        const parsed = JSON.parse(readFileSync(candidate, "utf8")) as { version?: unknown }
+        if (typeof parsed.version === "string" && parsed.version.trim().length > 0) return parsed.version.trim()
+      } catch {
+        break
+      }
+    }
+    const parent = dirname(cursor)
+    if (parent === cursor) break
+    cursor = parent
   }
+  return "0.0.0"
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -132,7 +141,14 @@ async function dispatchToolCall(
       deps: { ...deps.inspectDeps, env, checkNpmUpdates: Boolean(args.checkUpdates) },
     })
     const targets = await probeHealthTargets(resolved.config, local, { fetchImpl: deps.fetchImpl })
-    const doctor = args.includeDoctor ? runWotterDoctor({ env, configPath }) : undefined
+    const doctor = args.includeDoctor
+      ? runWotterDoctor({
+          env,
+          configPath,
+          explicitConfig: Boolean(deps.explicitConfig),
+          inspectDeps: deps.inspectDeps,
+        })
+      : undefined
     return toolOk({
       mode: resolved.config.mode ?? "user",
       uiUrl: resolved.config.uiPort > 0 ? `http://127.0.0.1:${resolved.config.uiPort}/` : null,

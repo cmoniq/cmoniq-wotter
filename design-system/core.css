@@ -4,6 +4,7 @@
    ========================================================================== */
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html, body {
   margin: 0;
@@ -655,14 +656,17 @@ summary:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: 26px;
-  padding: 0 10px;
+  min-height: 26px;
+  max-inline-size: 100%;
+  padding: 3px 10px;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-weight: 700;
+  line-height: 1.25;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   border: 1.5px solid var(--ink-contour);
   border-left: 3px solid var(--border-control);
   border-radius: var(--radius-sm);
@@ -829,6 +833,7 @@ summary:focus-visible,
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: top;
 }
+.lc-table td { overflow-wrap: anywhere; }
 .lc-table th {
   font-family: var(--font-mono);
   color: var(--text-muted);
@@ -1637,5 +1642,79 @@ summary:focus-visible,
 
 @media (max-width: 880px) {
   .lc-top-bar { grid-template-columns: 1fr; row-gap: var(--space-2); }
-  .lc-button, .lc-chip, .lc-docs-link, .lc-domain-chip { min-height: 44px; min-width: 44px; }
+  .lc-button, .lc-chip, .lc-docs-link, .lc-domain-chip,
+  .lc-seg-btn, .lc-win-tab, .lc-drawer-tab, .lc-crumb, .lc-step-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .lc-drawer-panel { max-inline-size: calc(100vw - 16px); }
+}
+
+@media (max-width: 640px) {
+  /* Opt-in narrow single-column collapse for list/queue cardstock tickets (leaves zoomed canvas nodes untouched). */
+  .lc-card-ticket.is-stackable { flex-direction: column; }
+  .lc-card-ticket.is-stackable .lc-card-stripe {
+    right: 0;
+    bottom: auto;
+    width: auto;
+    height: 6px;
+    border-right: none;
+    border-bottom: 1.5px solid var(--ink-contour);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  }
+  .lc-card-ticket.is-stackable .lc-card-body { padding: 18px 14px 12px; }
+  .lc-card-ticket.is-stackable .lc-card-stub {
+    width: auto;
+    flex: 0 0 auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    border-left: none;
+    border-top: 2px dashed var(--border-strong);
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+    padding: 9px 12px;
+  }
+  .lc-card-ticket.is-stackable .lc-stub-notch { display: none; }
+
+  /* Opt-in mobile stacking for wide operational ledgers using td[data-label]. */
+  .lc-table.is-stackable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .lc-table.is-stackable,
+  .lc-table.is-stackable tbody,
+  .lc-table.is-stackable tr,
+  .lc-table.is-stackable td {
+    display: block;
+    width: 100%;
+  }
+  .lc-table.is-stackable tr {
+    padding: var(--space-3);
+    border-bottom: 2px solid var(--border-strong);
+  }
+  .lc-table.is-stackable tr:last-child { border-bottom: none; }
+  .lc-table.is-stackable td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px var(--space-3);
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .lc-table.is-stackable td:last-child { border-bottom: none; }
+  .lc-table.is-stackable td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
 }

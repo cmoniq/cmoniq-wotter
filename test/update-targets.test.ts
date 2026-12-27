@@ -23,7 +23,7 @@ afterEach(() => {
 })
 
 describe("SRQ-WOT-002: wotter update dependency order, locking, offline deps, settings preservation, busy deferral, and failure isolation", () => {
-  it("runs offline npm ci, updates in dependency order, preserves IDE user settings, and defers busy services", async () => {
+  it("runs offline npm install, updates in dependency order, preserves IDE user settings, and defers busy services", async () => {
     const dir = makeTempDir()
     const repo = join(dir, "repo")
     const stateDir = join(dir, "state")

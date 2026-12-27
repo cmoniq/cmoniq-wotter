@@ -5,8 +5,7 @@
  * under a single-flight lock, verifies post-install health + editor SHA-256 preservation, and
  * delegates runtime toggles to `@cmoniq/cmoniq-ide-adapter` (`applyToolToggle`).
  */
-import { spawn } from "node:child_process"
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { defaultStateDir } from "./config.js"
 import {
@@ -17,7 +16,7 @@ import {
   type PlanAction,
   type PlanStepKind,
 } from "./control-plane-types.js"
-import { defaultCommandRunner, type CommandRunner } from "./exec.js"
+import { defaultCommandRunner, startDetachedProcess, type CommandRunner, type DetachedStarter } from "./exec.js"
 import { formatRefusal } from "./refusal.js"
 import { acquireSingleFlightLock } from "./state-lock.js"
 
@@ -79,25 +78,7 @@ export interface ApplyDeps {
   readonly stateDir?: string
   readonly nowMs?: () => number
   readonly runner?: CommandRunner
-  readonly startDetached?: (command: readonly string[], env: NodeJS.ProcessEnv) => Promise<{ readonly ok: boolean; readonly detail: string }>
-}
-
-async function defaultStartDetached(
-  command: readonly string[],
-  env: NodeJS.ProcessEnv,
-): Promise<{ readonly ok: boolean; readonly detail: string }> {
-  const [exe, ...args] = command
-  if (!exe) return { ok: false, detail: "empty daemon command" }
-  return new Promise((resolveStart) => {
-    try {
-      const child = spawn(exe, args, { detached: true, stdio: "ignore", env })
-      child.once("error", (err) => resolveStart({ ok: false, detail: err.message }))
-      child.unref()
-      setTimeout(() => resolveStart({ ok: true, detail: `started detached pid ${child.pid ?? "unknown"}` }), 150)
-    } catch (err) {
-      resolveStart({ ok: false, detail: err instanceof Error ? err.message : String(err) })
-    }
-  })
+  readonly startDetached?: DetachedStarter
 }
 
 function validateSafePlanId(planId: string): boolean {
@@ -248,10 +229,6 @@ export async function applyControlPlanePlan(
   const stateDir = deps.stateDir ?? defaultStateDir(env)
   const nowMs = (deps.nowMs ?? Date.now)()
 
-  const loaded = loadValidatedPlan(input.planId, stateDir, input.expectedHash, Boolean(input.requireHash), nowMs)
-  if (!loaded.ok) return { ok: false, refused: true, reason: loaded.reason }
-  const { plan, planPath } = loaded
-
   const lock = acquireSingleFlightLock(stateDir)
   if (!lock) {
     return {
@@ -265,10 +242,19 @@ export async function applyControlPlanePlan(
   }
 
   const runner = deps.runner ?? defaultCommandRunner
-  const startDetached = deps.startDetached ?? defaultStartDetached
+  const startDetached = deps.startDetached ?? startDetachedProcess
   const stepResults: StepExecutionResult[] = []
 
   try {
+    const loaded = loadValidatedPlan(input.planId, stateDir, input.expectedHash, Boolean(input.requireHash), nowMs)
+    if (!loaded.ok) return { ok: false, refused: true, reason: loaded.reason }
+    const { plan, planPath } = loaded
+
+    // Mark consumed atomically before executing any mutating step so crashes or races can never replay side effects.
+    const tmpPlanPath = `${planPath}.${process.pid}.tmp`
+    writeFileSync(tmpPlanPath, `${JSON.stringify({ ...plan, consumed: true }, null, 2)}\n`, "utf8")
+    renameSync(tmpPlanPath, planPath)
+
     let failed = false
     for (const step of plan.steps) {
       if (step.kind === "start-daemon") {
@@ -297,9 +283,7 @@ export async function applyControlPlanePlan(
       if (!ok) { failed = true; break }
     }
 
-    // Mark consumed immediately after any side effect ran so plans cannot be replayed.
-    writeFileSync(planPath, `${JSON.stringify({ ...plan, consumed: true }, null, 2)}\n`, "utf8")
-
+    const executedSettingsApprove = stepResults.some((s) => s.kind === "ide-settings-approve")
     const verification: VerifyCheckResult[] = []
     if (!failed) {
       for (const check of plan.verifyCommands) {
@@ -310,7 +294,7 @@ export async function applyControlPlanePlan(
           detail: (res.exitCode === 0 ? res.stdout : res.stderr || res.stdout).trim().slice(0, 240) || `exit ${res.exitCode}`,
         })
       }
-      if (!plan.approveSettings) {
+      if (!executedSettingsApprove) {
         for (const base of plan.preflight.editorBaselines) {
           const currentHash = hashFileOrNull(base.path)
           const unchanged = currentHash === base.sha256

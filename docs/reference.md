@@ -138,8 +138,8 @@ When `uiPort > 0`, `wotter serve` binds strictly to `127.0.0.1:<uiPort>` (failin
 
 Importing `@cmoniq/cmoniq-wotter` exports the domain and control-plane modules:
 
-- **Control plane & catalog:** `loadBundledCatalog`, `discoverCmoniq`, `resolveCatalogTargets`, `createControlPlanePlan`, `applyControlPlanePlan`, `runWotterToggle`
-- **MCP server:** `WOTTER_MCP_TOOLS`, `handleWotterMcpRequest`, `runWotterMcpStdio`
+- **Control plane & catalog:** `loadBundledCatalog`, `discoverCmoniq`, `resolveCatalogTargets`, `createControlPlanePlan`, `applyControlPlanePlan`, `runControlPlaneToggle`
+- **MCP server:** `WOTTER_MCP_TOOLS`, `handleWotterMcpMessage`, `handleWotterMcpLine`, `runWotterMcpStdio`
 - **Configuration & modes:** `loadConfig`, `sortTargets`, `buildUserModeConfig`, `resolveWotterConfig`, `defaultConfigPath`
 - **Inspection & updates:** `inspectTargets`, `inspectNpmPackageTarget`, `updateNpmPackageTarget`, `updateTargets`, `serveLoop`, `acquireAtomicFileLock`
 - **Lifecycle & CLI:** `runWotterInit`, `runWotterDoctor`, `runWotterUninstall`, `parseCliArgs`, `runCli`

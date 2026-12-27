@@ -2,6 +2,25 @@
 
 All notable changes to `@cmoniq/cmoniq-wotter` are documented in this file.
 
+## 0.2.0 - 2026-12-27
+
+### Added
+
+- Derive and inspect `mcp-server` targets automatically in zero-config User Mode for enabled MCP-capable Cmoniq CLIs (`rattorney`, `rizzstructions`, `reqcoon`, `converseal`, `wotter`) without requiring `repoRoot`.
+- Emit detached `start-daemon` control-plane steps for every planned daemon-backed tool (`rizzstructions serve`, `squirrelevant serve`, `quotapus serve`) and symmetric uninstall plans (`<tool> uninstall` when supported followed by `npm uninstall -g`, preserving local data directories).
+- Add per-command CLI help (`wotter help <command>` and `wotter <command> --help`) and `glama.json` server verification metadata alongside `server.json` (`io.github.cmoniq/wotter`).
+- Require `@cmoniq/cmoniq-config@^0.8.0` for validated loopback Service Cockpit UI discovery and launch helpers.
+
+### Fixed
+
+- Supervise User Mode daemon services detached instead of blocking on foreground `serve` commands, and probe `rizzstructions` dynamically via `service.json` and `GET /healthz`.
+- Fail loudly on malformed `cmoniq-tools.json` in User Mode, verify `observed === desiredVersion` after global npm updates to detect shadowed binaries on `PATH`, and fall back to the atomic lockfile when Linux `flock` is unavailable.
+- Support zero-config User Mode cleanly in `wotter doctor`, `wotter check`, and MCP `wotter_status({ includeDoctor: true })` while continuing to refuse missing explicit `--config` files.
+- Expand `${HOME}`, `${REPO_ROOT}`, and `~` in `fallbackRestartCommand`, preserve fallback state across post-restart build failures, clear stale fallback state on manual recovery, and forward `env` and `inspectDeps` in the Service Cockpit server and `wotter update`.
+- Refuse repeated `--ide` flags on single-IDE subcommands, `--purge` with pack uninstall, `--ide` with bare self-uninstall, extra arguments on `--version`, and `--wire-mcp` / `--approve-settings` when no planned tool supports IDE CLI wiring.
+- Capture editor SHA-256 baselines for OpenCode (`OPENCODE_CONFIG_DIR` / `XDG_CONFIG_HOME`), Codex (`config.toml`), and Antigravity (`mcp_config.json`), lock before validating plans, persist `consumed: true` atomically before step 1, skip baseline checks only when `ide-settings-approve` executed, and walk parent directories in `wotter mcp` version lookup.
+- Guard direct-entry CLI detection in `src/cli.ts` so programmatic ESM imports (`import("@cmoniq/cmoniq-wotter")`) succeed even when `process.argv[1]` is not a file path on disk.
+
 ## 0.1.0 - 2026-12-27
 
 ### Added

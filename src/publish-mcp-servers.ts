@@ -35,14 +35,20 @@ function rizzstructionsStateDir(env: NodeJS.ProcessEnv): string | undefined {
   return undefined
 }
 
+/** Resolve the path to rizzstructions's `service.json` address file, or undefined if no state root is set. */
+export function rizzstructionsServiceAddressFile(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const stateDir = rizzstructionsStateDir(env)
+  return stateDir ? join(stateDir, "service.json") : undefined
+}
+
 /** Resolve the loopback URL of the running rizzstructions service, or undefined when not running. */
 export function rizzstructionsServiceUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
   const direct = env.RIZZSTRUCTIONS_SERVICE_URL?.trim()
   if (direct) return direct.replace(/\/$/, "")
-  const stateDir = rizzstructionsStateDir(env)
-  if (!stateDir) return undefined
+  const addrFile = rizzstructionsServiceAddressFile(env)
+  if (!addrFile) return undefined
   try {
-    const parsed = JSON.parse(readFileSync(join(stateDir, "service.json"), "utf8")) as {
+    const parsed = JSON.parse(readFileSync(addrFile, "utf8")) as {
       url?: unknown
       pid?: unknown
     }

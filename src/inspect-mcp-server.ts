@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, realpathSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs"
 import { basename, join, resolve } from "node:path"
 import {
   computePackageSourceIdentity,
@@ -266,7 +266,33 @@ export function inspectMcpServerTarget(
   deps: McpServerInspectDeps = {},
   packageTarget?: string,
 ): TargetSnapshot {
+  if (!target.packageDir) {
+    return {
+      name: target.name,
+      kind: target.kind,
+      tool: target.tool,
+      desiredIdentity: null,
+      observedIdentity: "0 running",
+      status: "current",
+      reason: `no installed package directory resolved for ${target.tool} MCP server`,
+      dependsOn: target.dependsOn,
+      processes: [],
+    }
+  }
   const absPkg = resolve(repoRoot, target.packageDir)
+  if (!existsSync(absPkg)) {
+    return {
+      name: target.name,
+      kind: target.kind,
+      tool: target.tool,
+      desiredIdentity: null,
+      observedIdentity: "0 running",
+      status: "current",
+      reason: `package directory not found for ${target.tool} MCP server`,
+      dependsOn: target.dependsOn,
+      processes: [],
+    }
+  }
   const distPrefix = `${canonicalDistDir(absPkg)}/`
   const onDiskBuild = readPackageBuildIdentity(absPkg)
   const desired =

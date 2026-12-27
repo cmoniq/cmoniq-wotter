@@ -1,7 +1,9 @@
-import { execFile } from "node:child_process"
+import { execFile, spawn } from "node:child_process"
+import { existsSync, readFileSync } from "node:fs"
 import { isIP } from "node:net"
 import { setTimeout as delay } from "node:timers/promises"
 import { systemdUserEnv } from "./config-env.js"
+import { isProcessAlive } from "./state-lock.js"
 import { runSystemdUnitHealthCheck } from "./systemd-health.js"
 import type { ServiceHealthCheck } from "./types.js"
 
@@ -52,6 +54,68 @@ async function waitForDnsProbeSlot(rawUrl: string): Promise<void> {
   nextDnsProbeAtMs = scheduledAt + MIN_DNS_PROBE_SPACING_MS
   const waitMs = scheduledAt - now
   if (waitMs > 0) await delay(waitMs)
+}
+
+/** Injectable detached daemon launcher for control-plane and User Mode service supervision. */
+export type DetachedStarter = (
+  command: readonly string[],
+  env: NodeJS.ProcessEnv,
+) => Promise<{ readonly ok: boolean; readonly detail: string }>
+
+/** Spawn a long-lived daemon command detached in the background without blocking on exit. */
+export async function startDetachedProcess(
+  command: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ readonly ok: boolean; readonly detail: string }> {
+  const [exe, ...args] = command
+  if (!exe) return { ok: false, detail: "empty daemon command" }
+  return new Promise((resolveStart) => {
+    let settled = false
+    const finish = (res: { readonly ok: boolean; readonly detail: string }) => {
+      if (settled) return
+      settled = true
+      resolveStart(res)
+    }
+    try {
+      const child = spawn(exe, args, { detached: true, stdio: "ignore", env })
+      child.once("error", (err) => finish({ ok: false, detail: err.message }))
+      child.once("exit", (code, signal) => {
+        if (code !== 0) finish({ ok: false, detail: `exited early (code=${code ?? "null"}, signal=${signal ?? "null"})` })
+      })
+      child.unref()
+      setTimeout(() => finish({ ok: true, detail: `started detached pid ${child.pid ?? "unknown"}` }), 150)
+    } catch (err) {
+      finish({ ok: false, detail: err instanceof Error ? err.message : String(err) })
+    }
+  })
+}
+
+function resolveDynamicHealthUrl(
+  healthCheck: ServiceHealthCheck,
+): { readonly ok: true; readonly url: string } | { readonly ok: false; readonly reason: string } {
+  if (healthCheck.url) return { ok: true, url: healthCheck.url }
+  const addrFile = healthCheck.serviceAddressFile
+  if (!addrFile) return { ok: false, reason: "missing health check URL" }
+  if (!existsSync(addrFile)) {
+    return { ok: false, reason: `service address file not found at ${addrFile}` }
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(addrFile, "utf8")) as { url?: unknown; pid?: unknown }
+    if (typeof parsed.url !== "string" || !parsed.url.trim()) {
+      return { ok: false, reason: `service address file ${addrFile} has no valid url` }
+    }
+    if (typeof parsed.pid === "number" && parsed.pid > 0 && !isProcessAlive(parsed.pid)) {
+      return { ok: false, reason: `service recorded in ${addrFile} (PID ${parsed.pid}) is not running` }
+    }
+    const suffix = healthCheck.serviceAddressPath ?? ""
+    const combined = `${parsed.url.trim().replace(/\/$/, "")}${suffix}`
+    if (!URL.canParse(combined) || !["http:", "https:"].includes(new URL(combined).protocol)) {
+      return { ok: false, reason: `service address file ${addrFile} holds non-HTTP URL "${combined}"` }
+    }
+    return { ok: true, url: combined }
+  } catch (err) {
+    return { ok: false, reason: `service address file ${addrFile} unreadable: ${err instanceof Error ? err.message : String(err)}` }
+  }
 }
 
 /** Default subprocess command runner using execFile (no shell interpolation). */
@@ -153,34 +217,40 @@ export async function runHealthCheck(
     return { ok: false, reason: `health command exited ${res.exitCode}${detail ? `: ${detail}` : ""}` }
   }
 
-  if (healthCheck.url) {
+  if (healthCheck.url || healthCheck.serviceAddressFile) {
     const fetchFn = options.fetchImpl ?? fetch
     const expectedStatus = healthCheck.expectStatus ?? 200
     const timeoutMs = healthCheck.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS
-    if (!options.fetchImpl) await waitForDnsProbeSlot(healthCheck.url)
+    if (!options.fetchImpl && healthCheck.url) await waitForDnsProbeSlot(healthCheck.url)
     const deadline = Date.now() + timeoutMs
-    let lastError = `health probe timed out at ${healthCheck.url}`
+    let lastError = `health probe timed out at ${healthCheck.url ?? healthCheck.serviceAddressFile}`
     do {
-      try {
-        const reqTimeout = options.singleAttempt ? timeoutMs : Math.min(1500, timeoutMs)
-        const response = await fetchFn(healthCheck.url, { signal: AbortSignal.timeout(reqTimeout) })
-        if (response.status === expectedStatus) {
-          if (!healthCheck.expectJsonField) {
+      const resolvedUrl = resolveDynamicHealthUrl(healthCheck)
+      if (!resolvedUrl.ok) {
+        lastError = resolvedUrl.reason
+      } else {
+        const probeUrl = resolvedUrl.url
+        try {
+          const reqTimeout = options.singleAttempt ? timeoutMs : Math.min(1500, timeoutMs)
+          const response = await fetchFn(probeUrl, { signal: AbortSignal.timeout(reqTimeout) })
+          if (response.status === expectedStatus) {
+            if (!healthCheck.expectJsonField) {
+              await response.body?.cancel().catch(() => {})
+              return { ok: true, reason: `HTTP ${response.status} at ${probeUrl}` }
+            }
+            const body = (await response.json()) as unknown
+            const actual = readJsonPath(body, healthCheck.expectJsonField)
+            if (actual === healthCheck.expectJsonValue) {
+              return { ok: true, reason: `HTTP ${response.status} (${healthCheck.expectJsonField}=${String(actual)})` }
+            }
+            lastError = `HTTP ${response.status} at ${probeUrl} had ${healthCheck.expectJsonField}=${JSON.stringify(actual)}, expected ${JSON.stringify(healthCheck.expectJsonValue)}`
+          } else {
             await response.body?.cancel().catch(() => {})
-            return { ok: true, reason: `HTTP ${response.status} at ${healthCheck.url}` }
+            lastError = `HTTP ${response.status} at ${probeUrl}, expected ${expectedStatus}`
           }
-          const body = (await response.json()) as unknown
-          const actual = readJsonPath(body, healthCheck.expectJsonField)
-          if (actual === healthCheck.expectJsonValue) {
-            return { ok: true, reason: `HTTP ${response.status} (${healthCheck.expectJsonField}=${String(actual)})` }
-          }
-          lastError = `HTTP ${response.status} at ${healthCheck.url} had ${healthCheck.expectJsonField}=${JSON.stringify(actual)}, expected ${JSON.stringify(healthCheck.expectJsonValue)}`
-        } else {
-          await response.body?.cancel().catch(() => {})
-          lastError = `HTTP ${response.status} at ${healthCheck.url}, expected ${expectedStatus}`
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : String(err)
         }
-      } catch (err) {
-        lastError = err instanceof Error ? err.message : String(err)
       }
       if (options.singleAttempt) break
       await delay(HEALTH_POLL_INTERVAL_MS)

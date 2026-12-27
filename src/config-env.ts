@@ -81,7 +81,7 @@ export function expandTargetVars(target: WotterTarget, vars: Required<ConfigPath
     case "mcp-server":
       return {
         ...target,
-        packageDir: expandConfigString(target.packageDir, vars),
+        packageDir: target.packageDir ? expandConfigString(target.packageDir, vars) : undefined,
       }
     case "health-check":
       return {
@@ -89,6 +89,9 @@ export function expandTargetVars(target: WotterTarget, vars: Required<ConfigPath
         healthCheck: {
           ...target.healthCheck,
           command: expandCommandArgs(target.healthCheck.command, vars),
+          serviceAddressFile: target.healthCheck.serviceAddressFile
+            ? expandConfigString(target.healthCheck.serviceAddressFile, vars)
+            : undefined,
         },
       }
     case "service":
@@ -97,6 +100,7 @@ export function expandTargetVars(target: WotterTarget, vars: Required<ConfigPath
         packageDir: target.packageDir ? expandConfigString(target.packageDir, vars) : undefined,
         pidAddressFile: target.pidAddressFile ? expandConfigString(target.pidAddressFile, vars) : undefined,
         refreshCommand: expandCommandArgs(target.refreshCommand, vars),
+        fallbackRestartCommand: expandCommandArgs(target.fallbackRestartCommand, vars),
         preCheckCommand: expandCommandArgs(target.preCheckCommand, vars),
         busyCheck: target.busyCheck
           ? {
@@ -109,6 +113,9 @@ export function expandTargetVars(target: WotterTarget, vars: Required<ConfigPath
           ? {
               ...target.healthCheck,
               command: expandCommandArgs(target.healthCheck.command, vars),
+              serviceAddressFile: target.healthCheck.serviceAddressFile
+                ? expandConfigString(target.healthCheck.serviceAddressFile, vars)
+                : undefined,
             }
           : undefined,
       }

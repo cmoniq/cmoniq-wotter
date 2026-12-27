@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { PassThrough } from "node:stream"
 import { afterEach, describe, it } from "node:test"
 import { readCmoniqToolsRegistry, upsertCmoniqToolEntry } from "@cmoniq/cmoniq-config"
+import { runWotterInit } from "../src/lifecycle.js"
 import { handleWotterMcpLine, handleWotterMcpMessage, runWotterMcpStdio, type JsonRpcResponse } from "../src/mcp-server.js"
 import { WOTTER_MCP_TOOLS } from "../src/mcp-tools.js"
 
@@ -31,19 +32,25 @@ function makeIsolatedEnv(dir: string): NodeJS.ProcessEnv {
 describe("SRQ-WOT-009: 5-tool control-plane stdio MCP server (wotter mcp) and server.json", () => {
   it("ships valid server.json matching io.github.cmoniq/wotter and exposes exactly 5 annotated tools", async () => {
     const serverJsonPath = resolve(import.meta.dirname, "../../server.json")
+    const pkgJsonPath = resolve(import.meta.dirname, "../../package.json")
+    const pkg = JSON.parse(readFileSync(pkgJsonPath, "utf8")) as { version: string }
     const manifest = JSON.parse(readFileSync(serverJsonPath, "utf8")) as {
       name: string
       title: string
-      packages: { registryType: string; identifier: string; transport: { type: string }; packageArguments: { value: string }[] }[]
+      version: string
+      packages: { registryType: string; identifier: string; version: string; transport: { type: string }; packageArguments: { value: string }[] }[]
     }
     assert.equal(manifest.name, "io.github.cmoniq/wotter")
     assert.equal(manifest.title, "Cmoniq Manager (wotter)")
+    assert.equal(manifest.version, pkg.version)
     assert.equal(manifest.packages[0]?.identifier, "@cmoniq/cmoniq-wotter")
+    assert.equal(manifest.packages[0]?.version, pkg.version)
     assert.equal(manifest.packages[0]?.transport.type, "stdio")
     assert.equal(manifest.packages[0]?.packageArguments[0]?.value, "mcp")
 
     const init = await handleWotterMcpMessage({ jsonrpc: "2.0", id: 1, method: "initialize" })
-    assert.equal((init?.result as { serverInfo: { name: string } }).serverInfo.name, "wotter")
+    assert.equal((init?.result as { serverInfo: { name: string; version: string } }).serverInfo.name, "wotter")
+    assert.equal((init?.result as { serverInfo: { name: string; version: string } }).serverInfo.version, pkg.version)
     assert.equal(await handleWotterMcpMessage({ jsonrpc: "2.0", method: "notifications/initialized" }), null)
 
     const list = await handleWotterMcpMessage({ jsonrpc: "2.0", id: 2, method: "tools/list" })
@@ -106,6 +113,30 @@ describe("SRQ-WOT-009: 5-tool control-plane stdio MCP server (wotter mcp) and se
     )
     assert.equal((purgeCall?.result as { isError: boolean }).isError, true)
     assert.match((purgeCall?.result as { content: { text: string }[] }).content[0]!.text, /disallowed argument "purge"/)
+
+    const forcePlanCall = await handleWotterMcpMessage(
+      {
+        jsonrpc: "2.0",
+        id: 101,
+        method: "tools/call",
+        params: { name: "wotter_plan", arguments: { action: "install", target: "core", force: true } },
+      },
+      deps,
+    )
+    assert.equal((forcePlanCall?.result as { isError: boolean }).isError, true)
+    assert.match((forcePlanCall?.result as { content: { text: string }[] }).content[0]!.text, /disallowed argument "force"/)
+
+    const forceApplyCall = await handleWotterMcpMessage(
+      {
+        jsonrpc: "2.0",
+        id: 102,
+        method: "tools/call",
+        params: { name: "wotter_apply", arguments: { planId: "plan-0001", planHash: "abcdef0123456789", force: true } },
+      },
+      deps,
+    )
+    assert.equal((forceApplyCall?.result as { isError: boolean }).isError, true)
+    assert.match((forceApplyCall?.result as { content: { text: string }[] }).content[0]!.text, /disallowed argument "force"/)
 
     // Status with checkUpdates detects outdated npm package cleanly.
     const statusRes = await handleWotterMcpMessage(
@@ -187,5 +218,49 @@ describe("SRQ-WOT-009: 5-tool control-plane stdio MCP server (wotter mcp) and se
     // Invalid JSON returns parse error -32700 cleanly.
     const badJson = await handleWotterMcpLine("{not-json", deps)
     assert.equal(badJson?.error?.code, -32700)
+  })
+
+  it("succeeds on wotter_status({ includeDoctor: true }) in zero-config User Mode", async () => {
+    const dir = makeTempDir()
+    const env = makeIsolatedEnv(dir)
+    const configPath = join(dir, "xdg-config", "wotter", "config.json")
+    mkdirSync(join(dir, ".claude", "plugins"), { recursive: true })
+    const init = runWotterInit({ env, configPath, yes: true, force: false, ides: ["claude-code"] })
+    assert.equal(init.ok, true)
+    rmSync(configPath, { force: true })
+
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "rattorney", {
+      package: "@cmoniq/cmoniq-rattorney",
+      enabled: true,
+    })
+
+    const res = await handleWotterMcpMessage(
+      {
+        jsonrpc: "2.0",
+        id: 30,
+        method: "tools/call",
+        params: { name: "wotter_status", arguments: { includeDoctor: true } },
+      },
+      {
+        env,
+        configPath,
+        explicitConfig: false,
+        inspectDeps: {
+          readInstalledVersion: () => "0.12.0",
+          listProcesses: () => [],
+        },
+      },
+    )
+    const result = res?.result as { isError: boolean; content: { text: string }[] }
+    assert.equal(result.isError, false)
+    const payload = JSON.parse(result.content[0]!.text) as {
+      mode: string
+      targets: { name: string; kind: string }[]
+      doctor?: { ok: boolean; checks: { name: string; ok: boolean; detail: string }[] }
+    }
+    assert.equal(payload.mode, "user")
+    assert.ok(payload.targets.some((t) => t.name === "mcp-rattorney" && t.kind === "mcp-server"))
+    assert.equal(payload.doctor?.ok, true)
+    assert.match(payload.doctor?.checks.find((c) => c.name === "config")?.detail ?? "", /zero-config User Mode/)
   })
 })

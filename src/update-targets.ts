@@ -4,7 +4,7 @@ import type { Logger } from "@cmoniq/cmoniq-logging"
 import { installIdePlugin } from "@cmoniq/cmoniq-ide-adapter"
 import { runRizzler, syncToolSkills } from "@cmoniq/cmoniq-rizzler"
 import { computeWorkspaceDepsIdentity, dependencyEntries, stampPackageBuild } from "./build-identity.js"
-import { defaultCommandRunner, type CommandRunner } from "./exec.js"
+import { defaultCommandRunner, type CommandRunner, type DetachedStarter } from "./exec.js"
 import {
   probeHealthCheckTarget,
   probeRequiredServiceSnapshot,
@@ -35,6 +35,7 @@ export interface UpdateOptions {
   readonly skipUnchangedFailures?: boolean
   readonly logger?: Logger
   readonly runner?: CommandRunner
+  readonly startDetached?: DetachedStarter
   readonly fetchImpl?: typeof fetch
   readonly inspectDeps?: InspectDeps
   /** Clock function (epoch ms) for deterministic retry-backoff evaluation and testing. */
@@ -244,6 +245,7 @@ export async function updateTargets(
         && state.workspaceDepsHash !== depsContext.currentDepsHash
       if (!force && !depsChanged && snapshot.status === "current") {
         delete state.failures[target.name]
+        if (state.fallbackRestartedIdentity) delete state.fallbackRestartedIdentity[target.name]
         if (target.kind === "ide-plugin-slot") clearRenewedApprovals(state, target.name, target.ide, env)
         lastLogged[target.name] = { status: "current", desiredIdentity: snapshot.desiredIdentity }
         results.push({
@@ -309,6 +311,8 @@ export async function updateTargets(
         const res = await updateServiceTarget(target, snapshot.desiredIdentity, config, runner, inspectDeps, options.fetchImpl, snapshot.expectedBuildIdentity, {
           nowIso: new Date(nowMs()).toISOString(),
           alreadyFallbackRestarted: Boolean(snapshot.desiredIdentity && state.fallbackRestartedIdentity?.[target.name] === snapshot.desiredIdentity),
+          startDetached: options.startDetached,
+          alreadyApplied: Boolean(state.appliedIdentity[target.name]),
         })
         if (res.status === "updated") {
           if (snapshot.desiredIdentity) state.appliedIdentity[target.name] = snapshot.desiredIdentity

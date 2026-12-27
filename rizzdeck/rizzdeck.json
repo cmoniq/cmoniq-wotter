@@ -192,9 +192,9 @@
       "priority": "high",
       "trigger": {
         "when": {
-          "commandMatches": "systemctl\\s+--user\\s+restart\\s+(quotapus|squirrelevant|taskybara)\\b|opencode\\s+api\\s+location\\.reload\\b"
+          "commandMatches": "systemctl\\s+--user\\s+(?:restart|stop|reload)\\s+(?:quotapus|squirrelevant|taskybara|rizzstructions|reqcoon-ui|rizzstructions-ui|rattorney-ui|tracehound-ui|wotter|rattorney-tunnel|cmoniq-site-preview|cmoniq-design-preview|opencode)(?:\\.service)?\\b|opencode\\s+api\\s+location\\.reload\\b"
         },
-        "followUpAction": "Run wotter update <target> (or wotter status first) instead of calling systemctl --user restart or opencode api location.reload directly."
+        "followUpAction": "Run wotter update <target> (or wotter status first) instead of calling systemctl --user restart/stop/reload or opencode api location.reload directly."
       },
       "until": "step-end",
       "followUpCheck": {
@@ -202,13 +202,44 @@
       },
       "forms": {
         "fullFile": "files/before-manual-service-restart.md",
-        "brief": "Do not restart managed services or reload OpenCode manually: run wotter update <target> so pre-checks, busy deferral, health checks, and loaded build-identity verification all run.",
-        "nudge": "Use wotter update <target> instead of raw systemctl restart or location.reload."
+        "brief": "Do not restart, stop, or reload managed services or OpenCode manually: run wotter update <target> so pre-checks, busy deferral, health checks, and loaded build-identity verification all run.",
+        "nudge": "Use wotter update <target> instead of raw systemctl restart/stop/reload or location.reload."
       },
       "standaloneFallback": {
         "skill": "use-wotter",
         "section": "workflow-and-invariants",
         "callout": "important"
+      }
+    },
+    {
+      "id": "wotter-before-mutating-control-plane",
+      "label": "Verify plan and scope before mutating wotter control-plane state",
+      "purpose": "Ensures agents review plan hash/rollback before wotter apply and confirm target/IDE scope before toggle or uninstall.",
+      "when": {
+        "condition": {
+          "name": "wotter-enabled"
+        }
+      },
+      "on": [
+        "tool.before"
+      ],
+      "priority": "high",
+      "trigger": {
+        "when": {
+          "commandMatches": "\\bwotter\\s+(?:apply|toggle|uninstall)\\b"
+        },
+        "followUpAction": "Inspect the wotter plan output and planHash before wotter apply, confirm the target tool and --ide scope before toggle, and omit --purge on uninstall unless config deletion was requested."
+      },
+      "until": "step-end",
+      "forms": {
+        "fullFile": "files/before-mutating-control-plane.md",
+        "brief": "Before wotter apply, toggle, or uninstall: inspect the generated plan and --hash, confirm target/IDE scope, and never pass --purge without explicit approval.",
+        "nudge": "Check planHash/target scope before wotter apply, toggle, or uninstall; avoid --purge unless requested."
+      },
+      "standaloneFallback": {
+        "skill": "use-wotter",
+        "section": "workflow-and-invariants",
+        "callout": "warning"
       }
     }
   ]

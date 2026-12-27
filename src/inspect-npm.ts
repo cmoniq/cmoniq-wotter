@@ -120,7 +120,8 @@ export async function updateNpmPackageTarget(
     }
   }
   const readInstalled = deps.readInstalledVersion ?? defaultReadInstalledVersion
-  const observed = readInstalled(target.binName ?? target.tool, target.packageName, env)
+  const binName = target.binName ?? target.tool
+  const observed = readInstalled(binName, target.packageName, env)
   if (!observed) {
     return {
       name: target.name,
@@ -129,7 +130,18 @@ export async function updateNpmPackageTarget(
       desiredIdentity: target.desiredVersion ?? null,
       observedIdentity: null,
       status: "failed",
-      reason: `installed ${spec} but "${target.binName ?? target.tool} --version" did not return a version`,
+      reason: `installed ${spec} but "${binName} --version" did not return a version`,
+    }
+  }
+  if (target.desiredVersion && observed !== target.desiredVersion) {
+    return {
+      name: target.name,
+      kind: target.kind,
+      action: "failed",
+      desiredIdentity: target.desiredVersion,
+      observedIdentity: observed,
+      status: "failed",
+      reason: `installed ${spec} but "${binName} --version" still reports ${observed} instead of desired ${target.desiredVersion} (check for a shadowed binary on PATH)`,
     }
   }
   return {

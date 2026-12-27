@@ -100,6 +100,10 @@ export interface ServiceBusyCheck {
 export interface ServiceHealthCheck {
   /** HTTP URL probed until healthy or timeout. */
   readonly url?: string
+  /** Optional JSON service address file `{ url, pid? }` resolved dynamically at probe time. */
+  readonly serviceAddressFile?: string
+  /** Optional path appended to the URL read from `serviceAddressFile` (e.g. `"/healthz"`). */
+  readonly serviceAddressPath?: string
   /** Expected HTTP status code (default 200). */
   readonly expectStatus?: number
   /** Optional JSON key=value assertion on the response body. */
@@ -120,6 +124,8 @@ export interface ServiceTarget extends TargetBase {
   readonly unit?: string
   /** Reload or restart command for non-systemd services (mutually exclusive with unit). */
   readonly refreshCommand?: readonly string[]
+  /** When true, spawn `refreshCommand` detached in the background (for User Mode daemons). */
+  readonly detached?: boolean
   /** Optional one-shot restart command run when post-refresh healthCheck fails while idle. */
   readonly fallbackRestartCommand?: readonly string[]
   /** Optional pre-check command validated before restart/reload. */
@@ -149,8 +155,8 @@ export interface McpServerTarget extends TargetBase {
   readonly kind: "mcp-server"
   /** Tool name reported in status output and rizzstructions warnings (e.g. "rattorney", "reqcoon"). */
   readonly tool: string
-  /** Package directory whose built dist identity defines the current build. */
-  readonly packageDir: string
+  /** Package directory whose built dist identity defines the current build (optional in User Mode when unresolved). */
+  readonly packageDir?: string
   /** Subcommand arguments required in the process cmdline after the entry script (e.g. ["mcp"]). */
   readonly commandMatch: readonly string[]
 }

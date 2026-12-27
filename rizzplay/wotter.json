@@ -3,7 +3,7 @@
   "tool": "wotter",
   "version": "0.1.0",
   "sourceRizzdeck": "rizzdeck/rizzdeck.json",
-  "inputHash": "5612ab98f253bc36b6b418c926b762b7fa82a03f7a0798394ffed5ac809d6511",
+  "inputHash": "b84d7db11a070bd604dc70951d654e132f3796258ecddda1fb88ccf4991b36cd",
   "readOnly": true,
   "skills": [
     {
@@ -154,23 +154,54 @@
       "priority": "high",
       "trigger": {
         "when": {
-          "commandMatches": "systemctl\\s+--user\\s+restart\\s+(quotapus|squirrelevant|taskybara)\\b|opencode\\s+api\\s+location\\.reload\\b"
+          "commandMatches": "systemctl\\s+--user\\s+(?:restart|stop|reload)\\s+(?:quotapus|squirrelevant|taskybara|rizzstructions|reqcoon-ui|rizzstructions-ui|rattorney-ui|tracehound-ui|wotter|rattorney-tunnel|cmoniq-site-preview|cmoniq-design-preview|opencode)(?:\\.service)?\\b|opencode\\s+api\\s+location\\.reload\\b"
         },
-        "followUpAction": "Run wotter update <target> (or wotter status first) instead of calling systemctl --user restart or opencode api location.reload directly."
+        "followUpAction": "Run wotter update <target> (or wotter status first) instead of calling systemctl --user restart/stop/reload or opencode api location.reload directly."
       },
       "until": "step-end",
       "followUpCheck": {
         "commandMatches": "\\bwotter\\s+(?:update|status)\\b"
       },
       "forms": {
-        "full": "Do not restart managed workstation services (`quotapus`, `squirrelevant`, `taskybara`) with raw `systemctl --user restart` or call `opencode api location.reload` directly. Raw restarts bypass config pre-checks, busy-work deferral, health checks, and loaded-PID build-identity verification.\n\nRun `wotter status` to check drift and `wotter update <target>` to refresh the service safely.",
-        "brief": "Do not restart managed services or reload OpenCode manually: run wotter update <target> so pre-checks, busy deferral, health checks, and loaded build-identity verification all run.",
-        "nudge": "Use wotter update <target> instead of raw systemctl restart or location.reload."
+        "full": "Do not restart, stop, or reload managed workstation services (`quotapus`, `squirrelevant`, `taskybara`, `rizzstructions`, `reqcoon-ui`, `rizzstructions-ui`, `rattorney-ui`, `tracehound-ui`, `wotter`, `rattorney-tunnel`, `cmoniq-site-preview`, `cmoniq-design-preview`, `opencode`) with raw `systemctl --user` commands or call `opencode api location.reload` directly. Raw service calls bypass config pre-checks, busy-work deferral, health checks, and loaded-PID build-identity verification.\n\nRun `wotter status` to check drift and `wotter update <target>` to refresh the service safely.",
+        "brief": "Do not restart, stop, or reload managed services or OpenCode manually: run wotter update <target> so pre-checks, busy deferral, health checks, and loaded build-identity verification all run.",
+        "nudge": "Use wotter update <target> instead of raw systemctl restart/stop/reload or location.reload."
       },
       "standaloneFallback": {
         "skill": "use-wotter",
         "section": "workflow-and-invariants",
         "callout": "important"
+      }
+    },
+    {
+      "id": "wotter-before-mutating-control-plane",
+      "title": "Verify plan and scope before mutating wotter control-plane state",
+      "purpose": "Ensures agents review plan hash/rollback before wotter apply and confirm target/IDE scope before toggle or uninstall.",
+      "when": {
+        "condition": {
+          "name": "wotter-enabled"
+        }
+      },
+      "on": [
+        "tool.before"
+      ],
+      "priority": "high",
+      "trigger": {
+        "when": {
+          "commandMatches": "\\bwotter\\s+(?:apply|toggle|uninstall)\\b"
+        },
+        "followUpAction": "Inspect the wotter plan output and planHash before wotter apply, confirm the target tool and --ide scope before toggle, and omit --purge on uninstall unless config deletion was requested."
+      },
+      "until": "step-end",
+      "forms": {
+        "full": "`wotter apply`, `wotter toggle`, and `wotter uninstall` mutate installed packages, `cmoniq-tools.json`, and IDE wiring:\n\n- For `wotter apply`, inspect the `wotter plan` steps, preflight blockers, and rollback commands first and pass the exact `--hash <planHash>`.\n- For `wotter toggle`, verify the target tool and optional `--ide <name>` before flipping global or per-IDE enablement.\n- For `wotter uninstall`, preview without `--yes` first and never pass `--purge` unless config/state deletion was explicitly requested.",
+        "brief": "Before wotter apply, toggle, or uninstall: inspect the generated plan and --hash, confirm target/IDE scope, and never pass --purge without explicit approval.",
+        "nudge": "Check planHash/target scope before wotter apply, toggle, or uninstall; avoid --purge unless requested."
+      },
+      "standaloneFallback": {
+        "skill": "use-wotter",
+        "section": "workflow-and-invariants",
+        "callout": "warning"
       }
     }
   ]

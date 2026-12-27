@@ -37,28 +37,55 @@ const COMMAND_FLAGS: Record<Exclude<WotterCommand, "help">, readonly string[]> =
   mcp: ["--config", "--help", "-h"],
 }
 
+/** Single-line usage synopsis per subcommand. */
+const COMMAND_SYNOPSIS: Record<Exclude<WotterCommand, "help">, string> = {
+  discover: "wotter discover  [problem] [--json]",
+  plan: "wotter plan      <install|update|uninstall> [pack|tool...] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]",
+  apply: "wotter apply     <planId> [--hash <planHash>] [--json]",
+  install: "wotter install   <pack|tool...> [--yes] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]",
+  toggle: "wotter toggle    <enable|disable> [--ide <name>] [<tool>] [--json]",
+  mcp: "wotter mcp       [--config <path>]",
+  init: "wotter init      [--config <path>] [--yes] [--force] [--ide <name>] [--json]",
+  status: "wotter status    [--versions] [--check-updates] [--config <path>] [--json] [<target>...]",
+  update: "wotter update    [--config <path>] [--json] [--force] [--wait] [<target>...]",
+  doctor: "wotter doctor    [--config <path>] [--ide <name>] [--json]",
+  uninstall: "wotter uninstall [pack|tool...] [--yes] [--config <path>] [--purge] [--ide <name>] [--json]",
+  serve: "wotter serve     [--config <path>]",
+  check: "wotter check     [--config <path>] [--json]",
+}
+
 /** Usage text printed for --help or help. */
 export const USAGE = [
   "Usage (wotter / cmoniq):",
-  "  wotter discover  [problem] [--json]",
-  "  wotter plan      <install|update|uninstall> [pack|tool...] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]",
-  "  wotter apply     <planId> [--hash <planHash>] [--json]",
-  "  wotter install   <pack|tool...> [--yes] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]",
-  "  wotter toggle    <enable|disable> [--ide <name>] [<tool>] [--json]",
-  "  wotter mcp       [--config <path>]",
-  "  wotter init      [--config <path>] [--yes] [--force] [--ide <name>] [--json]",
-  "  wotter status    [--versions] [--check-updates] [--config <path>] [--json] [<target>...]",
-  "  wotter update    [--config <path>] [--json] [--force] [--wait] [<target>...]",
-  "  wotter doctor    [--config <path>] [--ide <name>] [--json]",
-  "  wotter uninstall [pack|tool...] [--yes] [--config <path>] [--purge] [--json]",
-  "  wotter serve     [--config <path>]",
-  "  wotter check     [--config <path>] [--json]",
-  "  wotter --version",
-  "  wotter help",
+  `  ${COMMAND_SYNOPSIS.discover}`,
+  `  ${COMMAND_SYNOPSIS.plan}`,
+  `  ${COMMAND_SYNOPSIS.apply}`,
+  `  ${COMMAND_SYNOPSIS.install}`,
+  `  ${COMMAND_SYNOPSIS.toggle}`,
+  `  ${COMMAND_SYNOPSIS.mcp}`,
+  `  ${COMMAND_SYNOPSIS.init}`,
+  `  ${COMMAND_SYNOPSIS.status}`,
+  `  ${COMMAND_SYNOPSIS.update}`,
+  `  ${COMMAND_SYNOPSIS.doctor}`,
+  `  ${COMMAND_SYNOPSIS.uninstall}`,
+  `  ${COMMAND_SYNOPSIS.serve}`,
+  `  ${COMMAND_SYNOPSIS.check}`,
+  "  wotter --version | -V",
+  "  wotter help [<command>] | --help | -h",
 ].join("\n")
 
+/** Usage text for the CLI or a specific subcommand. */
+export function usageFor(command?: Exclude<WotterCommand, "help">): string {
+  if (!command) return USAGE
+  return [
+    `Usage (wotter ${command}):`,
+    `  ${COMMAND_SYNOPSIS[command]}`,
+    `Flags: ${COMMAND_FLAGS[command].join(", ")}`,
+  ].join("\n")
+}
+
 export type ParsedCli =
-  | { readonly kind: "help" }
+  | { readonly kind: "help"; readonly command?: Exclude<WotterCommand, "help"> }
   | { readonly kind: "version" }
   | { readonly kind: "refusal"; readonly reason: string }
   | {
@@ -88,13 +115,50 @@ const NO_POSITIONAL_COMMANDS = new Set<Exclude<WotterCommand, "help">>([
   "mcp",
 ])
 
+const SINGLE_IDE_COMMANDS = new Set<Exclude<WotterCommand, "help">>([
+  "plan",
+  "install",
+  "toggle",
+])
+
 /** Parse CLI arguments strictly, refusing unknown subcommands, unknown flags, or missing values. */
 export function parseCliArgs(argv: readonly string[], defaultConfigPath: string): ParsedCli {
   const first = argv[0]
-  if (first === undefined || first === "help" || first === "--help" || first === "-h") {
+  if (first === undefined || first === "--help" || first === "-h") {
     return { kind: "help" }
   }
+  if (first === "help") {
+    const topic = argv[1]
+    if (topic === undefined || topic === "--help" || topic === "-h") {
+      return { kind: "help" }
+    }
+    if (argv.length > 2 || !(COMMANDS as readonly string[]).includes(topic) || topic === "help") {
+      const bad = argv.length > 2 ? argv[2]! : topic
+      return {
+        kind: "refusal",
+        reason: formatRefusal({
+          verdict: `REFUSED: unknown help topic "${bad}".`,
+          received: bad,
+          validOptions: COMMANDS.filter((c) => c !== "help"),
+          wayOut: `Run "wotter help" or "wotter help <command>" with one of the valid commands.`,
+        }),
+      }
+    }
+    return { kind: "help", command: topic as Exclude<WotterCommand, "help"> }
+  }
   if (first === "--version" || first === "-V") {
+    if (argv.length > 1) {
+      const extra = argv[1]!
+      return {
+        kind: "refusal",
+        reason: formatRefusal({
+          verdict: `REFUSED: "${first}" does not accept extra arguments ("${extra}").`,
+          received: extra,
+          validOptions: ["--version", "-V"],
+          wayOut: `Run "wotter --version" with no extra arguments.`,
+        }),
+      }
+    }
     return { kind: "version" }
   }
   if (!(COMMANDS as readonly string[]).includes(first)) {
@@ -129,7 +193,7 @@ export function parseCliArgs(argv: readonly string[], defaultConfigPath: string)
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index]!
     if (arg === "--help" || arg === "-h") {
-      return { kind: "help" }
+      return { kind: "help", command }
     }
     if (arg.startsWith("-")) {
       if (!allowedFlags.includes(arg)) {
@@ -214,6 +278,38 @@ export function parseCliArgs(argv: readonly string[], defaultConfigPath: string)
         }
       }
       targets.push(arg)
+    }
+  }
+
+  if ((SINGLE_IDE_COMMANDS.has(command) || (command === "uninstall" && targets.length > 0)) && ides.length > 1) {
+    return {
+      kind: "refusal",
+      reason: formatRefusal({
+        verdict: `REFUSED: "wotter ${command}" accepts at most one "--ide" flag.`,
+        received: ides,
+        validOptions: WOTTER_IDES,
+        wayOut: `Pass a single "--ide <name>" (for example "--ide ${ides[0]}").`,
+      }),
+    }
+  }
+  if (command === "uninstall" && targets.length > 0 && purge) {
+    return {
+      kind: "refusal",
+      reason: formatRefusal({
+        verdict: `REFUSED: "--purge" cannot be combined with pack or tool uninstall ("wotter uninstall ${targets.join(" ")}").`,
+        received: "--purge",
+        wayOut: `Remove "--purge" when uninstalling packs or tools (user data is always preserved), or run bare "wotter uninstall --purge" to remove wotter's own config.`,
+      }),
+    }
+  }
+  if (command === "uninstall" && targets.length === 0 && ides.length > 0) {
+    return {
+      kind: "refusal",
+      reason: formatRefusal({
+        verdict: `REFUSED: "--ide" is only supported when uninstalling a pack or tool, not bare "wotter uninstall".`,
+        received: ides,
+        wayOut: `Run bare "wotter uninstall [--purge]" without "--ide", or specify a pack or tool name.`,
+      }),
     }
   }
 

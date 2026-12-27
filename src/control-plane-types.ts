@@ -5,7 +5,7 @@ import { createHash } from "node:crypto"
 import { accessSync, constants, existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { spawnSync } from "node:child_process"
-import { homeDir } from "@cmoniq/cmoniq-config"
+import { homeDir, xdgConfigHome } from "@cmoniq/cmoniq-config"
 import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import type { BundledCatalog } from "./user-catalog.js"
 
@@ -102,16 +102,22 @@ export function hashFileOrNull(filePath: string): string | null {
   }
 }
 
-/** Compute editor settings baselines for pre-existing Claude Code & OpenCode settings files. */
+/** Compute editor settings baselines for Claude Code, OpenCode, Codex, and Antigravity. */
 export function captureEditorBaselines(
   env: NodeJS.ProcessEnv = process.env,
   cwd: string = process.cwd(),
 ): readonly EditorBaselineEntry[] {
   const home = homeDir(env)
+  const openCodeDir = env.OPENCODE_CONFIG_DIR?.trim() || join(xdgConfigHome(env), "opencode")
+  const codexHome = env.CODEX_HOME?.trim() || join(home, ".codex")
   const paths = [
-    resolve(cwd, ".claude", "settings.json"),
-    join(home, ".claude", "settings.json"),
-    join(home, ".config", "opencode", "opencode.json"),
+    ...new Set([
+      resolve(cwd, ".claude", "settings.json"),
+      join(home, ".claude", "settings.json"),
+      join(openCodeDir, "opencode.json"),
+      join(codexHome, "config.toml"),
+      join(home, ".gemini", "config", "mcp_config.json"),
+    ]),
   ]
   return paths.map((path) => ({ path, sha256: hashFileOrNull(path) }))
 }

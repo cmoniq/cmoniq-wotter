@@ -2,10 +2,12 @@
  * Lifecycle tests for wotter: init (preview + --yes), doctor --json, and uninstall (--purge).
  */
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, it } from "node:test"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { runCli } from "../src/cli.js"
 
 const tempDirs: string[] = []
@@ -123,5 +125,48 @@ describe("wotter lifecycle commands (init, doctor, uninstall)", () => {
     const badIde = await capture(["doctor", "--ide", "bogus"], m.env)
     assert.equal(badIde.code, 2)
     assert.match(badIde.stderr, /unknown IDE "bogus"/)
+  })
+
+  it("succeeds in zero-config User Mode when default config.json is absent, while failing on missing explicit --config", async () => {
+    const m = makeMachine()
+    const init = await capture(["init", "--yes", "--ide", "claude-code", "--json"], m.env)
+    assert.equal(init.code, 0, init.stderr)
+
+    // Remove default config.json to enter zero-config User Mode while wotter remains initialized.
+    rmSync(m.configPath, { force: true })
+    assert.equal(existsSync(m.configPath), false)
+
+    const doctorZeroConfig = await capture(["doctor", "--ide", "claude-code", "--json"], m.env)
+    assert.equal(doctorZeroConfig.code, 0, doctorZeroConfig.stdout)
+    const payload = JSON.parse(doctorZeroConfig.stdout) as {
+      ok: boolean
+      checks: Array<{ name: string; ok: boolean; detail: string }>
+    }
+    assert.equal(payload.ok, true)
+    const configCheck = payload.checks.find((c) => c.name === "config")
+    assert.equal(configCheck?.ok, true)
+    assert.match(configCheck?.detail ?? "", /zero-config User Mode/)
+    assert.ok(payload.checks.some((c) => c.name === "targets" && c.ok))
+
+    // Explicit missing --config must still fail doctor.
+    const explicitMissing = await capture(["doctor", "--config", join(m.root, "explicit-missing.json"), "--ide", "claude-code", "--json"], m.env)
+    assert.equal(explicitMissing.code, 1)
+    const missingPayload = JSON.parse(explicitMissing.stdout) as {
+      ok: boolean
+      checks: Array<{ name: string; ok: boolean; detail: string }>
+    }
+    assert.equal(missingPayload.ok, false)
+    assert.equal(missingPayload.checks.find((c) => c.name === "config")?.ok, false)
+  })
+
+  it("imports the library entry cleanly when process.argv[1] does not exist on disk", () => {
+    const entryUrl = pathToFileURL(fileURLToPath(new URL("../src/index.js", import.meta.url))).href
+    const res = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", `const m = await import(${JSON.stringify(entryUrl)}); console.log(typeof m.runCli)`, "--", "nonexistent-eval-arg"],
+      { encoding: "utf8" },
+    )
+    assert.equal(res.status, 0, res.stderr)
+    assert.equal(res.stdout.trim(), "function")
   })
 })

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { afterEach, describe, it } from "node:test"
-import { parseCliArgs } from "../src/cli-args.js"
+import * as wotterApi from "../src/index.js"
+import { parseCliArgs, USAGE } from "../src/cli-args.js"
 import { runCli } from "../src/cli.js"
 import { loadConfig } from "../src/config.js"
 
@@ -206,5 +207,178 @@ describe("SRQ-WOT-004: strict configuration and CLI validation", () => {
     assert.match(stdout, /worktrees-attention.*rattorney worktree clean/)
     assert.doesNotMatch(stdout, /worktrees-attention.*rattorney\.worktree\.cleaned/)
     assert.match(stdout, /bare-failure.*health command exited 3: boom/)
+  })
+
+  it("isolates XDG roots in suite-setup, aligns uninstall/subcommand help, and matches docs/reference.md exports", async () => {
+    assert.ok(process.env.XDG_STATE_HOME?.startsWith(tmpdir()), "suite-setup must isolate XDG_STATE_HOME under tmpdir")
+    assert.match(USAGE, /wotter uninstall.*--ide <name>/)
+    assert.match(USAGE, /--help \| -h/)
+
+    let uninstallHelp = ""
+    const helpCode = await runCli(["uninstall", "--help"], {
+      io: { out: (t) => { uninstallHelp += t }, err: () => {} },
+    })
+    assert.equal(helpCode, 0)
+    assert.match(uninstallHelp, /Usage \(wotter uninstall\):/)
+    assert.match(uninstallHelp, /--ide/)
+
+    let versionErr = ""
+    const versionCode = await runCli(["--version", "--bogus"], {
+      io: { out: () => {}, err: (t) => { versionErr += t } },
+    })
+    assert.equal(versionCode, 2)
+    assert.match(versionErr, /REFUSED:.*--bogus/)
+
+    let helpTopicErr = ""
+    const topicCode = await runCli(["help", "bogus"], {
+      io: { out: () => {}, err: (t) => { helpTopicErr += t } },
+    })
+    assert.equal(topicCode, 2)
+    assert.match(helpTopicErr, /REFUSED:.*bogus/)
+
+    const refPath = resolve(import.meta.dirname, "../../docs/reference.md")
+    const refText = readFileSync(refPath, "utf8")
+    const apiSection = refText.slice(refText.indexOf("## TypeScript Library API"))
+    const exportedNames = [...apiSection.matchAll(/`([A-Za-z_][A-Za-z0-9_]*)`/g)].map((m) => m[1]!)
+    assert.ok(exportedNames.length >= 15)
+    for (const name of exportedNames) {
+      assert.equal(name in wotterApi, true, `docs/reference.md export "${name}" missing from src/index.ts`)
+    }
+  })
+
+  it("expands ${HOME}, ${REPO_ROOT}, and ~ inside fallbackRestartCommand (SRQ-WOT-002 / SRQ-WOT-004)", () => {
+    const dir = makeTempDir()
+    const home = join(dir, "home")
+    const repo = join(dir, "repo")
+    mkdirSync(home, { recursive: true })
+    mkdirSync(repo, { recursive: true })
+    const cfgPath = join(dir, "config.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        repoRoot: repo,
+        targets: [
+          {
+            name: "opencode",
+            kind: "service",
+            refreshCommand: ["${REPO_ROOT}/bin/reload"],
+            fallbackRestartCommand: ["${HOME}/bin/restart", "~/cfg/opencode.json", "${REPO_ROOT}/scripts/restart.sh"],
+            busyCheck: { exitNonZeroWhenBusyCommand: ["true"] },
+            healthCheck: { command: ["true"] },
+          },
+        ],
+      }),
+    )
+    const loaded = loadConfig(cfgPath, { HOME: home })
+    assert.equal(loaded.ok, true, loaded.ok ? "" : loaded.reason)
+    if (!loaded.ok) return
+    const svc = loaded.config.targets[0]!
+    assert.equal(svc.kind, "service")
+    if (svc.kind === "service") {
+      assert.deepEqual(svc.fallbackRestartCommand, [
+        join(home, "bin", "restart"),
+        join(home, "cfg", "opencode.json"),
+        join(repo, "scripts", "restart.sh"),
+      ])
+    }
+  })
+
+  it("refuses repeated --ide on single-IDE commands, --purge with pack uninstall, and --ide with bare uninstall", () => {
+    for (const argv of [
+      ["plan", "install", "core", "--ide", "claude-code", "--ide", "codex"],
+      ["install", "core", "--ide", "claude-code", "--ide", "codex"],
+      ["toggle", "disable", "--ide", "claude-code", "--ide", "codex"],
+      ["uninstall", "core", "--ide", "claude-code", "--ide", "codex"],
+    ]) {
+      const res = parseCliArgs(argv, "/tmp/c.json")
+      assert.equal(res.kind, "refusal", `expected refusal for ${argv.join(" ")}`)
+      if (res.kind === "refusal") assert.match(res.reason, /at most one "--ide"/)
+    }
+
+    // Multi-IDE flags remain allowed on init and doctor.
+    const multiInit = parseCliArgs(["init", "--yes", "--ide", "claude-code", "--ide", "codex"], "/tmp/c.json")
+    assert.equal(multiInit.kind, "command")
+    if (multiInit.kind === "command") assert.deepEqual(multiInit.ides, ["claude-code", "codex"])
+
+    const purgePack = parseCliArgs(["uninstall", "core", "--purge", "--yes"], "/tmp/c.json")
+    assert.equal(purgePack.kind, "refusal")
+    if (purgePack.kind === "refusal") assert.match(purgePack.reason, /--purge.*cannot be combined/)
+
+    const ideBare = parseCliArgs(["uninstall", "--ide", "claude-code"], "/tmp/c.json")
+    assert.equal(ideBare.kind, "refusal")
+    if (ideBare.kind === "refusal") assert.match(ideBare.reason, /--ide.*not bare/)
+  })
+
+  it("reports zero-config User Mode explicitly on wotter check when default config is absent and forwards inspectDeps on wotter update", async () => {
+    const dir = makeTempDir()
+    const env: NodeJS.ProcessEnv = {
+      HOME: dir,
+      XDG_CONFIG_HOME: join(dir, "xdg-cfg"),
+      XDG_STATE_HOME: join(dir, "xdg-state"),
+      CMONIQ_TOOLS_FILE: join(dir, "cmoniq-tools.json"),
+    }
+
+    let textOut = ""
+    const textCode = await runCli(["check"], {
+      env,
+      io: { out: (t) => { textOut += t }, err: () => {} },
+    })
+    assert.equal(textCode, 0)
+    assert.match(textOut, /zero-config User Mode/)
+    assert.match(textOut, /no config file/)
+
+    let jsonOut = ""
+    const jsonCode = await runCli(["check", "--json"], {
+      env,
+      io: { out: (t) => { jsonOut += t }, err: () => {} },
+    })
+    assert.equal(jsonCode, 0)
+    const parsedCheck = JSON.parse(jsonOut) as { ok: boolean; mode: string; configExists: boolean }
+    assert.equal(parsedCheck.ok, true)
+    assert.equal(parsedCheck.mode, "user")
+    assert.equal(parsedCheck.configExists, false)
+
+    // Explicit missing --config must still fail.
+    let errOut = ""
+    const missingCode = await runCli(["check", "--config", join(dir, "missing.json")], {
+      env,
+      io: { out: () => {}, err: (t) => { errOut += t } },
+    })
+    assert.equal(missingCode, 1)
+    assert.match(errOut, /REFUSED:/)
+
+    // Forward options.inspectDeps into wotter update.
+    const cfgPath = join(dir, "user-cfg.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        mode: "user",
+        stateDir: join(dir, "state"),
+        targets: [
+          {
+            name: "npm-rattorney",
+            kind: "npm-package",
+            tool: "rattorney",
+            packageName: "@cmoniq/cmoniq-rattorney",
+            desiredVersion: "0.12.0",
+          },
+        ],
+      }),
+    )
+    let probeCalled = false
+    let updateOut = ""
+    const updateCode = await runCli(["update", "--config", cfgPath, "--json"], {
+      env,
+      inspectDeps: {
+        readInstalledVersion: () => {
+          probeCalled = true
+          return "0.12.0"
+        },
+      },
+      io: { out: (t) => { updateOut += t }, err: () => {} },
+    })
+    assert.equal(updateCode, 0)
+    assert.equal(probeCalled, true)
+    assert.equal(JSON.parse(updateOut).results[0]?.action, "unchanged")
   })
 })

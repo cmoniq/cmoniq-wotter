@@ -1,12 +1,13 @@
 /**
  * Zero-config User Mode configuration builder (SRQ-WOT-007).
  *
- * Derives `npm-package`, `ide-plugin-slot`, `skills-rizzplay`, and `service` targets directly
- * from `~/.config/cmoniq/cmoniq-tools.json` + the bundled Cmoniq catalog without requiring
- * a monorepo checkout (`repoRoot`) or a hand-written `config.json`.
+ * Derives `npm-package`, `ide-plugin-slot`, `skills-rizzplay`, `service`, and `mcp-server`
+ * targets directly from the machine's tools registry and the bundled Cmoniq catalog without
+ * requiring a monorepo checkout (`repoRoot`) or a hand-written `config.json`.
  */
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { createRequire } from "node:module"
+import { delimiter, dirname, join } from "node:path"
 import {
   cmoniqToolsPath,
   homeDir,
@@ -23,8 +24,10 @@ import {
   loadConfig,
   sortTargets,
 } from "./config.js"
-import type { WotterConfig, WotterTarget } from "./types.js"
-import { loadBundledCatalog, type BundledCatalog } from "./user-catalog.js"
+import { rizzstructionsServiceAddressFile } from "./publish-mcp-servers.js"
+import { formatRefusal } from "./refusal.js"
+import type { ServiceHealthCheck, WotterConfig, WotterTarget } from "./types.js"
+import { loadBundledCatalog, type BundledCatalog, type CatalogTool } from "./user-catalog.js"
 
 const require = createRequire(import.meta.url)
 
@@ -36,6 +39,7 @@ export interface UserModeConfigOptions {
   readonly pollIntervalSeconds?: number
   readonly stateDir?: string
   readonly ideAdapterModulePath?: string | null
+  readonly resolvePackageDir?: (spec: CatalogTool, entry: CmoniqToolEntry, env: NodeJS.ProcessEnv) => string | undefined
 }
 
 function resolveIdeAdapterEntryPath(): string | null {
@@ -46,30 +50,117 @@ function resolveIdeAdapterEntryPath(): string | null {
   }
 }
 
-function safeReadRegistry(env: NodeJS.ProcessEnv): CmoniqToolsRegistry {
+function readUserModeRegistry(
+  env: NodeJS.ProcessEnv,
+): { readonly ok: true; readonly registry: CmoniqToolsRegistry } | { readonly ok: false; readonly reason: string } {
   const path = cmoniqToolsPath(env)
-  if (!existsSync(path)) return { version: 1, tools: {} }
+  if (!existsSync(path)) return { ok: true, registry: { version: 1, tools: {} } }
   try {
-    return readCmoniqToolsRegistry(path)
-  } catch {
-    return { version: 1, tools: {} }
+    return { ok: true, registry: readCmoniqToolsRegistry(path) }
+  } catch (err) {
+    return {
+      ok: false,
+      reason: formatRefusal({
+        verdict: `REFUSED: tools registry at ${path} is malformed or unreadable.`,
+        received: err instanceof Error ? err.message : String(err),
+        wayOut: `Repair the JSON in ${path} or pass an explicit --config <path>.`,
+      }),
+    }
   }
 }
 
-function defaultDaemonHealthUrl(tool: string): string | null {
-  if (tool === "rizzstructions") return "http://127.0.0.1:8789/health"
-  if (tool === "squirrelevant") return "http://127.0.0.1:8792/health"
-  if (tool === "quotapus") return "http://127.0.0.1:8791/health"
+function findPackageRootFromSeed(seedPath: string, expectedPackageName: string): string | undefined {
+  if (!existsSync(seedPath)) return undefined
+  let real: string
+  try {
+    real = realpathSync(seedPath)
+  } catch {
+    real = seedPath
+  }
+  let cursor: string
+  try {
+    cursor = statSync(real).isDirectory() ? real : dirname(real)
+  } catch {
+    return undefined
+  }
+  let fallback: string | undefined
+  for (let depth = 0; depth <= 5; depth += 1) {
+    const pkgFile = join(cursor, "package.json")
+    if (existsSync(pkgFile)) {
+      try {
+        const parsed = JSON.parse(readFileSync(pkgFile, "utf8")) as { name?: unknown }
+        if (parsed.name === expectedPackageName) return cursor
+        if (!fallback) fallback = cursor
+      } catch {
+        // continue walking
+      }
+    }
+    const parent = dirname(cursor)
+    if (parent === cursor) break
+    cursor = parent
+  }
+  return fallback
+}
+
+function findExecutableOnPath(binName: string, env: NodeJS.ProcessEnv): string | undefined {
+  const pathVar = env.PATH ?? ""
+  if (!pathVar) return undefined
+  const exts = process.platform === "win32" ? ["", ".cmd", ".exe", ".ps1"] : [""]
+  for (const dir of pathVar.split(delimiter)) {
+    if (!dir) continue
+    for (const ext of exts) {
+      const candidate = join(dir, `${binName}${ext}`)
+      if (existsSync(candidate)) return candidate
+    }
+  }
+  return undefined
+}
+
+/** Resolve an installed npm tool's package root without requiring a monorepo checkout. */
+export function resolveInstalledPackageDir(
+  spec: CatalogTool,
+  entry: CmoniqToolEntry,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const seeds: string[] = []
+  if (typeof entry.rizzdeck === "string" && entry.rizzdeck.trim().length > 0) {
+    seeds.push(entry.rizzdeck.trim())
+  }
+  const firstMcpArg = entry.mcpServer?.args?.[0]
+  if (typeof firstMcpArg === "string" && /\.[cm]?js$/i.test(firstMcpArg)) {
+    seeds.push(firstMcpArg)
+  }
+  const binPath = findExecutableOnPath(spec.binName, env)
+  if (binPath) seeds.push(binPath)
+
+  for (const seed of seeds) {
+    const found = findPackageRootFromSeed(seed, spec.packageName)
+    if (found) return found
+  }
+  return undefined
+}
+
+function defaultDaemonHealthCheck(tool: string, env: NodeJS.ProcessEnv): ServiceHealthCheck | null {
+  if (tool === "rizzstructions") {
+    const direct = env.RIZZSTRUCTIONS_SERVICE_URL?.trim()
+    if (direct) return { url: `${direct.replace(/\/$/, "")}/healthz`, expectStatus: 200, timeoutMs: 3000 }
+    const addrFile = rizzstructionsServiceAddressFile(env)
+    return addrFile ? { serviceAddressFile: addrFile, serviceAddressPath: "/healthz", expectStatus: 200, timeoutMs: 3000 } : null
+  }
+  if (tool === "squirrelevant") return { url: "http://127.0.0.1:8792/health", expectStatus: 200, timeoutMs: 3000 }
+  if (tool === "quotapus") return { url: "http://127.0.0.1:8791/health", expectStatus: 200, timeoutMs: 3000 }
   return null
 }
 
-/** Build a zero-config User Mode `WotterConfig` from `cmoniq-tools.json` and the bundled catalog. */
-export function buildUserModeConfig(options: UserModeConfigOptions = {}): WotterConfig {
+function buildUserModeConfigFromRegistry(
+  registry: CmoniqToolsRegistry,
+  options: UserModeConfigOptions,
+): WotterConfig {
   const env = options.env ?? process.env
   const catalog = options.catalog ?? loadBundledCatalog()
-  const registry = safeReadRegistry(env)
   const toolEntries = Object.entries(registry.tools ?? {}) as [string, CmoniqToolEntry][]
   const catalogByTool = new Map(catalog.tools.map((t) => [t.tool, t]))
+  const resolvePkgDir = options.resolvePackageDir ?? resolveInstalledPackageDir
 
   const targets: WotterTarget[] = []
   const installedNpmNames: string[] = []
@@ -103,17 +194,30 @@ export function buildUserModeConfig(options: UserModeConfigOptions = {}): Wotter
     }
 
     if (spec.hasDaemon && spec.daemonCommand) {
-      const healthUrl = defaultDaemonHealthUrl(toolName)
+      const healthCheck = defaultDaemonHealthCheck(toolName, env)
       const uiUrl = typeof entry.uiUrl === "string" && entry.uiUrl.length > 0 ? entry.uiUrl : undefined
       const uiLabel = typeof entry.uiLabel === "string" && entry.uiLabel.length > 0 ? entry.uiLabel : undefined
       targets.push({
         name: `svc-${toolName}`,
         kind: "service",
         required: true,
-        refreshCommand: spec.daemonCommand.split(/\s+/),
-        ...(healthUrl ? { healthCheck: { url: healthUrl, expectStatus: 200, timeoutMs: 3000 } } : {}),
+        detached: true,
+        refreshCommand: spec.daemonCommand.trim().split(/\s+/),
+        ...(healthCheck ? { healthCheck } : {}),
         ...(uiUrl ? { uiUrl } : {}),
         ...(uiLabel ? { uiLabel } : {}),
+        dependsOn: [npmTargetName],
+      })
+    }
+
+    if (spec.hasMcp) {
+      const packageDir = resolvePkgDir(spec, entry, env)
+      targets.push({
+        name: `mcp-${toolName}`,
+        kind: "mcp-server",
+        tool: toolName,
+        ...(packageDir ? { packageDir } : {}),
+        commandMatch: ["mcp"],
         dependsOn: [npmTargetName],
       })
     }
@@ -146,6 +250,14 @@ export function buildUserModeConfig(options: UserModeConfigOptions = {}): Wotter
   }
 }
 
+/** Build a zero-config User Mode `WotterConfig` from the tools registry and bundled catalog. */
+export function buildUserModeConfig(options: UserModeConfigOptions = {}): WotterConfig {
+  const env = options.env ?? process.env
+  const regRes = readUserModeRegistry(env)
+  if (!regRes.ok) throw new Error(regRes.reason)
+  return buildUserModeConfigFromRegistry(regRes.registry, options)
+}
+
 /**
  * Resolve either an explicit/existing `config.json` (strictly validated per SRQ-WOT-004)
  * or automatic zero-config User Mode when no `--config` flag was passed and the default file is absent.
@@ -158,7 +270,9 @@ export function resolveWotterConfig(
   if (options.explicitConfig || existsSync(configPath)) {
     const loaded = loadConfig(configPath, env)
     if (loaded.ok && loaded.config.mode === "user" && loaded.config.targets.length === 0) {
-      const derived = buildUserModeConfig({
+      const regRes = readUserModeRegistry(env)
+      if (!regRes.ok) return regRes
+      const derived = buildUserModeConfigFromRegistry(regRes.registry, {
         env,
         ...(options.catalog ? { catalog: options.catalog } : {}),
         uiPort: loaded.config.uiPort,
@@ -169,5 +283,10 @@ export function resolveWotterConfig(
     }
     return loaded
   }
-  return { ok: true, config: buildUserModeConfig({ env, ...(options.catalog ? { catalog: options.catalog } : {}) }) }
+  const regRes = readUserModeRegistry(env)
+  if (!regRes.ok) return regRes
+  return {
+    ok: true,
+    config: buildUserModeConfigFromRegistry(regRes.registry, { env, ...(options.catalog ? { catalog: options.catalog } : {}) }),
+  }
 }

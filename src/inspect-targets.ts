@@ -289,7 +289,7 @@ export function inspectSingleTarget(
     }
     case "mcp-server": {
       const pkg = targets.find(t => t.kind === "package-build" && target.dependsOn.includes(t.name)
-        && resolve(repoRoot, t.packageDir) === resolve(repoRoot, target.packageDir))
+        && target.packageDir && resolve(repoRoot, t.packageDir) === resolve(repoRoot, target.packageDir))
       return inspectMcpServerTarget(target, repoRoot, desiredByName, deps, pkg?.name)
     }
     case "health-check":

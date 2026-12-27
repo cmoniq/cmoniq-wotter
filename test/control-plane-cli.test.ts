@@ -7,6 +7,7 @@ import { readCmoniqToolsRegistry, upsertCmoniqToolEntry } from "@cmoniq/cmoniq-c
 import { runCli } from "../src/cli.js"
 import { applyControlPlanePlan } from "../src/control-plane-apply.js"
 import { createControlPlanePlan, plansDirectory } from "../src/control-plane-plan.js"
+import { acquireSingleFlightLock } from "../src/state-lock.js"
 
 const tempDirs: string[] = []
 function makeTempDir(): string {
@@ -291,7 +292,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     assert.equal(ran.length, 0)
     assert.equal(JSON.parse(previewOut).action, "install")
 
-    // Uninstall shorthand with --yes runs rattorney uninstall
+    // Uninstall shorthand with --yes runs rattorney uninstall followed by npm uninstall -g (symmetric 2A).
     let undoOut = ""
     const undoCode = await runCli(["uninstall", "rattorney", "--yes", "--json"], {
       env,
@@ -301,7 +302,19 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     })
     assert.equal(undoCode, 0)
     assert.equal(JSON.parse(undoOut).ok, true)
-    assert.ok(ran.some((c) => c.join(" ") === "rattorney uninstall"))
+    const undoRattIdx = ran.findIndex((c) => c.join(" ") === "rattorney uninstall")
+    const undoNpmIdx = ran.findIndex((c) => c.join(" ") === "npm uninstall -g @cmoniq/cmoniq-rattorney")
+    assert.ok(undoRattIdx >= 0 && undoNpmIdx > undoRattIdx, `expected tool-uninstall then npm-uninstall, got ${JSON.stringify(ran)}`)
+
+    // Tool without `<tool> uninstall` (reqflect) emits npm uninstall -g directly without duplicate steps.
+    const reqflectUndo = createControlPlanePlan({ action: "uninstall", targets: ["reqflect"] }, { env, ...planDeps })
+    assert.equal(reqflectUndo.ok, true)
+    if (reqflectUndo.ok) {
+      assert.deepEqual(
+        reqflectUndo.plan.steps.map((s) => s.kind),
+        ["npm-uninstall"],
+      )
+    }
 
     // Atomic toggle updates cmoniq-tools.json
     upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "rattorney", {
@@ -317,5 +330,307 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     assert.equal(JSON.parse(toggleOut).enabled, false)
     const reg = readCmoniqToolsRegistry(env.CMONIQ_TOOLS_FILE!)
     assert.equal(reg.tools["rattorney"]?.ides?.["codex"], false)
+  })
+
+  it("emits detached start-daemon steps for all hasDaemon tools (capacity and full packs)", async () => {
+    const dir = makeTempDir()
+    const env = makeIsolatedEnv(dir)
+    const stateDir = join(dir, "state")
+    const planDeps = {
+      stateDir,
+      cwd: dir,
+      nodeVersion: "v22.19.0",
+      probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+    }
+
+    // Capacity pack starts squirrelevant serve and quotapus serve detached.
+    let capOut = ""
+    assert.equal(
+      await runCli(["plan", "install", "capacity", "--json"], {
+        env,
+        planDeps,
+        io: { out: (t) => { capOut += t }, err: () => {} },
+      }),
+      0,
+    )
+    const capPlan = JSON.parse(capOut) as { planId: string; planHash: string; steps: { kind: string; command: string[] }[] }
+    const capDaemons = capPlan.steps.filter((s) => s.kind === "start-daemon").map((s) => s.command)
+    assert.deepEqual(capDaemons, [["squirrelevant", "serve"], ["quotapus", "serve"]])
+
+    const startedCap: string[][] = []
+    const capApplied = await applyControlPlanePlan(
+      { planId: capPlan.planId, expectedHash: capPlan.planHash, requireHash: true },
+      {
+        env,
+        stateDir,
+        runner: { run: async () => ({ exitCode: 0, stdout: "ok", stderr: "" }) },
+        startDetached: async (cmd) => {
+          startedCap.push([...cmd])
+          return { ok: true, detail: "started" }
+        },
+      },
+    )
+    assert.equal(capApplied.ok, true)
+    assert.deepEqual(startedCap, [["squirrelevant", "serve"], ["quotapus", "serve"]])
+
+    // Full pack starts rizzstructions, squirrelevant, and quotapus detached (rizzstructions after adopt).
+    let fullOut = ""
+    assert.equal(
+      await runCli(["plan", "install", "full", "--json"], {
+        env,
+        planDeps,
+        io: { out: (t) => { fullOut += t }, err: () => {} },
+      }),
+      0,
+    )
+    const fullPlan = JSON.parse(fullOut) as { planId: string; planHash: string; steps: { kind: string; command: string[] }[] }
+    const fullDaemons = fullPlan.steps.filter((s) => s.kind === "start-daemon").map((s) => s.command)
+    assert.deepEqual(fullDaemons, [["rizzstructions", "serve"], ["squirrelevant", "serve"], ["quotapus", "serve"]])
+    const lastAdoptIdx = fullPlan.steps.map((s) => s.kind).lastIndexOf("rizzstructions-adopt")
+    const firstDaemonIdx = fullPlan.steps.findIndex((s) => s.kind === "start-daemon")
+    assert.ok(lastAdoptIdx >= 0 && firstDaemonIdx > lastAdoptIdx)
+
+    const startedFull: string[][] = []
+    const fullApplied = await applyControlPlanePlan(
+      { planId: fullPlan.planId, expectedHash: fullPlan.planHash, requireHash: true },
+      {
+        env,
+        stateDir,
+        runner: { run: async () => ({ exitCode: 0, stdout: "ok", stderr: "" }) },
+        startDetached: async (cmd) => {
+          startedFull.push([...cmd])
+          return { ok: true, detail: "started" }
+        },
+      },
+    )
+    assert.equal(fullApplied.ok, true)
+    assert.deepEqual(startedFull, [["rizzstructions", "serve"], ["squirrelevant", "serve"], ["quotapus", "serve"]])
+  })
+
+  it("captures XDG/OPENCODE_CONFIG_DIR, Codex, and Antigravity editor baselines, validates plan update, --approve-settings, refusals, and atomic lock-then-consume", async () => {
+    const dir = makeTempDir()
+    const opencodeDir = join(dir, "custom-opencode")
+    const codexHome = join(dir, "custom-codex")
+    const antigravityDir = join(dir, ".gemini", "config")
+    mkdirSync(opencodeDir, { recursive: true })
+    mkdirSync(codexHome, { recursive: true })
+    mkdirSync(antigravityDir, { recursive: true })
+
+    const opencodeJson = join(opencodeDir, "opencode.json")
+    const codexToml = join(codexHome, "config.toml")
+    const antigravityJson = join(antigravityDir, "mcp_config.json")
+    writeFileSync(opencodeJson, '{"v":1}\n')
+    writeFileSync(codexToml, 'model = "gpt-5"\n')
+    writeFileSync(antigravityJson, '{"mcpServers":{}}\n')
+
+    const env: NodeJS.ProcessEnv = {
+      ...makeIsolatedEnv(dir),
+      OPENCODE_CONFIG_DIR: opencodeDir,
+      CODEX_HOME: codexHome,
+    }
+    const stateDir = join(dir, "state")
+    const planDeps = {
+      stateDir,
+      cwd: dir,
+      nodeVersion: "v22.19.0",
+      probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+    }
+
+    // Refuse --wire-mcp and --approve-settings when no planned tool supports IDE CLI wiring.
+    let errWire = ""
+    assert.equal(
+      await runCli(["plan", "install", "capacity", "--wire-mcp", "--json"], {
+        env,
+        planDeps,
+        io: { out: () => {}, err: (t) => { errWire += t } },
+      }),
+      2,
+    )
+    assert.match(errWire, /REFUSED:.*--wire-mcp.*supports IDE CLI wiring/)
+
+    let errApprove = ""
+    assert.equal(
+      await runCli(["plan", "install", "converseal", "--approve-settings", "--json"], {
+        env,
+        planDeps,
+        io: { out: () => {}, err: (t) => { errApprove += t } },
+      }),
+      2,
+    )
+    assert.match(errApprove, /REFUSED:.*--approve-settings.*supports IDE CLI wiring/)
+
+    let errUndoWire = ""
+    assert.equal(
+      await runCli(["plan", "uninstall", "core", "--wire-mcp", "--json"], {
+        env,
+        planDeps,
+        io: { out: () => {}, err: (t) => { errUndoWire += t } },
+      }),
+      2,
+    )
+    assert.match(errUndoWire, /REFUSED:.*only supported for install or update/)
+
+    // XDG_CONFIG_HOME fallback for opencode.json when OPENCODE_CONFIG_DIR is unset.
+    const xdgOpenCode = join(dir, "xdg-config", "opencode", "opencode.json")
+    mkdirSync(join(dir, "xdg-config", "opencode"), { recursive: true })
+    writeFileSync(xdgOpenCode, '{"xdg":true}\n')
+    const xdgPlan = createControlPlanePlan(
+      { action: "install", targets: ["rattorney"] },
+      { ...planDeps, env: makeIsolatedEnv(dir) },
+    )
+    assert.equal(xdgPlan.ok, true)
+    if (xdgPlan.ok) {
+      assert.ok(
+        xdgPlan.plan.preflight.editorBaselines.some((b) => b.path === xdgOpenCode && b.sha256 !== null),
+        "XDG_CONFIG_HOME/opencode/opencode.json baseline must be captured",
+      )
+    }
+
+    // Empty registry refuses `wotter plan update`.
+    let errEmptyUpdate = ""
+    assert.equal(
+      await runCli(["plan", "update", "--json"], {
+        env,
+        planDeps,
+        io: { out: () => {}, err: (t) => { errEmptyUpdate += t } },
+      }),
+      2,
+    )
+    assert.match(errEmptyUpdate, /REFUSED:.*no installed Cmoniq tools/)
+
+    // `wotter plan update` reads installed tools from cmoniq-tools.json and plans @latest updates + daemon restarts.
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "rattorney", { package: "@cmoniq/cmoniq-rattorney", enabled: true })
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "squirrelevant", { package: "@cmoniq/cmoniq-squirrelevant", enabled: true })
+    let updatePlanOut = ""
+    assert.equal(
+      await runCli(["plan", "update", "--json"], {
+        env,
+        planDeps,
+        io: { out: (t) => { updatePlanOut += t }, err: () => {} },
+      }),
+      0,
+    )
+    const updatePlan = JSON.parse(updatePlanOut) as {
+      planId: string
+      planHash: string
+      action: string
+      preflight: { editorBaselines: { path: string; sha256: string | null }[] }
+      steps: { kind: string; command: string[] }[]
+    }
+    assert.equal(updatePlan.action, "update")
+    assert.ok(updatePlan.steps.some((s) => s.kind === "npm-update" && s.command.includes("@cmoniq/cmoniq-rattorney@latest")))
+    assert.ok(updatePlan.steps.some((s) => s.kind === "start-daemon" && s.command.join(" ") === "squirrelevant serve"))
+
+    // Verify all 3 new editor baselines were captured with non-null hashes.
+    const baselineByPath = new Map(updatePlan.preflight.editorBaselines.map((b) => [b.path, b.sha256]))
+    assert.ok(baselineByPath.get(opencodeJson), "OPENCODE_CONFIG_DIR/opencode.json baseline missing")
+    assert.ok(baselineByPath.get(codexToml), "CODEX_HOME/config.toml baseline missing")
+    assert.ok(baselineByPath.get(antigravityJson), "~/.gemini/config/mcp_config.json baseline missing")
+
+    // Lock contention refuses BEFORE validating/consuming the plan.
+    const heldLock = acquireSingleFlightLock(stateDir)
+    assert.ok(heldLock)
+    const lockedRes = await applyControlPlanePlan(
+      { planId: updatePlan.planId, expectedHash: updatePlan.planHash, requireHash: true },
+      { env, stateDir },
+    )
+    heldLock.release()
+    assert.equal(lockedRes.ok, false)
+    assert.equal(lockedRes.refused, true)
+    const planFile = join(plansDirectory(stateDir), `${updatePlan.planId}.json`)
+    assert.equal((JSON.parse(readFileSync(planFile, "utf8")) as { consumed: boolean }).consumed, false)
+
+    // Atomic consume: plan file MUST already be `consumed: true` before step 1 executes.
+    let consumedDuringStep1 = false
+    const appliedUpdate = await applyControlPlanePlan(
+      { planId: updatePlan.planId, expectedHash: updatePlan.planHash, requireHash: true },
+      {
+        env,
+        stateDir,
+        runner: {
+          run: async () => {
+            if (!consumedDuringStep1) {
+              consumedDuringStep1 = (JSON.parse(readFileSync(planFile, "utf8")) as { consumed: boolean }).consumed
+            }
+            // Mutate Codex config unexpectedly to verify baseline preservation catches it.
+            writeFileSync(codexToml, 'model = "tampered"\n')
+            return { exitCode: 0, stdout: "ok", stderr: "" }
+          },
+        },
+        startDetached: async () => ({ ok: true, detail: "started" }),
+      },
+    )
+    assert.equal(consumedDuringStep1, true, "plan must be atomically marked consumed before step 1 runs")
+    assert.equal(appliedUpdate.ok, false, "unexpected mutation of Codex config must fail baseline verification")
+    if (!appliedUpdate.refused) {
+      assert.ok(appliedUpdate.verification.some((v) => v.name.includes(codexToml) && !v.ok))
+    }
+
+    // With --approve-settings on a supported pack (core), ide-settings-approve executes and baseline checks are skipped.
+    let approvePlanOut = ""
+    assert.equal(
+      await runCli(["plan", "install", "core", "--approve-settings", "--json"], {
+        env,
+        planDeps,
+        io: { out: (t) => { approvePlanOut += t }, err: () => {} },
+      }),
+      0,
+    )
+    const approvePlan = JSON.parse(approvePlanOut) as { planId: string; planHash: string; steps: { kind: string }[] }
+    assert.ok(approvePlan.steps.some((s) => s.kind === "ide-settings-approve"))
+    const approveApply = await applyControlPlanePlan(
+      { planId: approvePlan.planId, expectedHash: approvePlan.planHash, requireHash: true },
+      {
+        env,
+        stateDir,
+        runner: {
+          run: async (cmd) => {
+            if (cmd.includes("approve")) writeFileSync(antigravityJson, '{"mcpServers":{"rattorney":{}}}\n')
+            return { exitCode: 0, stdout: "ok", stderr: "" }
+          },
+        },
+        startDetached: async () => ({ ok: true, detail: "started" }),
+      },
+    )
+    assert.equal(approveApply.ok, true)
+    if (!approveApply.refused) {
+      assert.equal(approveApply.verification.some((v) => v.name.startsWith("editor-preserved:")), false)
+    }
+
+    // Even if a plan sets approveSettings: true without an ide-settings-approve step, editor baselines are still verified.
+    const noApproveStepPlan = createControlPlanePlan({ action: "install", targets: ["rattorney"] }, { env, ...planDeps })
+    assert.equal(noApproveStepPlan.ok, true)
+    if (noApproveStepPlan.ok) {
+      const patched = { ...noApproveStepPlan.plan, approveSettings: true }
+      const { computePlanHash } = await import("../src/control-plane-types.js")
+      const rehashed = {
+        ...patched,
+        planHash: computePlanHash({
+          action: patched.action,
+          tools: patched.tools,
+          packages: patched.packages,
+          wireMcp: patched.wireMcp,
+          approveSettings: patched.approveSettings,
+          steps: patched.steps,
+          rollbackCommands: patched.rollbackCommands,
+        }),
+      }
+      writeFileSync(noApproveStepPlan.planPath, JSON.stringify(rehashed, null, 2))
+      const syntheticApply = await applyControlPlanePlan(
+        { planId: rehashed.planId, expectedHash: rehashed.planHash, requireHash: true },
+        {
+          env,
+          stateDir,
+          runner: { run: async () => ({ exitCode: 0, stdout: "ok", stderr: "" }) },
+        },
+      )
+      assert.equal(syntheticApply.ok, true)
+      if (!syntheticApply.refused) {
+        assert.ok(
+          syntheticApply.verification.some((v) => v.name.startsWith("editor-preserved:")),
+          "editor baselines must still be verified when no ide-settings-approve step executed",
+        )
+      }
+    }
   })
 })

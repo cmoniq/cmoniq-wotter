@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { createLogger, type Logger } from "@cmoniq/cmoniq-logging"
-import { parseCliArgs, USAGE } from "./cli-args.js"
+import { parseCliArgs, usageFor } from "./cli-args.js"
 import { defaultConfigPath } from "./config.js"
 import {
   handleApplyCommand,
@@ -121,7 +121,7 @@ export async function runCli(
   const parsed = parseCliArgs(argv, defaultConfigPath(env))
 
   if (parsed.kind === "help") {
-    io.out(`${USAGE}\n`)
+    io.out(`${usageFor(parsed.command)}\n`)
     return 0
   }
   if (parsed.kind === "version") {
@@ -232,7 +232,9 @@ export async function runCli(
     const result = runWotterDoctor({
       env,
       configPath: parsed.configPath,
+      explicitConfig: parsed.explicitConfig,
       ...(parsed.ides ? { ides: parsed.ides } : {}),
+      inspectDeps: options.inspectDeps,
     })
     io.out(parsed.json ? `${JSON.stringify(result, null, 2)}\n` : `${renderWotterDoctor(result)}\n`)
     return result.ok ? 0 : 1
@@ -287,8 +289,13 @@ export async function runCli(
   }
 
   if (parsed.command === "check") {
+    const configExists = existsSync(parsed.configPath)
     if (parsed.json) {
-      io.out(`${JSON.stringify({ ok: true, configPath: parsed.configPath, targetCount: config.targets.length }, null, 2)}\n`)
+      io.out(
+        `${JSON.stringify({ ok: true, mode: config.mode ?? "workstation", configExists, configPath: parsed.configPath, targetCount: config.targets.length }, null, 2)}\n`,
+      )
+    } else if (!configExists && !parsed.explicitConfig) {
+      io.out(`OK: zero-config User Mode (no config file at ${parsed.configPath}; ${config.targets.length} derived targets)\n`)
     } else {
       io.out(`OK: ${parsed.configPath} (${config.targets.length} targets)\n`)
     }
@@ -318,7 +325,7 @@ export async function runCli(
       ...(parsed.wait ? { waitSeconds: DEFAULT_LOCK_WAIT_SECONDS } : {}),
       filterNames: parsed.targets,
       logger,
-      inspectDeps: { env },
+      inspectDeps: { ...options.inspectDeps, env },
     })
     if (summary.lockedOut) {
       const msg = formatRefusal({
@@ -354,11 +361,17 @@ export async function runCli(
   }
 }
 
-const isDirectEntry =
-  process.argv[1] !== undefined &&
-  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+function isDirectEntry(): boolean {
+  const entry = process.argv[1]
+  if (!entry) return false
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href
+  } catch {
+    return false
+  }
+}
 
-if (isDirectEntry) {
+if (isDirectEntry()) {
   runCli(process.argv.slice(2))
     .then((code) => {
       process.exitCode = code

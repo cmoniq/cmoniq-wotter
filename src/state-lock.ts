@@ -94,12 +94,13 @@ export function acquireAtomicFileLock(
 }
 
 /** Lock the stable directory inode. The PID file is diagnostic and also fences older clients.
- * On Linux, flock(1) inherits the open file description so the kernel releases it on abrupt exit.
- * On non-Linux hosts, falls back cleanly to `acquireAtomicFileLock`.
+ * On Linux, flock(1) inherits the open file description so the kernel releases it on abrupt exit,
+ * falling back cleanly to `acquireAtomicFileLock` if the `flock` binary is absent (ENOENT).
+ * On non-Linux hosts, uses `acquireAtomicFileLock` directly.
  */
 export function acquireSingleFlightLock(
   stateDir: string,
-  options: { readonly waitSeconds?: number } = {},
+  options: { readonly waitSeconds?: number; readonly flockBinary?: string } = {},
 ): SingleFlightLock | null {
   if (process.platform !== "linux") {
     return acquireAtomicFileLock(stateDir, options)
@@ -108,54 +109,64 @@ export function acquireSingleFlightLock(
   const lockPath = join(stateDir, LOCK_FILENAME)
   const fd = openSync(stateDir, "r")
   let held = false
+  let fallbackAtomic = false
   try {
     const waitSeconds = options.waitSeconds
     const flockArgs =
       waitSeconds !== undefined && Number.isFinite(waitSeconds) && waitSeconds > 0
         ? ["-w", String(Math.ceil(waitSeconds)), "3"]
         : ["-n", "3"]
-    const lock = spawnSync("flock", flockArgs, { stdio: ["ignore", "ignore", "pipe", fd] })
-    if (lock.error) throw lock.error
-    if (lock.status === 1) return null
-    if (lock.status !== 0) throw new Error(`Cannot lock ${stateDir}: ${lock.stderr}`)
-
-    if (existsSync(lockPath)) {
-      // An older updater may still be writing its PID. Never reclaim an incomplete owner.
-      let owner: { pid?: number }
-      try {
-        owner = JSON.parse(readFileSync(lockPath, "utf8"))
-      } catch {
-        return null
+    const lock = spawnSync(options.flockBinary ?? "flock", flockArgs, { stdio: ["ignore", "ignore", "pipe", fd] })
+    if (lock.error) {
+      if ((lock.error as NodeJS.ErrnoException).code === "ENOENT") {
+        fallbackAtomic = true
+      } else {
+        throw lock.error
       }
-      if (!Number.isSafeInteger(owner?.pid) || !owner.pid || owner.pid < 1 || isProcessAlive(owner.pid)) return null
-      rmSync(lockPath, { force: true })
     }
-    const tmp = `${lockPath}.${process.pid}.tmp`
-    writeFileSync(tmp, JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() }) + "\n")
-    try {
-      linkSync(tmp, lockPath)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") return null
-      throw error
-    } finally {
-      rmSync(tmp, { force: true })
-    }
-    held = true
-    return {
-      lockPath,
-      release() {
-        if (!held) return
-        held = false
+    if (!fallbackAtomic) {
+      if (lock.status === 1) return null
+      if (lock.status !== 0) throw new Error(`Cannot lock ${stateDir}: ${lock.stderr}`)
+
+      if (existsSync(lockPath)) {
+        // An older updater may still be writing its PID. Never reclaim an incomplete owner.
+        let owner: { pid?: number }
         try {
-          rmSync(lockPath, { force: true })
-        } finally {
-          closeSync(fd)
+          owner = JSON.parse(readFileSync(lockPath, "utf8"))
+        } catch {
+          return null
         }
-      },
+        if (!Number.isSafeInteger(owner?.pid) || !owner.pid || owner.pid < 1 || isProcessAlive(owner.pid)) return null
+        rmSync(lockPath, { force: true })
+      }
+      const tmp = `${lockPath}.${process.pid}.tmp`
+      writeFileSync(tmp, JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() }) + "\n")
+      try {
+        linkSync(tmp, lockPath)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "EEXIST") return null
+        throw error
+      } finally {
+        rmSync(tmp, { force: true })
+      }
+      held = true
+      return {
+        lockPath,
+        release() {
+          if (!held) return
+          held = false
+          try {
+            rmSync(lockPath, { force: true })
+          } finally {
+            closeSync(fd)
+          }
+        },
+      }
     }
   } finally {
     if (!held) closeSync(fd)
   }
+  return acquireAtomicFileLock(stateDir, options)
 }
 
 /** Read wotter's persisted state file, returning an empty state when absent. */

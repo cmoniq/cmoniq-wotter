@@ -239,6 +239,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       "src/ui-tokens.ts",
       "src/ui-styles.ts",
       "src/ui-cockpit.ts",
+      "src/ui-cockpit-switcher.ts",
       "src/ui-page.ts",
       "src/ui-server.ts",
       "src/taskybara-pause.ts",
@@ -250,7 +251,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
     assert.equal(/box-shadow:\s*[0-9]/.test(styles), false, "raw pixel box-shadow found in src/ui-styles.ts")
   })
 
-  it("validates uiUrl and uiLabel strictly and populates workstation.json UI services", () => {
+  it("validates uiUrl and uiLabel strictly on temp configs", () => {
     const dir = makeTempDir()
     mkdirSync(join(dir, "repo"), { recursive: true })
     const badConfigs = [
@@ -265,8 +266,52 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       assert.equal(loadConfig(cfgPath).ok, false, `expected ${badTarget.name} to be refused`)
     }
 
+    const goodCfgPath = join(dir, "good-ui.json")
+    writeFileSync(
+      goodCfgPath,
+      JSON.stringify({
+        repoRoot: join(dir, "repo"),
+        targets: [
+          {
+            name: "demo-ui",
+            kind: "service",
+            unit: "demo-ui",
+            uiUrl: "http://127.0.0.1:4173/",
+            uiLabel: "Demo Cockpit",
+          },
+          {
+            name: "demo-health",
+            kind: "health-check",
+            uiUrl: "https://example.com/status",
+            uiLabel: "Demo Status",
+            healthCheck: { url: "https://example.com/health" },
+          },
+        ],
+      }),
+    )
+    const goodLoaded = loadConfig(goodCfgPath)
+    assert.equal(goodLoaded.ok, true)
+    if (goodLoaded.ok) {
+      assert.deepEqual(
+        goodLoaded.config.targets.map((t) => ({
+          name: t.name,
+          uiUrl: t.kind === "service" || t.kind === "health-check" ? t.uiUrl : undefined,
+          uiLabel: t.kind === "service" || t.kind === "health-check" ? t.uiLabel : undefined,
+        })),
+        [
+          { name: "demo-ui", uiUrl: "http://127.0.0.1:4173/", uiLabel: "Demo Cockpit" },
+          { name: "demo-health", uiUrl: "https://example.com/status", uiLabel: "Demo Status" },
+        ],
+      )
+    }
+  })
+
+  it("populates workstation.json UI services in the personal monorepo", (t) => {
     const workstationPath = join(MONOREPO_ROOT, "02_configs/wotter/workstation.json")
-    if (!existsSync(workstationPath)) return
+    if (!existsSync(workstationPath)) {
+      t.skip("personal monorepo config not present in standalone repository")
+      return
+    }
     const loaded = loadConfig(workstationPath, {
       ...process.env,
       WOTTER_REPO_ROOT: MONOREPO_ROOT,
@@ -484,6 +529,63 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       assert.match(html, /--wot-bg:/)
       assert.match(html, /--wot-radius-sm:/)
       assert.match(html, /--wot-shadow-topbar:/)
+    } finally {
+      await ui.close()
+    }
+  })
+
+  it("forwards options.env into inspectTargets when serving GET /api/status (SRQ-WOT-006)", async () => {
+    const dir = makeTempDir()
+    const port = await findFreePort()
+    const customEnv: NodeJS.ProcessEnv = {
+      HOME: dir,
+      XDG_CONFIG_HOME: join(dir, "xdg-cfg"),
+      XDG_STATE_HOME: join(dir, "xdg-state"),
+      CMONIQ_TOOLS_FILE: join(dir, "cmoniq-tools.json"),
+      WOTTER_UI_ENV_MARKER: "forwarded-from-ui-server",
+    }
+    let observedMarker: string | undefined
+    const cfgPath = join(dir, "user-ui.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        mode: "user",
+        uiPort: port,
+        stateDir: join(dir, "state"),
+        targets: [
+          {
+            name: "npm-rattorney",
+            kind: "npm-package",
+            tool: "rattorney",
+            packageName: "@cmoniq/cmoniq-rattorney",
+          },
+        ],
+      }),
+    )
+    const loaded = loadConfig(cfgPath, customEnv)
+    assert.equal(loaded.ok, true)
+    if (!loaded.ok) return
+
+    const logger = createLogger({ name: "wotter-ui-env-test", logDir: join(dir, "logs"), console: false })
+    const ui = await startStatusUiServer({
+      config: loaded.config,
+      logger,
+      env: customEnv,
+      registerUi: false,
+      inspectDeps: {
+        readInstalledVersion: (_bin, _pkg, env) => {
+          observedMarker = env["WOTTER_UI_ENV_MARKER"]
+          return "0.12.0"
+        },
+      },
+    })
+    assert.ok(ui)
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/status`)
+      assert.equal(res.status, 200)
+      const payload = (await res.json()) as StatusPayload
+      assert.equal(observedMarker, "forwarded-from-ui-server")
+      assert.equal(payload.targets.find((t) => t.name === "npm-rattorney")?.status, "current")
     } finally {
       await ui.close()
     }

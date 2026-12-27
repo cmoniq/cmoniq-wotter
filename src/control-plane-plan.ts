@@ -47,6 +47,15 @@ export type CreatePlanResult =
   | { readonly ok: true; readonly plan: ControlPlanePlan; readonly planPath: string }
   | { readonly ok: false; readonly reason: string }
 
+const SHELL_OPERATOR_RE = /[;&|`$<>]/
+
+function parseSimpleCommandArgv(command: string): readonly string[] | null {
+  const trimmed = command.trim()
+  if (!trimmed || SHELL_OPERATOR_RE.test(trimmed)) return null
+  const tokens = trimmed.split(/\s+/).filter(Boolean)
+  return tokens.length > 0 ? tokens : null
+}
+
 function buildStepsForAction(
   action: PlanAction,
   tools: readonly CatalogTool[],
@@ -100,11 +109,20 @@ function buildStepsForAction(
           })
         }
       }
+    }
+
+    const daemonTools = [
+      ...tools.filter((t) => t.tool === "rizzstructions" && t.hasDaemon && t.daemonCommand),
+      ...tools.filter((t) => t.tool !== "rizzstructions" && t.hasDaemon && t.daemonCommand),
+    ]
+    for (const t of daemonTools) {
+      const cmd = parseSimpleCommandArgv(t.daemonCommand!)
+      if (!cmd) continue
       steps.push({
         kind: "start-daemon",
-        tool: "rizzstructions",
-        command: ["rizzstructions", "serve"],
-        summary: "Start rizzstructions serve detached in the background",
+        tool: t.tool,
+        command: cmd,
+        summary: `Start ${cmd.join(" ")} detached in the background`,
       })
     }
 
@@ -143,16 +161,8 @@ function buildStepsForAction(
   }
 
   for (const t of [...tools].reverse()) {
-    const tokens = t.undoCommand.split(/\s+/).filter(Boolean)
-    if (tokens[0] === "npm") {
-      steps.push({
-        kind: "npm-uninstall",
-        tool: t.tool,
-        packageName: t.packageName,
-        command: ["npm", "uninstall", "-g", t.packageName],
-        summary: `Uninstall global package ${t.packageName}`,
-      })
-    } else {
+    const tokens = parseSimpleCommandArgv(t.undoCommand)
+    if (tokens && tokens[0] !== "npm") {
       steps.push({
         kind: "tool-uninstall",
         tool: t.tool,
@@ -160,6 +170,13 @@ function buildStepsForAction(
         summary: `Unregister ${t.tool} hooks and registry entries (preserving local data)`,
       })
     }
+    steps.push({
+      kind: "npm-uninstall",
+      tool: t.tool,
+      packageName: t.packageName,
+      command: ["npm", "uninstall", "-g", t.packageName],
+      summary: `Uninstall global package ${t.packageName} (preserving local data)`,
+    })
   }
   return {
     steps,
@@ -214,6 +231,35 @@ export function createControlPlanePlan(input: CreatePlanInput, deps: PlanDeps = 
 
   const wireMcp = Boolean(input.wireMcp)
   const approveSettings = Boolean(input.approveSettings)
+  if (wireMcp || approveSettings) {
+    const flagList = [wireMcp ? "--wire-mcp" : null, approveSettings ? "--approve-settings" : null]
+      .filter(Boolean)
+      .join(" / ")
+    if (input.action === "uninstall") {
+      return {
+        ok: false,
+        reason: formatRefusal({
+          verdict: `REFUSED: ${flagList} is only supported for install or update plans, not uninstall.`,
+          received: input.action,
+          validOptions: ["install", "update"],
+          wayOut: `Remove ${flagList} when planning an uninstall.`,
+        }),
+      }
+    }
+    const ideCliTool = resolved.tools.find((t) => t.hasIdeCli && t.hasMcp)
+    if (!ideCliTool) {
+      const supportedTools = catalog.tools.filter((t) => t.hasIdeCli && t.hasMcp).map((t) => t.tool)
+      return {
+        ok: false,
+        reason: formatRefusal({
+          verdict: `REFUSED: ${flagList} requested, but none of the planned tools (${resolved.tools.map((t) => t.tool).join(", ")}) supports IDE CLI wiring.`,
+          received: resolved.tools.map((t) => t.tool),
+          validOptions: supportedTools,
+          wayOut: `Include a tool with IDE CLI support (${supportedTools.join(", ")}) or omit ${flagList}.`,
+        }),
+      }
+    }
+  }
   const preflight = runPreflightChecks(deps)
   const built = buildStepsForAction(input.action, resolved.tools, {
     ide: input.ide,

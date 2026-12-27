@@ -1,10 +1,16 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { setTimeout as delay } from "node:timers/promises"
 import { loadedBuildOf, readSystemdUnitPid } from "./build-identity.js"
-import { readJsonPath, runHealthCheck, type CommandRunner } from "./exec.js"
+import {
+  readJsonPath,
+  runHealthCheck,
+  startDetachedProcess,
+  type CommandRunner,
+  type DetachedStarter,
+} from "./exec.js"
 import { servicePid } from "./inspect-service.js"
 import type { InspectDeps } from "./inspect-targets.js"
-import { clearDeferredService, recordDeferredService } from "./state-lock.js"
+import { clearDeferredService, isProcessAlive, recordDeferredService } from "./state-lock.js"
 import type { ServiceTarget, WotterConfig } from "./types.js"
 
 const DEFAULT_POST_RESTART_DELAY_MS = 500
@@ -24,6 +30,10 @@ export interface ServiceUpdateOptions {
   readonly nowIso?: string
   /** True when this desired identity already attempted its one-shot fallback restart. */
   readonly alreadyFallbackRestarted?: boolean
+  /** Injectable detached process launcher for User Mode daemon supervision. */
+  readonly startDetached?: DetachedStarter
+  /** True when wotter previously applied an earlier identity for this service target. */
+  readonly alreadyApplied?: boolean
 }
 
 interface BusyCheckResult {
@@ -206,10 +216,38 @@ export async function updateServiceTarget(
       return { status: "failed", observed: null, reason: `unit "${target.unit}" did not start a new active PID` }
     }
   } else if (target.refreshCommand) {
-    const refreshRes = await runner.run(target.refreshCommand, { cwd: config.repoRoot })
-    if (refreshRes.exitCode !== 0) {
-      const detail = (refreshRes.stderr || refreshRes.stdout).trim().slice(0, 300)
-      return { status: "failed", observed: null, reason: `refresh command failed: ${detail}` }
+    if (target.detached) {
+      const env = inspectDeps.env ?? process.env
+      const preHealth = target.healthCheck
+        ? await runHealthCheck(target.healthCheck, { cwd: config.repoRoot, runner, fetchImpl, singleAttempt: true })
+        : { ok: false, reason: "" }
+      let shouldStart = !preHealth.ok
+      if (preHealth.ok && options.alreadyApplied && target.healthCheck?.serviceAddressFile && existsSync(target.healthCheck.serviceAddressFile)) {
+        try {
+          const parsed = JSON.parse(readFileSync(target.healthCheck.serviceAddressFile, "utf8")) as { pid?: unknown }
+          if (typeof parsed.pid === "number" && parsed.pid > 0 && parsed.pid !== process.pid && isProcessAlive(parsed.pid)) {
+            try { process.kill(parsed.pid, "SIGTERM") } catch { /* exited */ }
+            const stopDeadline = Date.now() + 3000
+            while (isProcessAlive(parsed.pid) && Date.now() < stopDeadline) await delay(50)
+            shouldStart = !isProcessAlive(parsed.pid)
+          }
+        } catch {
+          /* ignore unreadable address file */
+        }
+      }
+      if (shouldStart) {
+        const starter = options.startDetached ?? startDetachedProcess
+        const startRes = await starter(target.refreshCommand, env)
+        if (!startRes.ok) {
+          return { status: "failed", observed: null, reason: `detached start failed: ${startRes.detail}` }
+        }
+      }
+    } else {
+      const refreshRes = await runner.run(target.refreshCommand, { cwd: config.repoRoot })
+      if (refreshRes.exitCode !== 0) {
+        const detail = (refreshRes.stderr || refreshRes.stdout).trim().slice(0, 300)
+        return { status: "failed", observed: null, reason: `refresh command failed: ${detail}` }
+      }
     }
   }
 
@@ -271,13 +309,19 @@ export async function updateServiceTarget(
   if (target.packageDir) {
     const pid = servicePid(target, config.repoRoot, readUnitPid)
     if (pid <= 0) {
-      return { status: "failed", observed: null, reason: `no PID to verify after refreshing "${target.name}"` }
+      return {
+        status: "failed",
+        observed: null,
+        ...(recoveredViaFallbackRestart ? { fallbackRestarted: true } : {}),
+        reason: `no PID to verify after refreshing "${target.name}"`,
+      }
     }
     const loaded = readLoadedBuild(pid)
     if (!loaded || loaded.replacedAfterStart || loaded.identity !== expectedBuild) {
       return {
         status: "failed",
         observed: loaded?.identity ?? null,
+        ...(recoveredViaFallbackRestart ? { fallbackRestarted: true } : {}),
         reason: `PID ${pid} did not load expected build ${expectedBuild} (observed ${loaded?.identity ?? "none"})`,
       }
     }

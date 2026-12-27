@@ -2,8 +2,25 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.cmoniq/wotter",
   "title": "Cmoniq Manager (wotter)",
-  "description": "Discover, plan, install, update, and monitor local Cmoniq coding-agent packs with explicit plan-and-apply approval",
-  "version": "0.1.0",
+  "description": "Discover, plan, install, update, and monitor local Cmoniq packs with plan-and-apply approval",
+  "version": "0.2.0",
+  "websiteUrl": "https://cmoniq.eu/#tool-wotter",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/cmoniq/cmoniq-wotter/main/assets/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    },
+    {
+      "src": "https://raw.githubusercontent.com/cmoniq/cmoniq-wotter/main/assets/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
+    }
+  ],
   "repository": {
     "url": "https://github.com/cmoniq/cmoniq-wotter",
     "source": "github"
@@ -12,7 +29,7 @@
     {
       "registryType": "npm",
       "identifier": "@cmoniq/cmoniq-wotter",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "transport": {
         "type": "stdio"
       },

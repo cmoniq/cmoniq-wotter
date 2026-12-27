@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url"
 import { runCli } from "../src/cli.js"
 import { loadConfig } from "../src/config.js"
 import { inspectTargets } from "../src/inspect-targets.js"
+import { readWotterState, writeWotterState } from "../src/state-lock.js"
+import { updateServiceTarget } from "../src/update-service.js"
 import { updateTargets } from "../src/update-targets.js"
 
 /**
@@ -423,5 +425,109 @@ describe("SRQ-WOT-001, SRQ-WOT-002: idle fallback restart on plugin failure and 
     })
     assert.equal(withUnit.ok, false)
     assert.match(withUnit.reason, /refreshCommand/)
+  })
+
+  it("clears fallbackRestartedIdentity on manual recovery and preserves fallbackRestarted when packageDir build check fails", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wotter-fallback-state-"))
+    tempDirs.push(dir)
+    const repo = join(dir, "repo")
+    const stateDir = join(dir, "state")
+    mkdirSync(join(repo, "pkg", "src"), { recursive: true })
+    writeFileSync(join(repo, "pkg", "src", "index.ts"), "export const a = 1\n")
+    writeFileSync(join(repo, "addr.json"), JSON.stringify({ pid: 4242 }))
+
+    const cfgPath = join(dir, "cfg.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        repoRoot: repo,
+        stateDir,
+        targets: [
+          {
+            name: "svc-pkg",
+            kind: "service",
+            packageDir: "pkg",
+            pidAddressFile: "addr.json",
+            refreshCommand: ["fake-reload"],
+            fallbackRestartCommand: ["fake-restart"],
+            busyCheck: { exitNonZeroWhenBusyCommand: ["fake-idle"] },
+            healthCheck: { command: ["fake-health"] },
+          },
+        ],
+      }),
+    )
+    const loaded = loadConfig(cfgPath)
+    assert.equal(loaded.ok, true)
+    if (!loaded.ok) return
+    const svc = loaded.config.targets[0]!
+    assert.equal(svc.kind, "service")
+    if (svc.kind !== "service") return
+
+    // 1. Reload health check fails -> fallback restart + health check succeed -> loaded build check fails:
+    //    fallbackRestarted must STILL be true so the next run does not restart in a loop.
+    let healthCalls = 0
+    const outcome = await updateServiceTarget(
+      svc,
+      "desired-build-1",
+      loaded.config,
+      {
+        run: async (cmd) => {
+          if (cmd[0] === "fake-health") {
+            healthCalls += 1
+            return { exitCode: healthCalls === 1 ? 1 : 0, stdout: "", stderr: healthCalls === 1 ? "unhealthy" : "" }
+          }
+          return { exitCode: 0, stdout: "", stderr: "" }
+        },
+      },
+      {
+        readLoadedBuild: () => ({
+          entry: "/fake/cli.js",
+          buildDir: "/fake",
+          identity: "stale-old-build",
+          startedAt: 100,
+          builtAt: 90,
+          replacedAfterStart: false,
+        }),
+      },
+      undefined,
+      "desired-build-1",
+    )
+    assert.equal(outcome.status, "failed")
+    assert.equal(outcome.fallbackRestarted, true)
+    assert.match(outcome.reason, /did not load expected build/)
+
+    // 2. When a service manually transitions back to current, updateTargets clears stale fallbackRestartedIdentity.
+    const desired = inspectTargets(loaded.config, {
+      deps: {
+        readLoadedBuild: () => ({
+          entry: "/fake/cli.js",
+          buildDir: "/fake",
+          identity: "ignored",
+          startedAt: 100,
+          builtAt: 90,
+          replacedAfterStart: false,
+        }),
+      },
+    })[0]!.desiredIdentity!
+    writeWotterState(stateDir, {
+      appliedIdentity: {},
+      failures: {},
+      fallbackRestartedIdentity: { "svc-pkg": desired },
+    })
+    const recovered = await updateTargets(loaded.config, {
+      inspectDeps: {
+        readLoadedBuild: () => ({
+          entry: "/fake/cli.js",
+          buildDir: "/fake",
+          identity: desired,
+          startedAt: 100,
+          builtAt: 90,
+          replacedAfterStart: false,
+        }),
+      },
+    })
+    assert.equal(recovered.ok, true)
+    assert.equal(recovered.results[0]?.action, "unchanged")
+    assert.equal(readWotterState(stateDir).fallbackRestartedIdentity?.["svc-pkg"], undefined)
   })
 })

@@ -21,9 +21,9 @@ import {
   validateRizzdeck,
   type ToolInstallInput,
 } from "@cmoniq/cmoniq-rizzler"
-import { loadConfig } from "./config.js"
-import { inspectTargets } from "./inspect-targets.js"
-import { buildUserModeConfig } from "./user-config.js"
+import { inspectTargets, type InspectDeps } from "./inspect-targets.js"
+import type { WotterConfig } from "./types.js"
+import { resolveWotterConfig } from "./user-config.js"
 
 /** Tool key in the Cmoniq tools registry. */
 export const WOTTER_TOOL = "wotter"
@@ -197,8 +197,10 @@ export interface WotterDoctorCheck {
 export interface WotterDoctorOptions {
   readonly env?: NodeJS.ProcessEnv
   readonly configPath: string
+  readonly explicitConfig?: boolean
   readonly ides?: readonly WotterIde[]
   readonly deckFolder?: string
+  readonly inspectDeps?: InspectDeps
 }
 
 /** Result of `runWotterDoctor`. */
@@ -216,27 +218,36 @@ export function runWotterDoctor(options: WotterDoctorOptions): WotterDoctorResul
   const registryPath = cmoniqToolsPath(env)
   const checks: WotterDoctorCheck[] = []
 
-  const loaded = existsSync(options.configPath) ? loadConfig(options.configPath, env) : undefined
-  if (loaded === undefined) {
+  let resolvedConfig: WotterConfig | undefined
+  const configExists = existsSync(options.configPath)
+  if (!configExists && options.explicitConfig) {
     checks.push({
       name: "config",
       ok: false,
       detail: `configuration file missing at ${options.configPath}`,
       remediation: `wotter init --yes --config ${options.configPath}`,
     })
-  } else if (!loaded.ok) {
-    checks.push({
-      name: "config",
-      ok: false,
-      detail: loaded.reason,
-      remediation: `wotter check --config ${options.configPath}`,
-    })
   } else {
-    checks.push({
-      name: "config",
-      ok: true,
-      detail: `configuration valid at ${options.configPath} (${loaded.config.targets.length} targets)`,
+    const resolved = resolveWotterConfig(options.configPath, {
+      explicitConfig: Boolean(options.explicitConfig),
+      env,
     })
+    if (!resolved.ok) {
+      checks.push({
+        name: "config",
+        ok: false,
+        detail: resolved.reason,
+        remediation: configExists
+          ? `wotter check --config ${options.configPath}`
+          : `repair ${registryPath} or run wotter init --yes`,
+      })
+    } else {
+      resolvedConfig = resolved.config
+      const detail = configExists
+        ? `configuration valid at ${options.configPath} (${resolved.config.targets.length} targets)`
+        : `zero-config User Mode (no config file at ${options.configPath}; ${resolved.config.targets.length} derived targets)`
+      checks.push({ name: "config", ok: true, detail })
+    }
   }
 
   try {
@@ -298,12 +309,8 @@ export function runWotterDoctor(options: WotterDoctorOptions): WotterDoctorResul
     }
   }
 
-  if (loaded?.ok) {
-    const inspectConfig =
-      loaded.config.mode === "user" && loaded.config.targets.length === 0
-        ? { ...loaded.config, targets: buildUserModeConfig({ env }).targets }
-        : loaded.config
-    const snapshots = inspectTargets(inspectConfig, { deps: { env } })
+  if (resolvedConfig) {
+    const snapshots = inspectTargets(resolvedConfig, { deps: { ...options.inspectDeps, env } })
     const failed = snapshots.filter((item) => item.status === "failed")
     const outdated = snapshots.filter((item) => item.status === "outdated" || item.status === "stale")
     checks.push(

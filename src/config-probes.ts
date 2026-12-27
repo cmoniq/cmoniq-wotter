@@ -3,7 +3,7 @@ import { formatRefusal } from "./refusal.js"
 import type { ServiceBusyCheck, ServiceHealthCheck, ServiceTarget } from "./types.js"
 
 const BUSY_KEYS = ["command", "jsonEmptyArrayField", "jsonEmptyObjectField", "checkUnitChildren", "exitNonZeroWhenBusyCommand"] as const
-const HEALTH_KEYS = ["url", "expectStatus", "expectJsonField", "expectJsonValue", "command", "systemdUnit", "timeoutMs"] as const
+const HEALTH_KEYS = ["url", "serviceAddressFile", "serviceAddressPath", "expectStatus", "expectJsonField", "expectJsonValue", "command", "systemdUnit", "timeoutMs"] as const
 
 export type ProbeParseResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string }
 
@@ -135,6 +135,26 @@ export function parseHealthCheck(raw: unknown, context: string, configPath: stri
       }),
     }
   }
+  if (raw.serviceAddressFile !== undefined && (typeof raw.serviceAddressFile !== "string" || !raw.serviceAddressFile.trim())) {
+    return {
+      ok: false,
+      reason: formatRefusal({
+        verdict: `REFUSED: "serviceAddressFile" in ${context}.healthCheck must be a non-empty string.`,
+        received: raw.serviceAddressFile,
+        wayOut: `Set "serviceAddressFile" to a JSON address file path in ${configPath}.`,
+      }),
+    }
+  }
+  if (raw.serviceAddressPath !== undefined && (typeof raw.serviceAddressPath !== "string" || !raw.serviceAddressPath.trim())) {
+    return {
+      ok: false,
+      reason: formatRefusal({
+        verdict: `REFUSED: "serviceAddressPath" in ${context}.healthCheck must be a non-empty string.`,
+        received: raw.serviceAddressPath,
+        wayOut: `Set "serviceAddressPath" to a URL path such as "/healthz" in ${configPath}.`,
+      }),
+    }
+  }
   if (raw.systemdUnit !== undefined && (typeof raw.systemdUnit !== "string" || !raw.systemdUnit.trim() || /\s/.test(raw.systemdUnit.trim()))) {
     return {
       ok: false,
@@ -172,6 +192,8 @@ export function parseHealthCheck(raw: unknown, context: string, configPath: stri
     ok: true,
     value: {
       url: typeof raw.url === "string" ? raw.url.trim() : undefined,
+      serviceAddressFile: typeof raw.serviceAddressFile === "string" ? raw.serviceAddressFile.trim() : undefined,
+      serviceAddressPath: typeof raw.serviceAddressPath === "string" ? raw.serviceAddressPath.trim() : undefined,
       expectStatus: typeof raw.expectStatus === "number" ? raw.expectStatus : undefined,
       expectJsonField: typeof raw.expectJsonField === "string" ? raw.expectJsonField.trim() : undefined,
       expectJsonValue: raw.expectJsonValue as string | number | boolean | undefined,
@@ -189,16 +211,19 @@ export function invalidHealthCheck(name: string, health: ServiceHealthCheck, pat
     received,
     wayOut,
   })
-  const modeCount = [Boolean(health.command), Boolean(health.url), Boolean(health.systemdUnit)].filter(Boolean).length
+  const modeCount = [Boolean(health.command), Boolean(health.url), Boolean(health.systemdUnit), Boolean(health.serviceAddressFile)].filter(Boolean).length
   if (modeCount !== 1) {
-    return refuse(health, 'Set exactly one of "healthCheck.url", "healthCheck.command", or "healthCheck.systemdUnit".')
+    return refuse(health, 'Set exactly one of "healthCheck.url", "healthCheck.serviceAddressFile", "healthCheck.command", or "healthCheck.systemdUnit".')
+  }
+  if (health.serviceAddressPath !== undefined && !health.serviceAddressFile) {
+    return refuse(health, 'Use "serviceAddressPath" only together with "serviceAddressFile".')
   }
   if (health.url) {
     if (!URL.canParse(health.url) || !["http:", "https:"].includes(new URL(health.url).protocol)) {
       return refuse(health.url, "Use an absolute HTTP or HTTPS health check URL.")
     }
-  } else if (health.expectStatus !== undefined || health.expectJsonField !== undefined || health.expectJsonValue !== undefined) {
-    return refuse(health, "Use HTTP expectations only with a health check URL.")
+  } else if (!health.serviceAddressFile && (health.expectStatus !== undefined || health.expectJsonField !== undefined || health.expectJsonValue !== undefined)) {
+    return refuse(health, "Use HTTP expectations only with a health check URL or serviceAddressFile.")
   }
   if (health.expectJsonField !== undefined || health.expectJsonValue !== undefined) {
     if (!health.expectJsonField || !["string", "number", "boolean"].includes(typeof health.expectJsonValue)) {

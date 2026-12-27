@@ -58,4 +58,8 @@ license: "Apache-2.0"
 
 > [!IMPORTANT]
 >
-> **Use wotter update instead of raw service restarts or reloads**: Do not restart managed services or reload OpenCode manually: run wotter update <target> so pre-checks, busy deferral, health checks, and loaded build-identity verification all run.
+> **Use wotter update instead of raw service restarts or reloads**: Do not restart, stop, or reload managed services or OpenCode manually: run wotter update <target> so pre-checks, busy deferral, health checks, and loaded build-identity verification all run.
+
+> [!WARNING]
+>
+> **Verify plan and scope before mutating wotter control-plane state**: Before wotter apply, toggle, or uninstall: inspect the generated plan and --hash, confirm target/IDE scope, and never pass --purge without explicit approval.

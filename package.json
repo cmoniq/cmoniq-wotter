@@ -1,7 +1,7 @@
 {
   "name": "@cmoniq/cmoniq-wotter",
   "mcpName": "io.github.cmoniq/wotter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local control plane, installer, and version updater for Cmoniq packs and services",
   "keywords": [
     "cmoniq",
@@ -49,7 +49,8 @@
     "typecheck": "tsc --noEmit",
     "compile": "rizzler compile",
     "compile:check": "rizzler compile --check",
-    "test": "npm run build && if [ -f ../lib/run_tests.mjs ]; then node ../lib/run_tests.mjs dist/test/*.test.js; else node --test --test-concurrency=4 dist/test/*.test.js; fi",
+    "test": "npm run build && if [ -f ../lib/run_tests.mjs ]; then node ../lib/run_tests.mjs --import ./dist/test/suite-setup.js dist/test/*.test.js; else node --test --test-concurrency=4 --import ./dist/test/suite-setup.js dist/test/*.test.js; fi",
+    "test:file": "sh -c 'if [ -f ../lib/run_targeted_tests.mjs ]; then exec node ../lib/run_targeted_tests.mjs \"$@\"; else exec node --test \"$@\"; fi' --",
     "clean": "rm -rf dist"
   },
   "engines": {

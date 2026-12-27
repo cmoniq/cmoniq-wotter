@@ -83,7 +83,7 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
   })
 
   const getSnapshots = options.getSnapshots ?? (async () => {
-    const local = inspectTargets(config, { deps: options.inspectDeps })
+    const local = inspectTargets(config, { deps: { ...options.inspectDeps, env } })
     return probeHealthTargets(config, local, { runner: options.runner, fetchImpl: options.fetchImpl })
   })
 

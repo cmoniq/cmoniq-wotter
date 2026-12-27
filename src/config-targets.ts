@@ -22,23 +22,9 @@ const NPM_PACKAGE_KEYS = ["name", "kind", "dependsOn", ...HOST_KEYS, "tool", "pa
 const PLUGIN_KEYS = ["name", "kind", "dependsOn", ...HOST_KEYS, "ide", "modulePath"] as const
 const SKILLS_KEYS = ["name", "kind", "dependsOn", ...HOST_KEYS, "mode", "deckDir", "tool", "deckFolder"] as const
 const SERVICE_KEYS = [
-  "name",
-  "kind",
-  "dependsOn",
-  ...HOST_KEYS,
-  "unit",
-  "refreshCommand",
-  "fallbackRestartCommand",
-  "preCheckCommand",
-  "packageDir",
-  "pidAddressFile",
-  "watchPaths",
-  "busyCheck",
-  "healthCheck",
-  "required",
-  "postRestartDelayMs",
-  "uiUrl",
-  "uiLabel",
+  "name", "kind", "dependsOn", ...HOST_KEYS, "unit", "refreshCommand", "detached",
+  "fallbackRestartCommand", "preCheckCommand", "packageDir", "pidAddressFile",
+  "watchPaths", "busyCheck", "healthCheck", "required", "postRestartDelayMs", "uiUrl", "uiLabel",
 ] as const
 const MCP_SERVER_KEYS = ["name", "kind", "dependsOn", ...HOST_KEYS, "tool", "packageDir", "commandMatch"] as const
 const HEALTH_TARGET_KEYS = ["name", "kind", "dependsOn", ...HOST_KEYS, "healthCheck", "uiUrl", "uiLabel"] as const
@@ -351,6 +337,9 @@ export function parseTarget(raw: unknown, index: number, configPath: string): Pa
   if (!busyCheck.ok) return busyCheck
   const healthCheck = parseHealthCheck(raw.healthCheck, namedContext, configPath)
   if (!healthCheck.ok) return healthCheck
+  if (raw.detached !== undefined && typeof raw.detached !== "boolean") {
+    return { ok: false, reason: formatRefusal({ verdict: `REFUSED: "detached" in ${namedContext} must be a boolean.`, received: raw.detached, wayOut: `Set "detached" to true or false (or omit it) in ${configPath}.` }) }
+  }
   if (raw.required !== undefined && typeof raw.required !== "boolean") {
     return {
       ok: false,
@@ -380,6 +369,7 @@ export function parseTarget(raw: unknown, index: number, configPath: string): Pa
     ...hostFilter,
     unit: unit?.ok ? unit.value : undefined,
     refreshCommand: refreshCommand.value,
+    ...(typeof raw.detached === "boolean" ? { detached: raw.detached } : {}),
     ...(fallbackRestartCommand.value ? { fallbackRestartCommand: fallbackRestartCommand.value } : {}),
     preCheckCommand: preCheckCommand.value,
     packageDir: packageDir?.ok ? packageDir.value : undefined,
