@@ -1,0 +1,5 @@
+`wotter` (also callable as `cmoniq`) is the dual-mode local control plane and version updater for Cmoniq tools and workstation services:
+
+- **User Mode (zero-config default):** When no workstation `repoRoot` config is configured, `wotter` discovers Cmoniq packs (`discover`), generates auditable `planId` + `planHash` install/update/uninstall plans (`plan` / `apply`), toggles per-IDE tool enablement (`toggle`), exposes a 5-tool stdio MCP server (`wotter mcp`), and tracks installed `npm-package`, `skills-rizzplay`, `ide-plugin-slot`, and daemon `service` targets from `~/.config/cmoniq/cmoniq-tools.json`.
+- **Workstation Mode (`config.json` with `repoRoot`):** Monitors and updates seven target kinds (`package-build`, `npm-package`, `ide-plugin-slot`, `skills-rizzplay`, `service`, `mcp-server`, and read-only `health-check` probes over HTTP(S), commands, or local systemd user units/timers) in dependency order.
+- **Configuration & state:** Optional `~/.config/wotter/config.json`; runtime state, lock, and plans live under `$XDG_STATE_HOME/wotter/` (`state.json`, `update.lock`, `plans/`).

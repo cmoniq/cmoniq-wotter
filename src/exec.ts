@@ -1,0 +1,192 @@
+import { execFile } from "node:child_process"
+import { isIP } from "node:net"
+import { setTimeout as delay } from "node:timers/promises"
+import { systemdUserEnv } from "./config-env.js"
+import { runSystemdUnitHealthCheck } from "./systemd-health.js"
+import type { ServiceHealthCheck } from "./types.js"
+
+/** Outcome of running a shell-free command. */
+export interface ExecResult {
+  readonly exitCode: number
+  readonly stdout: string
+  readonly stderr: string
+}
+
+/** Injectable command execution interface for runtime and tests. */
+export interface CommandRunner {
+  run(
+    command: readonly string[],
+    options?: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv; readonly timeoutMs?: number },
+  ): Promise<ExecResult>
+}
+
+/** Default timeout for child commands (2 minutes). */
+const DEFAULT_TIMEOUT_MS = 120_000
+
+/** Default health probe timeout (5 seconds) and polling interval (250ms). */
+const DEFAULT_HEALTH_TIMEOUT_MS = 5_000
+const HEALTH_POLL_INTERVAL_MS = 250
+
+/**
+ * Minimum spacing (ms) between live HTTP health probes to distinct DNS hostnames.
+ * Keeps dual-stack A+AAAA lookup bursts (~16 qps max) below local DNS resolver rate limits
+ * (such as AdGuard Home's default 20 qps limit) when many online endpoints are probed at once.
+ */
+const MIN_DNS_PROBE_SPACING_MS = 125
+
+let nextDnsProbeAtMs = 0
+
+function isDnsHostnameUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.replace(/^\[|\]$/g, "")
+    return host.length > 0 && host !== "localhost" && isIP(host) === 0
+  } catch {
+    return false
+  }
+}
+
+async function waitForDnsProbeSlot(rawUrl: string): Promise<void> {
+  if (!isDnsHostnameUrl(rawUrl)) return
+  const now = Date.now()
+  const scheduledAt = Math.max(now, nextDnsProbeAtMs)
+  nextDnsProbeAtMs = scheduledAt + MIN_DNS_PROBE_SPACING_MS
+  const waitMs = scheduledAt - now
+  if (waitMs > 0) await delay(waitMs)
+}
+
+/** Default subprocess command runner using execFile (no shell interpolation). */
+export const defaultCommandRunner: CommandRunner = {
+  run(command, options = {}) {
+    const [file, ...args] = command
+    if (!file) {
+      return Promise.resolve({ exitCode: 1, stdout: "", stderr: "empty command" })
+    }
+    return new Promise((resolvePromise) => {
+      const baseEnv = options.env ?? process.env
+      execFile(
+        file,
+        args,
+        {
+          cwd: options.cwd,
+          env: file === "systemctl" ? systemdUserEnv(baseEnv) : baseEnv,
+          timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+          encoding: "utf8",
+          maxBuffer: 10 * 1024 * 1024,
+        },
+        (error, stdout, stderr) => {
+          if (!error) {
+            resolvePromise({ exitCode: 0, stdout: stdout ?? "", stderr: stderr ?? "" })
+            return
+          }
+          const code = typeof error.code === "number" ? error.code : 1
+          resolvePromise({
+            exitCode: code,
+            stdout: stdout ?? "",
+            stderr: stderr || error.message,
+          })
+        },
+      )
+    })
+  },
+}
+
+/** Read a dot-separated field from a parsed JSON object (e.g. "error.kind" or "status"). */
+export function readJsonPath(obj: unknown, pathExpr: string): unknown {
+  let current: unknown = obj
+  for (const segment of pathExpr.split(".")) {
+    if (current === null || typeof current !== "object") return undefined
+    current = (current as Record<string, unknown>)[segment]
+  }
+  return current
+}
+
+/**
+ * Extract a structured failure reason (and optional drill-down command) from a failed health
+ * command's JSON stdout so `wotter status` shows what is wrong and what to run next instead of
+ * stderr log noise.
+ */
+function parseHealthCommandFailure(stdout: string): string | undefined {
+  const trimmed = stdout.trim()
+  if (!trimmed.startsWith("{")) return undefined
+  try {
+    const parsed = JSON.parse(trimmed) as unknown
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined
+    const record = parsed as Record<string, unknown>
+    const reason = typeof record["reason"] === "string" ? record["reason"].trim() : ""
+    if (reason === "") return undefined
+    const wayOut = typeof record["wayOut"] === "string" ? record["wayOut"].trim() : ""
+    return wayOut !== "" && !reason.includes(wayOut) ? `${reason}; run: ${wayOut}` : reason
+  } catch {
+    return undefined
+  }
+}
+
+/** Execute a configured service health check (HTTP URL probe, CLI command, or systemd user unit). */
+export async function runHealthCheck(
+  healthCheck: ServiceHealthCheck,
+  options: {
+    readonly cwd: string
+    readonly runner: CommandRunner
+    readonly fetchImpl?: typeof fetch
+    /** When true, perform one HTTP attempt instead of polling until timeoutMs. */
+    readonly singleAttempt?: boolean
+  },
+): Promise<{ readonly ok: boolean; readonly reason: string }> {
+  if (healthCheck.systemdUnit) {
+    return runSystemdUnitHealthCheck(healthCheck.systemdUnit, {
+      cwd: options.cwd,
+      runner: options.runner,
+      timeoutMs: healthCheck.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
+      checkSystemdBus: options.runner === defaultCommandRunner,
+    })
+  }
+
+  if (healthCheck.command) {
+    const res = await options.runner.run(healthCheck.command, {
+      cwd: options.cwd,
+      timeoutMs: healthCheck.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
+    })
+    if (res.exitCode === 0) return { ok: true, reason: "health command succeeded" }
+    const structured = parseHealthCommandFailure(res.stdout)
+    if (structured !== undefined) return { ok: false, reason: structured }
+    const detail = (res.stderr || res.stdout).trim().slice(0, 300)
+    return { ok: false, reason: `health command exited ${res.exitCode}${detail ? `: ${detail}` : ""}` }
+  }
+
+  if (healthCheck.url) {
+    const fetchFn = options.fetchImpl ?? fetch
+    const expectedStatus = healthCheck.expectStatus ?? 200
+    const timeoutMs = healthCheck.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS
+    if (!options.fetchImpl) await waitForDnsProbeSlot(healthCheck.url)
+    const deadline = Date.now() + timeoutMs
+    let lastError = `health probe timed out at ${healthCheck.url}`
+    do {
+      try {
+        const reqTimeout = options.singleAttempt ? timeoutMs : Math.min(1500, timeoutMs)
+        const response = await fetchFn(healthCheck.url, { signal: AbortSignal.timeout(reqTimeout) })
+        if (response.status === expectedStatus) {
+          if (!healthCheck.expectJsonField) {
+            await response.body?.cancel().catch(() => {})
+            return { ok: true, reason: `HTTP ${response.status} at ${healthCheck.url}` }
+          }
+          const body = (await response.json()) as unknown
+          const actual = readJsonPath(body, healthCheck.expectJsonField)
+          if (actual === healthCheck.expectJsonValue) {
+            return { ok: true, reason: `HTTP ${response.status} (${healthCheck.expectJsonField}=${String(actual)})` }
+          }
+          lastError = `HTTP ${response.status} at ${healthCheck.url} had ${healthCheck.expectJsonField}=${JSON.stringify(actual)}, expected ${JSON.stringify(healthCheck.expectJsonValue)}`
+        } else {
+          await response.body?.cancel().catch(() => {})
+          lastError = `HTTP ${response.status} at ${healthCheck.url}, expected ${expectedStatus}`
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : String(err)
+      }
+      if (options.singleAttempt) break
+      await delay(HEALTH_POLL_INTERVAL_MS)
+    } while (Date.now() <= deadline)
+    return { ok: false, reason: lastError }
+  }
+
+  return { ok: true, reason: "no health check configured" }
+}

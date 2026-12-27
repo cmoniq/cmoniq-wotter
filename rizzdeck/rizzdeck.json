@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "tool": "wotter",
+  "version": "0.1.0",
+  "configDefaults": {
+    "pollIntervalSeconds": 60
+  },
+  "conditions": {
+    "wotter-enabled": {
+      "neq": {
+        "path": "tools.wotter.enabled",
+        "value": false
+      }
+    }
+  },
+  "skills": [
+    {
+      "id": "use-wotter",
+      "license": "Apache-2.0",
+      "title": "Using `wotter`",
+      "description": {
+        "base": "Discovers, plans, installs, updates, and monitors local Cmoniq packs and workstation services via wotter (and its cmoniq alias). Use when installing or updating Cmoniq packs, checking outdated builds, npm packages, IDE plugin slots, skills, or services, or refreshing services safely. Not for landing branches or editing IDE user settings directly."
+      },
+      "rizzplay": {
+        "always": false,
+        "priority": "normal",
+        "triggers": [
+          {
+            "pathContains": [
+              "08_devOps_projects/wotter/",
+              ".config/wotter/config.json"
+            ]
+          },
+          {
+            "promptMatches": "\\bwotter\\b|outdated (build|service|plugin|slot|skill)|stale build|refresh service|pending-refresh\\.json"
+          }
+        ],
+        "followUpCheck": {
+          "commandMatches": "\\bwotter\\b"
+        },
+        "forms": {
+          "brief": "Use wotter status to inspect desired vs observed versions and wotter update to rebuild packages, sync IDE slots and skills, and refresh services in dependency order instead of manual restarts.",
+          "nudge": "Check wotter status and run wotter update instead of manual restarts."
+        }
+      },
+      "sections": [
+        {
+          "id": "what-it-is",
+          "heading": "What `wotter` manages",
+          "slices": [
+            {
+              "file": "slices/overview.md"
+            }
+          ]
+        },
+        {
+          "id": "the-commands",
+          "heading": "Commands and exit codes",
+          "slices": [
+            {
+              "file": "slices/commands.md"
+            }
+          ]
+        },
+        {
+          "id": "workflow-and-invariants",
+          "heading": "Dependency order and safety invariants",
+          "slices": [
+            {
+              "file": "slices/workflow.md"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "conditionalInstructions": [
+    {
+      "id": "wotter-after-status-drift",
+      "label": "Act on drift reported by wotter status",
+      "purpose": "Guides the agent from read-only wotter status output (outdated, failed, deferred) to the exact safe next command.",
+      "when": {
+        "condition": {
+          "name": "wotter-enabled"
+        }
+      },
+      "on": [
+        "tool.after"
+      ],
+      "priority": "normal",
+      "trigger": {
+        "when": {
+          "commandMatches": "\\bwotter\\s+status\\b",
+          "outputMatches": "\\b(outdated|failed)\\b"
+        },
+        "followUpAction": "Run wotter update [<target>...] for outdated targets, fix reported causes before running wotter update --force <target> for failed targets, and leave deferred services to retry when idle."
+      },
+      "until": "turn-end",
+      "followUpCheck": {
+        "commandMatches": "\\bwotter\\s+update\\b"
+      },
+      "forms": {
+        "fullFile": "files/after-status-drift.md",
+        "brief": "wotter status never mutates anything: run wotter update for outdated targets, fix the inline failure reason before retrying failed targets, and leave deferred busy services for idle retry.",
+        "nudge": "Run wotter update for outdated targets; leave deferred services alone."
+      },
+      "standaloneFallback": {
+        "skill": "use-wotter",
+        "section": "the-commands",
+        "callout": "note"
+      }
+    },
+    {
+      "id": "wotter-after-update-failed",
+      "label": "Recover cleanly when wotter update fails or hits the single-flight lock",
+      "purpose": "Explains upstream-failure isolation, unchanged-failure suppression in wotter serve, and single-flight lock handling.",
+      "when": {
+        "condition": {
+          "name": "wotter-enabled"
+        }
+      },
+      "on": [
+        "tool.after"
+      ],
+      "priority": "high",
+      "trigger": {
+        "when": {
+          "commandMatches": "\\bwotter\\s+update\\b",
+          "outputMatches": "failed|skipped-upstream-failed|already running"
+        },
+        "followUpAction": "Fix the failed upstream target before rerunning wotter update (or wotter update --force <target> after fixing non-source causes), and wait if another update holds the single-flight lock."
+      },
+      "until": "turn-end",
+      "followUpCheck": {
+        "commandMatches": "\\bwotter\\s+update\\b"
+      },
+      "forms": {
+        "fullFile": "files/after-update-failed.md",
+        "brief": "Upstream failures leave dependent targets untouched and wotter serve skips retrying unchanged failing identities; fix the upstream cause first and rerun wotter update, or wait if the single-flight lock is held.",
+        "nudge": "Fix the failed upstream target first; never bypass lock or downstream order."
+      },
+      "standaloneFallback": {
+        "skill": "use-wotter",
+        "section": "workflow-and-invariants",
+        "callout": "important"
+      }
+    },
+    {
+      "id": "wotter-after-service-deferred",
+      "label": "Respect busy service deferral after wotter update",
+      "purpose": "Prevents agents from force-restarting a service that deferred activation while active work is in flight.",
+      "when": {
+        "condition": {
+          "name": "wotter-enabled"
+        }
+      },
+      "on": [
+        "tool.after"
+      ],
+      "priority": "normal",
+      "trigger": {
+        "when": {
+          "commandMatches": "\\bwotter\\s+update\\b",
+          "outputMatches": "\\bdeferred\\b"
+        },
+        "followUpAction": "Leave the deferred service running until active work completes; wotter recorded it in pending-refresh.json so wotter serve or the service's idle drain will apply the restart safely."
+      },
+      "until": "turn-end",
+      "forms": {
+        "fullFile": "files/after-service-deferred.md",
+        "brief": "A deferred service has active work in flight and is already queued in pending-refresh.json; do not force-restart it manually while busy.",
+        "nudge": "Do not force-restart deferred services; let idle drain or wotter serve retry."
+      },
+      "standaloneFallback": {
+        "skill": "use-wotter",
+        "section": "workflow-and-invariants",
+        "callout": "note"
+      }
+    },
+    {
+      "id": "wotter-before-manual-service-restart",
+      "label": "Use wotter update instead of raw service restarts or reloads",
+      "purpose": "Stops agents from bypassing build-identity checks, pre-checks, busy deferral, and health verification with raw systemctl restart or opencode reload calls.",
+      "when": {
+        "condition": {
+          "name": "wotter-enabled"
+        }
+      },
+      "on": [
+        "tool.before"
+      ],
+      "priority": "high",
+      "trigger": {
+        "when": {
+          "commandMatches": "systemctl\\s+--user\\s+restart\\s+(quotapus|squirrelevant|taskybara)\\b|opencode\\s+api\\s+location\\.reload\\b"
+        },
+        "followUpAction": "Run wotter update <target> (or wotter status first) instead of calling systemctl --user restart or opencode api location.reload directly."
+      },
+      "until": "step-end",
+      "followUpCheck": {
+        "commandMatches": "\\bwotter\\s+(?:update|status)\\b"
+      },
+      "forms": {
+        "fullFile": "files/before-manual-service-restart.md",
+        "brief": "Do not restart managed services or reload OpenCode manually: run wotter update <target> so pre-checks, busy deferral, health checks, and loaded build-identity verification all run.",
+        "nudge": "Use wotter update <target> instead of raw systemctl restart or location.reload."
+      },
+      "standaloneFallback": {
+        "skill": "use-wotter",
+        "section": "workflow-and-invariants",
+        "callout": "important"
+      }
+    }
+  ]
+}

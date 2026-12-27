@@ -1,0 +1,38 @@
+<!-- generated: public-kit.llms-header -->
+# wotter (@cmoniq/cmoniq-wotter)
+
+> Discover, plan, install, update, and monitor your local Cmoniq packs and services from one CLI and 5-tool MCP control plane — with explicit plan-and-apply approval and zero setup sprawl.
+
+Local control plane, installer, and version updater for Cmoniq packs and services.
+
+## Entry points
+- [README](README.md): Overview, highlights, quick start, and companions.
+- [Quickstart guide](docs/quickstart.md): 5-minute install, zero-config User Mode, pack discovery, explicit plan/apply workflow, MCP setup, and clean uninstall
+- [Technical reference](docs/reference.md): Complete CLI commands and flags, exit codes, User Mode and Workstation Mode config, 5-tool stdio MCP server, Service Cockpit UI, and TypeScript API
+<!-- /generated -->
+
+## Agent Skills
+- [use-wotter](skills/use-wotter/SKILL.md): Compiled agent skill covering `wotter` User Mode pack management, `plan`/`apply`, `status`, `update`, and service deferral invariants.
+
+## Agent CLI commands
+- `wotter discover [problem] [--json]`
+- `wotter plan <install|update|uninstall> [pack|tool...] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]`
+- `wotter apply <planId> [--hash <planHash>] [--json]`
+- `wotter install <pack|tool...> [--yes] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]`
+- `wotter toggle <enable|disable> [--ide <name>] [<tool>] [--json]`
+- `wotter mcp [--config <path>]`
+- `wotter init [--config <path>] [--yes] [--force] [--ide <name>] [--json]`
+- `wotter status [--versions] [--check-updates] [--config <path>] [--json] [<target>...]`
+- `wotter update [--config <path>] [--json] [--force] [--wait] [<target>...]`
+- `wotter doctor [--config <path>] [--ide <name>] [--json]`
+- `wotter uninstall [pack|tool...] [--yes] [--config <path>] [--purge] [--json]`
+- `wotter check [--config <path>] [--json]`
+- `wotter serve [--config <path>]`
+- `wotter --version`
+
+<!-- generated: public-kit.llms-companions -->
+## Works with
+- [rattorney](https://github.com/cmoniq/cmoniq-rattorney): Install, update, toggle, and verify rattorney alongside its pack companions through one auditable plan-and-apply flow.
+- [rizzstructions](https://github.com/cmoniq/cmoniq-rizzstructions): Adopt installed Cmoniq tools under rizzstructions automatically and serve the use-wotter skill as a compiled rizzplay.
+- [reqcoon](https://github.com/cmoniq/cmoniq-reqcoon): Inspect recorded reqcoon system version IDs and checkout alignment directly in wotter status --versions.
+<!-- /generated -->

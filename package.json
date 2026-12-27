@@ -1,0 +1,82 @@
+{
+  "name": "@cmoniq/cmoniq-wotter",
+  "mcpName": "io.github.cmoniq/wotter",
+  "version": "0.1.0",
+  "description": "Local control plane, installer, and version updater for Cmoniq packs and services",
+  "keywords": [
+    "cmoniq",
+    "ai-coding-agents",
+    "developer-tools",
+    "local-first",
+    "cli",
+    "typescript",
+    "claude-code",
+    "opencode",
+    "codex",
+    "antigravity",
+    "mcp",
+    "mcp-server",
+    "control-plane",
+    "package-manager",
+    "updater"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cmoniq/cmoniq-wotter.git"
+  },
+  "homepage": "https://cmoniq.eu/#tool-wotter",
+  "bugs": {
+    "url": "https://github.com/cmoniq/cmoniq-wotter/issues"
+  },
+  "author": "Simon",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "bin": {
+    "wotter": "./dist/src/cli.js",
+    "cmoniq": "./dist/src/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "if [ -f ../lib/build_atomic.mjs ]; then node ../lib/build_atomic.mjs; else tsc && chmod +x dist/src/cli.js; fi && node scripts/build_user_assets.mjs",
+    "bundled:update": "node scripts/build_user_assets.mjs --update-bundled",
+    "typecheck": "tsc --noEmit",
+    "compile": "rizzler compile",
+    "compile:check": "rizzler compile --check",
+    "test": "npm run build && if [ -f ../lib/run_tests.mjs ]; then node ../lib/run_tests.mjs dist/test/*.test.js; else node --test --test-concurrency=4 dist/test/*.test.js; fi",
+    "clean": "rm -rf dist"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "files": [
+    "dist/src",
+    "dist/assets",
+    "server.json",
+    "rizzdeck",
+    "rizzplay",
+    "skills",
+    "LICENSE",
+    "README.md",
+    "llms.txt",
+    "docs",
+    "assets",
+    "CHANGELOG.md"
+  ],
+  "dependencies": {
+    "@cmoniq/cmoniq-config": "^0.7.0",
+    "@cmoniq/cmoniq-ide-adapter": "^0.13.0",
+    "@cmoniq/cmoniq-logging": "^0.7.0",
+    "@cmoniq/cmoniq-rizzler": "^0.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}

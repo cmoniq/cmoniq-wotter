@@ -1,0 +1,186 @@
+/**
+ * Shared types, hashing, and read-only preflight probes for the Cmoniq control plane (SRQ-WOT-008).
+ */
+import { createHash } from "node:crypto"
+import { accessSync, constants, existsSync, readFileSync } from "node:fs"
+import { join, resolve } from "node:path"
+import { spawnSync } from "node:child_process"
+import { homeDir } from "@cmoniq/cmoniq-config"
+import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
+import type { BundledCatalog } from "./user-catalog.js"
+
+/** Allowed control-plane lifecycle actions. */
+export const PLAN_ACTIONS = ["install", "update", "uninstall"] as const
+export type PlanAction = (typeof PLAN_ACTIONS)[number]
+
+/** Default TTL for a persisted control-plane plan (15 minutes). */
+export const DEFAULT_PLAN_TTL_MS = 15 * 60 * 1000
+
+/** Minimum supported Node.js major version across Cmoniq CLIs. */
+export const MIN_NODE_MAJOR = 22
+
+/** Strictly allowlisted step kinds that `applyControlPlanePlan` may execute. */
+export type PlanStepKind =
+  | "npm-install"
+  | "npm-update"
+  | "npm-uninstall"
+  | "tool-init"
+  | "rizzstructions-adopt"
+  | "start-daemon"
+  | "ide-mcp-wire"
+  | "ide-settings-approve"
+  | "tool-uninstall"
+
+/** One structured, non-arbitrary execution step in a control-plane plan. */
+export interface ControlPlaneStep {
+  readonly kind: PlanStepKind
+  readonly tool: string
+  readonly packageName?: string
+  readonly command: readonly string[]
+  readonly summary: string
+}
+
+/** Baseline SHA-256 entry for one pre-existing editor settings file. */
+export interface EditorBaselineEntry {
+  readonly path: string
+  readonly sha256: string | null
+}
+
+/** Read-only preflight result embedded in every plan. */
+export interface PreflightReport {
+  readonly ok: boolean
+  readonly nodeVersion: string
+  readonly nodeMajor: number
+  readonly npmPrefix: string | null
+  readonly npmPrefixWritable: boolean
+  readonly editorBaselines: readonly EditorBaselineEntry[]
+  readonly blockers: readonly string[]
+}
+
+/** Persisted plan file written under `<stateDir>/plans/<planId>.json`. */
+export interface ControlPlanePlan {
+  readonly schemaVersion: 1
+  readonly planId: string
+  readonly planHash: string
+  readonly action: PlanAction
+  readonly packSlug: string | null
+  readonly tools: readonly string[]
+  readonly packages: readonly string[]
+  readonly ide?: AgenticIde
+  readonly wireMcp: boolean
+  readonly approveSettings: boolean
+  readonly createdAt: string
+  readonly expiresAt: string
+  readonly consumed: boolean
+  readonly preflight: PreflightReport
+  readonly steps: readonly ControlPlaneStep[]
+  readonly verifyCommands: readonly { readonly tool: string; readonly command: readonly string[] }[]
+  readonly touchedPaths: readonly string[]
+  readonly rollbackCommands: readonly string[]
+  readonly requiresReload: boolean
+}
+
+/** Injectable dependencies for deterministic hermetic preflight and planning tests. */
+export interface PlanDeps {
+  readonly env?: NodeJS.ProcessEnv
+  readonly stateDir?: string
+  readonly cwd?: string
+  readonly catalog?: BundledCatalog
+  readonly nowMs?: () => number
+  readonly ttlMs?: number
+  readonly nodeVersion?: string
+  readonly probeNpmPrefix?: (env: NodeJS.ProcessEnv) => { readonly prefix: string | null; readonly writable: boolean }
+}
+
+/** Compute SHA-256 of a file if present, or null when absent. */
+export function hashFileOrNull(filePath: string): string | null {
+  if (!existsSync(filePath)) return null
+  try {
+    return createHash("sha256").update(readFileSync(filePath)).digest("hex")
+  } catch {
+    return null
+  }
+}
+
+/** Compute editor settings baselines for pre-existing Claude Code & OpenCode settings files. */
+export function captureEditorBaselines(
+  env: NodeJS.ProcessEnv = process.env,
+  cwd: string = process.cwd(),
+): readonly EditorBaselineEntry[] {
+  const home = homeDir(env)
+  const paths = [
+    resolve(cwd, ".claude", "settings.json"),
+    join(home, ".claude", "settings.json"),
+    join(home, ".config", "opencode", "opencode.json"),
+  ]
+  return paths.map((path) => ({ path, sha256: hashFileOrNull(path) }))
+}
+
+function defaultProbeNpmPrefix(env: NodeJS.ProcessEnv): { readonly prefix: string | null; readonly writable: boolean } {
+  try {
+    const res = spawnSync("npm", ["prefix", "-g"], { encoding: "utf8", timeout: 5000, env })
+    if (res.error || res.status !== 0) return { prefix: null, writable: false }
+    const prefix = (res.stdout ?? "").trim()
+    if (!prefix) return { prefix: null, writable: false }
+    for (const dir of [prefix, join(prefix, "lib", "node_modules")]) {
+      try {
+        accessSync(dir, constants.W_OK)
+        return { prefix, writable: true }
+      } catch {
+        // try next candidate
+      }
+    }
+    return { prefix, writable: false }
+  } catch {
+    return { prefix: null, writable: false }
+  }
+}
+
+/** Run read-only preflight checks without mutating disk. */
+export function runPreflightChecks(deps: PlanDeps = {}): PreflightReport {
+  const env = deps.env ?? process.env
+  const nodeVersion = deps.nodeVersion ?? process.version
+  const match = nodeVersion.match(/v?(\d+)/)
+  const nodeMajor = match ? Number(match[1]) : 0
+  const npmProbe = (deps.probeNpmPrefix ?? defaultProbeNpmPrefix)(env)
+  const editorBaselines = captureEditorBaselines(env, deps.cwd ?? process.cwd())
+  const blockers: string[] = []
+  if (nodeMajor < MIN_NODE_MAJOR) {
+    blockers.push(`Node.js >= ${MIN_NODE_MAJOR} is required (observed ${nodeVersion}).`)
+  }
+  if (!npmProbe.prefix || !npmProbe.writable) {
+    blockers.push(
+      npmProbe.prefix
+        ? `Global npm prefix "${npmProbe.prefix}" is not writable without sudo. Set a user prefix (e.g. npm config set prefix ~/.npm-global).`
+        : "Could not resolve global npm prefix via `npm prefix -g`.",
+    )
+  }
+  return {
+    ok: blockers.length === 0,
+    nodeVersion,
+    nodeMajor,
+    npmPrefix: npmProbe.prefix,
+    npmPrefixWritable: npmProbe.writable,
+    editorBaselines,
+    blockers,
+  }
+}
+
+/** Directory where persisted control-plane plans live. */
+export function plansDirectory(stateDir: string): string {
+  return join(stateDir, "plans")
+}
+
+/** Compute deterministic canonical hash of a plan's executable payload. */
+export function computePlanHash(payload: {
+  readonly action: PlanAction
+  readonly tools: readonly string[]
+  readonly packages: readonly string[]
+  readonly ide?: AgenticIde
+  readonly wireMcp: boolean
+  readonly approveSettings: boolean
+  readonly steps: readonly ControlPlaneStep[]
+  readonly rollbackCommands: readonly string[]
+}): string {
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 16)
+}

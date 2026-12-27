@@ -1,0 +1,125 @@
+<!-- generated: public-kit.docs-breadcrumb -->
+<p align="left">
+  <img src="../assets/icon.svg" alt="wotter" width="28" height="28" align="absmiddle" />
+  &nbsp;&nbsp;
+  <a href="../README.md">README</a> &nbsp;/&nbsp; <strong>Quickstart</strong> &nbsp;/&nbsp; <a href="reference.md">Technical Reference</a> &nbsp;/&nbsp; <a href="../llms.txt"><code>llms.txt</code></a>
+</p>
+<!-- /generated -->
+
+# wotter Quickstart
+
+Discover the right Cmoniq pack, preview every change before touching disk, install and verify your local tools, and keep them up to date in under five minutes.
+
+---
+
+## Why wotter
+
+Installing several coding-agent CLIs by hand leaves you tracking separate npm updates, IDE plugin slots, compiled skills, and background daemons.
+
+**wotter** (also callable as `cmoniq`) puts all of that behind one local control plane:
+
+- **Zero-config User Mode** — works out of the box on Linux, macOS, and Windows with no hand-written config file.
+- **Auditable plan-and-apply** — `wotter plan` verifies Node.js, npm prefix writability, and pre-existing editor settings SHA-256 hashes before `wotter apply` executes a single allowlisted command.
+- **Additive and reversible** — never overwrites user IDE settings and records an exact one-command rollback for every installed tool.
+- **Optional 5-tool MCP server** — connect `wotter mcp` once in your IDE so your coding agent can discover packs, check status, and propose signed plans for your approval.
+
+---
+
+## 5-Minute Install
+
+Requires **Node.js >= 22**.
+
+```bash
+# 1. Install globally (provides both `wotter` and `cmoniq` commands)
+npm install -g @cmoniq/cmoniq-wotter
+
+# 2. Initialize User Mode config, register wotter in cmoniq-tools.json, and install skills
+wotter init --yes
+
+# 3. Verify configuration, tools registry, skills, and targets
+wotter doctor --json
+
+# 4. Discover packs matching your workflow (strictly read-only)
+wotter discover "my agent builds the wrong thing"
+```
+
+---
+
+## Install Your First Pack (Plan -> Review -> Apply)
+
+```bash
+# 1. Preview installation of the Core pack (rattorney + rizzstructions)
+wotter plan install core
+
+# 2. Apply the exact plan using the planId and planHash printed above
+wotter apply <planId> --hash <planHash>
+
+# 3. Check installed packages, skills, slots, and daemons (add --check-updates for npm checks)
+wotter status --check-updates --json
+```
+
+Pass `--wire-mcp` to `wotter plan install` if you also want `wotter` to wire tool MCP entries (such as `rattorney` or `reqcoon`) for your IDE, or run `wotter install core --yes` from a terminal when you want to plan and apply in one step.
+
+---
+
+## Connect `wotter mcp` to Your IDE
+
+Add one stdio MCP entry so your agent can call `wotter_discover`, `wotter_status`, `wotter_plan`, `wotter_apply`, and `wotter_toggle`:
+
+```json
+{
+  "mcpServers": {
+    "wotter": {
+      "command": "wotter",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Or run without a global install via `npx -y @cmoniq/cmoniq-wotter mcp`. Every mutating MCP call requires a fresh `planId` and matching `planHash` from `wotter_plan`.
+
+---
+
+## Keep Tools Updated & Toggle Per IDE
+
+```bash
+# Check for newer npm releases across installed Cmoniq tools
+wotter status --check-updates
+
+# Plan and apply updates across all installed Cmoniq tools
+wotter plan update
+wotter apply <planId> --hash <planHash>
+
+# Disable or re-enable a tool for one IDE without editing IDE settings files
+wotter toggle disable --ide codex rattorney
+wotter toggle enable --ide codex rattorney
+
+# Run the read-only loopback Service Cockpit Web UI on http://127.0.0.1:4176/
+wotter serve
+```
+
+---
+
+## Clean Uninstall
+
+```bash
+# 1. Uninstall a managed Cmoniq pack (preview first without --yes)
+wotter uninstall core --yes
+
+# 2. Remove wotter's bundled skills and tools-registry entry (preserves ~/.config/wotter/config.json; add --purge to delete it too)
+wotter uninstall
+
+# 3. Remove the global npm package
+npm uninstall -g @cmoniq/cmoniq-wotter
+```
+
+<!-- generated: public-kit.docs-footer -->
+---
+
+<p align="center">
+  <a href="reference.md"><strong>Next: Technical Reference &rarr;</strong></a>
+  <br /><br />
+  <img src="../assets/cmoniq-wordmark.svg" alt="Cmoniq" height="20" />
+</p>
+<!-- /generated -->

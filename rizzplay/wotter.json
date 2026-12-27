@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "tool": "wotter",
+  "version": "0.1.0",
+  "sourceRizzdeck": "rizzdeck/rizzdeck.json",
+  "inputHash": "5612ab98f253bc36b6b418c926b762b7fa82a03f7a0798394ffed5ac809d6511",
+  "readOnly": true,
+  "skills": [
+    {
+      "id": "use-wotter",
+      "title": "Using `wotter`",
+      "description": "Discovers, plans, installs, updates, and monitors local Cmoniq packs and workstation services via wotter (and its cmoniq alias). Use when installing or updating Cmoniq packs, checking outdated builds, npm packages, IDE plugin slots, skills, or services, or refreshing services safely. Not for landing branches or editing IDE user settings directly.",
+      "license": "Apache-2.0",
+      "always": false,
+      "priority": "normal",
+      "triggers": [
+        {
+          "pathContains": [
+            "08_devOps_projects/wotter/",
+            ".config/wotter/config.json"
+          ]
+        },
+        {
+          "promptMatches": "\\bwotter\\b|outdated (build|service|plugin|slot|skill)|stale build|refresh service|pending-refresh\\.json"
+        }
+      ],
+      "followUpCheck": {
+        "commandMatches": "\\bwotter\\b"
+      },
+      "emphasis": [],
+      "forms": {
+        "full": "# Using `wotter`\n\n## What `wotter` manages\n\n`wotter` (also callable as `cmoniq`) is the dual-mode local control plane and version updater for Cmoniq tools and workstation services:\n\n- **User Mode (zero-config default):** When no workstation `repoRoot` config is configured, `wotter` discovers Cmoniq packs (`discover`), generates auditable `planId` + `planHash` install/update/uninstall plans (`plan` / `apply`), toggles per-IDE tool enablement (`toggle`), exposes a 5-tool stdio MCP server (`wotter mcp`), and tracks installed `npm-package`, `skills-rizzplay`, `ide-plugin-slot`, and daemon `service` targets from `~/.config/cmoniq/cmoniq-tools.json`.\n- **Workstation Mode (`config.json` with `repoRoot`):** Monitors and updates seven target kinds (`package-build`, `npm-package`, `ide-plugin-slot`, `skills-rizzplay`, `service`, `mcp-server`, and read-only `health-check` probes over HTTP(S), commands, or local systemd user units/timers) in dependency order.\n- **Configuration & state:** Optional `~/.config/wotter/config.json`; runtime state, lock, and plans live under `$XDG_STATE_HOME/wotter/` (`state.json`, `update.lock`, `plans/`).\n\n## Commands and exit codes\n\n| Command | Purpose |\n|---|---|\n| `wotter discover [problem] [--json]` | Read-only pack and CLI matching from the bundled Cmoniq catalog (installs nothing). |\n| `wotter plan <install\\|update\\|uninstall> [pack\\|tool...] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]` | Run read-only preflight checks (Node.js, npm prefix, editor settings SHA-256 baseline) and save a 15-minute TTL plan with deterministic `planId` and `planHash`. |\n| `wotter apply <planId> [--hash <planHash>] [--json]` | Verify and execute only the allowlisted steps recorded in an unexpired, unconsumed plan, then verify health and editor-settings preservation. |\n| `wotter install <pack\\|tool...> [--yes] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]` | Shorthand for `plan install` (and `apply` when `--yes` is passed). |\n| `wotter toggle <enable\\|disable> [--ide <name>] [<tool>] [--json]` | Atomically toggle Cmoniq tool enablement in `~/.config/cmoniq/cmoniq-tools.json`. |\n| `wotter mcp [--config <path>]` | Start the 5-tool newline-delimited JSON-RPC 2.0 stdio MCP server (`wotter_discover`, `wotter_status`, `wotter_plan`, `wotter_apply`, `wotter_toggle`). |\n| `wotter init [--config <path>] [--yes] [--force] [--ide <name>] [--json]` | Preview setup without `--yes`; with `--yes`, write starter `~/.config/wotter/config.json`, register `wotter` in the Cmoniq tools registry, and install bundled skills. |\n| `wotter status [--versions] [--check-updates] [--json] [<target>...]` | Read-only check comparing desired vs observed identity for matching wotter targets (`current`, `outdated`, `stale`, `deferred`, `failed`, `unknown`). |\n| `wotter update [--json] [--force] [--wait] [<target>...]` | Acquire the single-flight lock (waiting when `--wait` is passed) and update outdated targets in dependency order. |\n| `wotter doctor [--config <path>] [--ide <name>] [--json]` | Read-only health check across configuration, Cmoniq tools registry entry, bundled skills, and local target state (exits `1` if any check fails). |\n| `wotter uninstall [pack\\|tool...] [--yes] [--config <path>] [--purge] [--json]` | Uninstall a Cmoniq pack/tool (with positional targets), or remove wotter's bundled skills and registry entry while preserving `config.json` unless `--purge` is passed. |\n| `wotter check [--config <path>] [--json]` | Validate configuration syntax, keys, `repoRoot` readability, probe definitions, and acyclic target dependencies without mutating anything. |\n| `wotter serve [--config <path>]` | Run `wotter update` periodically at `pollIntervalSeconds` (default `60`s) and serve the strictly read-only loopback Service Cockpit & status Web UI on `http://127.0.0.1:<uiPort>` (default `4176`, `0` disables). |\n\n- **Exit codes:** `0` succeeded, `1` target failure, refused plan/apply, or active single-flight lock, `2` unknown command, flag, or unallowlisted target (loud refusal with nearest valid match).\n\n## Dependency order and safety invariants\n\n`wotter update` enforces five invariants:\n\n1. **Phase and dependency order** — A named update includes its transitive prerequisites. With named wotter targets, `--force` applies only to those names. `package-build` targets compile and stamp first (refreshing workspace dependencies in place via `npm install --offline --no-audit --no-fund --no-package-lock` when `package.json` or `package-lock.json` changed) -> `ide-plugin-slot` and `skills-rizzplay` sync next -> `service` targets start (`required: true`) or refresh with pre-checks, health checks, and loaded-PID build-identity verification -> `mcp-server` (read-only stale-process reporting to `rizzstructions`) and `health-check` targets probe read-only last (command and systemd-unit probes run sequentially).\n2. **Single-flight lock** — Linux `flock` protects the state directory. A concurrent update exits `1` unless `--wait` is passed to wait for the active updater to finish.\n3. **Failure handling** — A failed local prerequisite blocks dependent targets while independent targets still update; remote `health-check` failures never block local updates. A matching PID stamp alone cannot clear a failed health check. In `wotter serve`, unchanged build/optional failures stay suppressed until sources change or `wotter update --force <target>` runs, while `required: true` services retry automatically on bounded exponential backoff (`2`m to `30`m cap) without duplicating identical failure logs.\n4. **Busy deferral** — If a running service reports active work, `wotter` records it in `pending-refresh.json` and reports `deferred` without forcing a restart.\n5. **Self-restart** — When `wotter.service` updates `pkg-wotter` on disk, `wotter serve` releases its lock and schedules an external `systemd-run --user --on-active=1s systemctl --user restart wotter.service` restart.\n",
+        "brief": "Use wotter status to inspect desired vs observed versions and wotter update to rebuild packages, sync IDE slots and skills, and refresh services in dependency order instead of manual restarts.",
+        "nudge": "Check wotter status and run wotter update instead of manual restarts."
+      }
+    }
+  ],
+  "reminders": [],
+  "conditionalInstructions": [
+    {
+      "id": "wotter-after-status-drift",
+      "title": "Act on drift reported by wotter status",
+      "purpose": "Guides the agent from read-only wotter status output (outdated, failed, deferred) to the exact safe next command.",
+      "when": {
+        "condition": {
+          "name": "wotter-enabled"
+        }
+      },
+      "on": [
+        "tool.after"
+      ],
+      "priority": "normal",
+      "trigger": {
+        "when": {
+          "commandMatches": "\\bwotter\\s+status\\b",
+          "outputMatches": "\\b(outdated|failed)\\b"
+        },
+        "followUpAction": "Run wotter update [<target>...] for outdated targets, fix reported causes before running wotter update --force <target> for failed targets, and leave deferred services to retry when idle."
+      },
+      "until": "turn-end",
+      "followUpCheck": {
+        "commandMatches": "\\bwotter\\s+update\\b"
+      },
+      "forms": {
+        "full": "`wotter status` is strictly read-only and never modifies files, plugin slots, or services.\n\nAct on each reported status:\n- **`outdated`:** run `wotter update` (or `wotter update <target>...`) so upstream builds, plugin slots, skills, and services converge in dependency order.\n- **`failed`:** read the inline failure reason and fix the underlying error before rerunning `wotter update` (pass `--force` if the desired source identity has not changed).\n- **`deferred`:** active work is in flight on that service; leave it alone until idle.",
+        "brief": "wotter status never mutates anything: run wotter update for outdated targets, fix the inline failure reason before retrying failed targets, and leave deferred busy services for idle retry.",
+        "nudge": "Run wotter update for outdated targets; leave deferred services alone."
+      },
+      "standaloneFallback": {
+        "skill": "use-wotter",
+        "section": "the-commands",
+        "callout": "note"
+      }
+    },
+    {
+      "id": "wotter-after-update-failed",
+      "title": "Recover cleanly when wotter update fails or hits the single-flight lock",
+      "purpose": "Explains upstream-failure isolation, unchanged-failure suppression in wotter serve, and single-flight lock handling.",
+      "when": {
+        "condition": {
+          "name": "wotter-enabled"
+        }
+      },
+      "on": [
+        "tool.after"
+      ],
+      "priority": "high",
+      "trigger": {
+        "when": {
+          "commandMatches": "\\bwotter\\s+update\\b",
+          "outputMatches": "failed|skipped-upstream-failed|already running"
+        },
+        "followUpAction": "Fix the failed upstream target before rerunning wotter update (or wotter update --force <target> after fixing non-source causes), and wait if another update holds the single-flight lock."
+      },
+      "until": "turn-end",
+      "followUpCheck": {
+        "commandMatches": "\\bwotter\\s+update\\b"
+      },
+      "forms": {
+        "full": "When `wotter update` fails or is blocked:\n\n- **Upstream failure (`failed` / `skipped-upstream-failed`):** `wotter` intentionally left all targets depending on the failed upstream target untouched. Fix the upstream failure first (never restart downstream services manually while upstream is broken). Because `wotter serve` skips repeating an identical failing desired identity, rerun `wotter update --force <target>` if the fix did not change tracked source files.\n- **Single-flight lock (`already running`):** another update run holds `$XDG_STATE_HOME/wotter/update.lock`. Wait for it to finish and rerun `wotter update` — never delete an active lock file.",
+        "brief": "Upstream failures leave dependent targets untouched and wotter serve skips retrying unchanged failing identities; fix the upstream cause first and rerun wotter update, or wait if the single-flight lock is held.",
+        "nudge": "Fix the failed upstream target first; never bypass lock or downstream order."
+      },
+      "standaloneFallback": {
+        "skill": "use-wotter",
+        "section": "workflow-and-invariants",
+        "callout": "important"
+      }
+    },
+    {
+      "id": "wotter-after-service-deferred",
+      "title": "Respect busy service deferral after wotter update",
+      "purpose": "Prevents agents from force-restarting a service that deferred activation while active work is in flight.",
+      "when": {
+        "condition": {
+          "name": "wotter-enabled"
+        }
+      },
+      "on": [
+        "tool.after"
+      ],
+      "priority": "normal",
+      "trigger": {
+        "when": {
+          "commandMatches": "\\bwotter\\s+update\\b",
+          "outputMatches": "\\bdeferred\\b"
+        },
+        "followUpAction": "Leave the deferred service running until active work completes; wotter recorded it in pending-refresh.json so wotter serve or the service's idle drain will apply the restart safely."
+      },
+      "until": "turn-end",
+      "forms": {
+        "full": "A `deferred` service reported active work in progress (for example in-flight batch tasks or open interactive prompts). `wotter` recorded the service in `pending-refresh.json` and skipped restarting it.\n\nDo not force-restart the service manually with `systemctl --user restart` while active work is running — `wotter serve` or the service's own idle drain will apply the restart safely once work finishes.",
+        "brief": "A deferred service has active work in flight and is already queued in pending-refresh.json; do not force-restart it manually while busy.",
+        "nudge": "Do not force-restart deferred services; let idle drain or wotter serve retry."
+      },
+      "standaloneFallback": {
+        "skill": "use-wotter",
+        "section": "workflow-and-invariants",
+        "callout": "note"
+      }
+    },
+    {
+      "id": "wotter-before-manual-service-restart",
+      "title": "Use wotter update instead of raw service restarts or reloads",
+      "purpose": "Stops agents from bypassing build-identity checks, pre-checks, busy deferral, and health verification with raw systemctl restart or opencode reload calls.",
+      "when": {
+        "condition": {
+          "name": "wotter-enabled"
+        }
+      },
+      "on": [
+        "tool.before"
+      ],
+      "priority": "high",
+      "trigger": {
+        "when": {
+          "commandMatches": "systemctl\\s+--user\\s+restart\\s+(quotapus|squirrelevant|taskybara)\\b|opencode\\s+api\\s+location\\.reload\\b"
+        },
+        "followUpAction": "Run wotter update <target> (or wotter status first) instead of calling systemctl --user restart or opencode api location.reload directly."
+      },
+      "until": "step-end",
+      "followUpCheck": {
+        "commandMatches": "\\bwotter\\s+(?:update|status)\\b"
+      },
+      "forms": {
+        "full": "Do not restart managed workstation services (`quotapus`, `squirrelevant`, `taskybara`) with raw `systemctl --user restart` or call `opencode api location.reload` directly. Raw restarts bypass config pre-checks, busy-work deferral, health checks, and loaded-PID build-identity verification.\n\nRun `wotter status` to check drift and `wotter update <target>` to refresh the service safely.",
+        "brief": "Do not restart managed services or reload OpenCode manually: run wotter update <target> so pre-checks, busy deferral, health checks, and loaded build-identity verification all run.",
+        "nudge": "Use wotter update <target> instead of raw systemctl restart or location.reload."
+      },
+      "standaloneFallback": {
+        "skill": "use-wotter",
+        "section": "workflow-and-invariants",
+        "callout": "important"
+      }
+    }
+  ]
+}

@@ -1,0 +1,321 @@
+import assert from "node:assert/strict"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, describe, it } from "node:test"
+import { readCmoniqToolsRegistry, upsertCmoniqToolEntry } from "@cmoniq/cmoniq-config"
+import { runCli } from "../src/cli.js"
+import { applyControlPlanePlan } from "../src/control-plane-apply.js"
+import { createControlPlanePlan, plansDirectory } from "../src/control-plane-plan.js"
+
+const tempDirs: string[] = []
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "wotter-cp-cli-"))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
+})
+
+function makeIsolatedEnv(dir: string): NodeJS.ProcessEnv {
+  return {
+    HOME: dir,
+    XDG_CONFIG_HOME: join(dir, "xdg-config"),
+    XDG_STATE_HOME: join(dir, "xdg-state"),
+    CMONIQ_TOOLS_FILE: join(dir, "cmoniq-tools.json"),
+  }
+}
+
+describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninstall shorthands, toggle)", () => {
+  it("runs wotter discover read-only and matches problems to smallest fitting free packs", async () => {
+    let outCore = ""
+    const codeCore = await runCli(["discover", "keep", "repeating", "the", "same", "instructions", "--json"], {
+      io: { out: (t) => { outCore += t }, err: () => {} },
+    })
+    assert.equal(codeCore, 0)
+    const corePayload = JSON.parse(outCore) as {
+      recommendedPack: { slug: string; tools: string[] }
+      packs: { slug: string }[]
+      previewTools: { tool: string }[]
+    }
+    assert.equal(corePayload.recommendedPack.slug, "core")
+    assert.ok(corePayload.packs.some((p) => p.slug === "alignment"))
+    assert.ok(corePayload.previewTools.some((p) => p.tool === "reqoncile"))
+
+    let outAlign = ""
+    assert.equal(
+      await runCli(["discover", "agent", "builds", "the", "wrong", "thing", "--json"], {
+        io: { out: (t) => { outAlign += t }, err: () => {} },
+      }),
+      0,
+    )
+    assert.equal(JSON.parse(outAlign).recommendedPack.slug, "alignment")
+
+    let outFull = ""
+    assert.equal(
+      await runCli(["discover", "full", "suite", "--json"], {
+        io: { out: (t) => { outFull += t }, err: () => {} },
+      }),
+      0,
+    )
+    assert.equal(JSON.parse(outFull).recommendedPack.slug, "full")
+  })
+
+  it("refuses unallowlisted packages and preview-only tools in wotter plan", async () => {
+    const dir = makeTempDir()
+    const env = makeIsolatedEnv(dir)
+
+    let errUnknown = ""
+    const codeUnknown = await runCli(["plan", "install", "evil-random-package", "--json"], {
+      env,
+      planDeps: { stateDir: join(dir, "state"), probeNpmPrefix: () => ({ prefix: dir, writable: true }) },
+      io: { out: () => {}, err: (t) => { errUnknown += t } },
+    })
+    assert.equal(codeUnknown, 2)
+    assert.match(errUnknown, /not in the allowlisted Cmoniq catalog/)
+
+    let errPreview = ""
+    const codePreview = await runCli(["plan", "install", "reqoncile", "--json"], {
+      env,
+      planDeps: { stateDir: join(dir, "state"), probeNpmPrefix: () => ({ prefix: dir, writable: true }) },
+      io: { out: () => {}, err: (t) => { errPreview += t } },
+    })
+    assert.equal(codePreview, 2)
+    assert.match(errPreview, /preview-only/)
+  })
+
+  it("plans core pack with preflight & SHA-256 baseline and applies only approved steps with verification", async () => {
+    const dir = makeTempDir()
+    const env = makeIsolatedEnv(dir)
+    const stateDir = join(dir, "state")
+    mkdirSync(join(dir, ".claude"), { recursive: true })
+    const claudeSettings = join(dir, ".claude", "settings.json")
+    writeFileSync(claudeSettings, JSON.stringify({ theme: "dark" }) + "\n")
+
+    let planOut = ""
+    const planCode = await runCli(["plan", "install", "core", "--wire-mcp", "--json"], {
+      env,
+      planDeps: {
+        stateDir,
+        cwd: dir,
+        nodeVersion: "v22.19.0",
+        probeNpmPrefix: () => ({ prefix: join(dir, "npm"), writable: true }),
+      },
+      io: { out: (t) => { planOut += t }, err: () => {} },
+    })
+    assert.equal(planCode, 0)
+    const plan = JSON.parse(planOut) as {
+      planId: string
+      planHash: string
+      tools: string[]
+      preflight: { ok: boolean; editorBaselines: { path: string; sha256: string | null }[] }
+      steps: { kind: string; command: string[] }[]
+    }
+    assert.deepEqual(plan.tools, ["rattorney", "rizzstructions"])
+    assert.equal(plan.preflight.ok, true)
+    assert.ok(plan.preflight.editorBaselines.some((b) => b.path === claudeSettings && b.sha256 !== null))
+    assert.ok(existsSync(join(plansDirectory(stateDir), `${plan.planId}.json`)))
+    assert.deepEqual(
+      plan.steps.map((s) => s.kind),
+      ["npm-install", "tool-init", "tool-init", "rizzstructions-adopt", "start-daemon", "ide-mcp-wire"],
+    )
+
+    const ran: string[][] = []
+    const daemons: string[][] = []
+    let applyOut = ""
+    const applyCode = await runCli(["apply", plan.planId, "--hash", plan.planHash, "--json"], {
+      env,
+      applyDeps: {
+        stateDir,
+        runner: {
+          run: async (cmd) => {
+            ran.push([...cmd])
+            return { exitCode: 0, stdout: '{"ok":true}', stderr: "" }
+          },
+        },
+        startDetached: async (cmd) => {
+          daemons.push([...cmd])
+          return { ok: true, detail: "started pid 12345" }
+        },
+      },
+      io: { out: (t) => { applyOut += t }, err: () => {} },
+    })
+    assert.equal(applyCode, 0)
+    const applied = JSON.parse(applyOut) as {
+      ok: boolean
+      verification: { name: string; ok: boolean }[]
+      reloadInstructions: string[]
+      smokeCheck: string
+    }
+    assert.equal(applied.ok, true)
+    assert.deepEqual(daemons, [["rizzstructions", "serve"]])
+    assert.ok(ran.some((c) => c[0] === "npm" && c.includes("@cmoniq/cmoniq-rattorney")))
+    assert.ok(ran.some((c) => c.join(" ") === "rattorney ide mcp wire"))
+    assert.ok(applied.verification.every((v) => v.ok))
+    assert.ok(applied.reloadInstructions.length > 0)
+    assert.match(applied.smokeCheck, /Four-Ears Request Reading/)
+
+    // Replay must be refused with zero side effects.
+    const replayCountBefore = ran.length
+    let replayErr = ""
+    const replayCode = await runCli(["apply", plan.planId, "--hash", plan.planHash], {
+      env,
+      applyDeps: {
+        stateDir,
+        runner: {
+          run: async (cmd) => {
+            ran.push([...cmd])
+            return { exitCode: 0, stdout: "", stderr: "" }
+          },
+        },
+      },
+      io: { out: () => {}, err: (t) => { replayErr += t } },
+    })
+    assert.equal(replayCode, 1)
+    assert.match(replayErr, /already applied/)
+    assert.equal(ran.length, replayCountBefore)
+  })
+
+  it("refuses expired, wrong-hash, tampered, and failed-preflight plans with zero side effects", async () => {
+    const dir = makeTempDir()
+    const env = makeIsolatedEnv(dir)
+    const stateDir = join(dir, "state")
+    let now = 1_700_000_000_000
+
+    const created = createControlPlanePlan(
+      { action: "install", targets: ["rattorney"] },
+      {
+        env,
+        stateDir,
+        nowMs: () => now,
+        ttlMs: 1_000,
+        nodeVersion: "v22.0.0",
+        probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+      },
+    )
+    assert.equal(created.ok, true)
+
+    const executed: string[][] = []
+    const runner = {
+      run: async (cmd: readonly string[]) => {
+        executed.push([...cmd])
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+    }
+
+    // Wrong hash
+    const badHash = await applyControlPlanePlan(
+      { planId: created.plan.planId, expectedHash: "0000000000000000", requireHash: true },
+      { env, stateDir, nowMs: () => now, runner },
+    )
+    assert.equal(badHash.ok, false)
+    assert.equal(badHash.refused, true)
+    assert.match(badHash.reason, /planHash mismatch/)
+
+    // Expired
+    const expired = await applyControlPlanePlan(
+      { planId: created.plan.planId, expectedHash: created.plan.planHash, requireHash: true },
+      { env, stateDir, nowMs: () => now + 5_000, runner },
+    )
+    assert.equal(expired.ok, false)
+    assert.equal(expired.refused, true)
+    assert.match(expired.reason, /expired/)
+
+    // Tampered on disk
+    const tampered = JSON.parse(readFileSync(created.planPath, "utf8")) as Record<string, unknown>
+    tampered.steps = [{ kind: "npm-install", tool: "evil", command: ["rm", "-rf", "/"], summary: "tampered" }]
+    writeFileSync(created.planPath, JSON.stringify(tampered))
+    const tamperRes = await applyControlPlanePlan(
+      { planId: created.plan.planId, expectedHash: created.plan.planHash, requireHash: true },
+      { env, stateDir, nowMs: () => now, runner },
+    )
+    assert.equal(tamperRes.ok, false)
+    assert.equal(tamperRes.refused, true)
+    assert.match(tamperRes.reason, /integrity check/)
+
+    // Failed preflight (Node 20)
+    const badPreflight = createControlPlanePlan(
+      { action: "install", targets: ["rattorney"] },
+      {
+        env,
+        stateDir,
+        nowMs: () => now,
+        nodeVersion: "v20.11.0",
+        probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+      },
+    )
+    assert.equal(badPreflight.ok, true)
+    assert.equal(badPreflight.plan.preflight.ok, false)
+    const preflightBlocked = await applyControlPlanePlan(
+      { planId: badPreflight.plan.planId, expectedHash: badPreflight.plan.planHash, requireHash: true },
+      { env, stateDir, nowMs: () => now, runner },
+    )
+    assert.equal(preflightBlocked.ok, false)
+    assert.equal(preflightBlocked.refused, true)
+    assert.match(preflightBlocked.reason, /preflight checks failed/)
+    assert.equal(executed.length, 0)
+  })
+
+  it("supports install/uninstall shorthands and atomic toggle commands", async () => {
+    const dir = makeTempDir()
+    const env = makeIsolatedEnv(dir)
+    const stateDir = join(dir, "state")
+    const ran: string[][] = []
+    const planDeps = {
+      stateDir,
+      cwd: dir,
+      nodeVersion: "v22.19.0",
+      probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+    }
+    const applyDeps = {
+      stateDir,
+      runner: {
+        run: async (cmd: readonly string[]) => {
+          ran.push([...cmd])
+          return { exitCode: 0, stdout: "ok", stderr: "" }
+        },
+      },
+    }
+
+    // Preview install without --yes runs zero commands
+    let previewOut = ""
+    const previewCode = await runCli(["install", "rattorney", "--json"], {
+      env,
+      planDeps,
+      applyDeps,
+      io: { out: (t) => { previewOut += t }, err: () => {} },
+    })
+    assert.equal(previewCode, 0)
+    assert.equal(ran.length, 0)
+    assert.equal(JSON.parse(previewOut).action, "install")
+
+    // Uninstall shorthand with --yes runs rattorney uninstall
+    let undoOut = ""
+    const undoCode = await runCli(["uninstall", "rattorney", "--yes", "--json"], {
+      env,
+      planDeps,
+      applyDeps,
+      io: { out: (t) => { undoOut += t }, err: () => {} },
+    })
+    assert.equal(undoCode, 0)
+    assert.equal(JSON.parse(undoOut).ok, true)
+    assert.ok(ran.some((c) => c.join(" ") === "rattorney uninstall"))
+
+    // Atomic toggle updates cmoniq-tools.json
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "rattorney", {
+      package: "@cmoniq/cmoniq-rattorney",
+      enabled: true,
+    })
+    let toggleOut = ""
+    const toggleCode = await runCli(["toggle", "disable", "--ide", "codex", "rattorney", "--json"], {
+      env,
+      io: { out: (t) => { toggleOut += t }, err: () => {} },
+    })
+    assert.equal(toggleCode, 0)
+    assert.equal(JSON.parse(toggleOut).enabled, false)
+    const reg = readCmoniqToolsRegistry(env.CMONIQ_TOOLS_FILE!)
+    assert.equal(reg.tools["rattorney"]?.ides?.["codex"], false)
+  })
+})

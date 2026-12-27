@@ -1,0 +1,17 @@
+| Command | Purpose |
+|---|---|
+| `wotter discover [problem] [--json]` | Read-only pack and CLI matching from the bundled Cmoniq catalog (installs nothing). |
+| `wotter plan <install\|update\|uninstall> [pack\|tool...] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]` | Run read-only preflight checks (Node.js, npm prefix, editor settings SHA-256 baseline) and save a 15-minute TTL plan with deterministic `planId` and `planHash`. |
+| `wotter apply <planId> [--hash <planHash>] [--json]` | Verify and execute only the allowlisted steps recorded in an unexpired, unconsumed plan, then verify health and editor-settings preservation. |
+| `wotter install <pack\|tool...> [--yes] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]` | Shorthand for `plan install` (and `apply` when `--yes` is passed). |
+| `wotter toggle <enable\|disable> [--ide <name>] [<tool>] [--json]` | Atomically toggle Cmoniq tool enablement in `~/.config/cmoniq/cmoniq-tools.json`. |
+| `wotter mcp [--config <path>]` | Start the 5-tool newline-delimited JSON-RPC 2.0 stdio MCP server (`wotter_discover`, `wotter_status`, `wotter_plan`, `wotter_apply`, `wotter_toggle`). |
+| `wotter init [--config <path>] [--yes] [--force] [--ide <name>] [--json]` | Preview setup without `--yes`; with `--yes`, write starter `~/.config/wotter/config.json`, register `wotter` in the Cmoniq tools registry, and install bundled skills. |
+| `wotter status [--versions] [--check-updates] [--json] [<target>...]` | Read-only check comparing desired vs observed identity for matching wotter targets (`current`, `outdated`, `stale`, `deferred`, `failed`, `unknown`). |
+| `wotter update [--json] [--force] [--wait] [<target>...]` | Acquire the single-flight lock (waiting when `--wait` is passed) and update outdated targets in dependency order. |
+| `wotter doctor [--config <path>] [--ide <name>] [--json]` | Read-only health check across configuration, Cmoniq tools registry entry, bundled skills, and local target state (exits `1` if any check fails). |
+| `wotter uninstall [pack\|tool...] [--yes] [--config <path>] [--purge] [--json]` | Uninstall a Cmoniq pack/tool (with positional targets), or remove wotter's bundled skills and registry entry while preserving `config.json` unless `--purge` is passed. |
+| `wotter check [--config <path>] [--json]` | Validate configuration syntax, keys, `repoRoot` readability, probe definitions, and acyclic target dependencies without mutating anything. |
+| `wotter serve [--config <path>]` | Run `wotter update` periodically at `pollIntervalSeconds` (default `60`s) and serve the strictly read-only loopback Service Cockpit & status Web UI on `http://127.0.0.1:<uiPort>` (default `4176`, `0` disables). |
+
+- **Exit codes:** `0` succeeded, `1` target failure, refused plan/apply, or active single-flight lock, `2` unknown command, flag, or unallowlisted target (loud refusal with nearest valid match).

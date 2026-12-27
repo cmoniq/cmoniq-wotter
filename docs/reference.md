@@ -1,0 +1,155 @@
+<!-- generated: public-kit.docs-breadcrumb -->
+<p align="left">
+  <img src="../assets/icon.svg" alt="wotter" width="28" height="28" align="absmiddle" />
+  &nbsp;&nbsp;
+  <a href="../README.md">README</a> &nbsp;/&nbsp; <a href="quickstart.md">Quickstart</a> &nbsp;/&nbsp; <strong>Technical Reference</strong> &nbsp;/&nbsp; <a href="../llms.txt"><code>llms.txt</code></a>
+</p>
+<!-- /generated -->
+
+# wotter Technical Reference
+
+Complete CLI commands, flags, exit codes, User Mode and Workstation Mode configuration, 5-tool stdio MCP protocol, Service Cockpit HTTP surface, and TypeScript library exports for `@cmoniq/cmoniq-wotter`.
+
+<!-- generated: public-kit.reference-jump -->
+> **Jump to:** [CLI Commands](#cli-commands) · [Operating Modes & Configuration](#operating-modes--configuration) · [Plan, Apply & Single-Flight Locking](#plan-apply--single-flight-locking) · [5-Tool Stdio MCP Server (wotter mcp)](#5-tool-stdio-mcp-server-wotter-mcp) · [Service Cockpit Web UI (wotter serve)](#service-cockpit-web-ui-wotter-serve) · [Bundled Skill & Rizzdeck](#bundled-skill--rizzdeck) · [TypeScript Library API](#typescript-library-api)
+<!-- /generated -->
+
+---
+
+## CLI Commands
+
+Both `wotter` and `cmoniq` invoke the same CLI entry point.
+
+```text
+wotter <command> [options]
+```
+
+| Command | Positional args | Specific flags | Description |
+| :--- | :--- | :--- | :--- |
+| `discover` | `[problem]` | `--json` | Match an optional problem description against the bundled Cmoniq pack catalog read-only |
+| `plan` | `<install\|update\|uninstall> [pack\|tool...]` | `--ide`, `--wire-mcp`, `--approve-settings`, `--json` | Run read-only preflight checks and save a 15-minute TTL plan with deterministic `planId` and `planHash` |
+| `apply` | `<planId>` | `--hash`, `--json` | Verify `planId` (and `--hash` when provided) and run only the allowlisted steps recorded in the plan |
+| `install` | `<pack\|tool...>` | `--yes`, `--ide`, `--wire-mcp`, `--approve-settings`, `--json` | Shorthand for `plan install` (applies immediately when `--yes` is passed) |
+| `toggle` | `<enable\|disable> [<tool>]` | `--ide`, `--json` | Atomically enable or disable Cmoniq tools globally or per IDE in `cmoniq-tools.json` |
+| `mcp` | — | `--config` | Start the 5-tool newline-delimited JSON-RPC 2.0 stdio MCP server (`io.github.cmoniq/wotter`) |
+| `init` | — | `--config`, `--yes`, `--force`, `--ide`, `--json` | Preview setup without `--yes`; with `--yes`, write User Mode `config.json`, register `wotter`, and install bundled skills |
+| `status` | `[<target>...]` | `--versions`, `--check-updates`, `--config`, `--json` | Read-only inspection comparing desired vs observed identity across matching targets |
+| `update` | `[<target>...]` | `--config`, `--force`, `--wait`, `--json` | Acquire the single-flight lock and update outdated local targets in dependency order |
+| `doctor` | — | `--config`, `--ide`, `--json` | Read-only diagnostic check across config, tools registry, bundled skills, and local targets |
+| `uninstall` | `[pack\|tool...]` | `--yes`, `--ide`, `--config`, `--purge`, `--json` | Uninstall a Cmoniq pack/tool when positionals are passed, or remove wotter's skills and registry entry (`--purge` deletes `config.json`) |
+| `check` | — | `--config`, `--json` | Strictly validate configuration keys, value types, probes, and acyclic dependencies without mutating disk |
+| `serve` | — | `--config` | Run periodic `wotter update` cycles and serve the strictly read-only loopback Service Cockpit Web UI |
+| `help` | — | — | Print usage text and exit `0` |
+
+### Options
+
+Every command accepts `-h` / `--help`, and `wotter --version` prints the installed package version. Unknown commands, flags, or target filters exit `2` with the received value, nearest valid option, and recovery command.
+
+| Flag | Commands | Value | Default / Behaviour |
+| :--- | :--- | :--- | :--- |
+| `--config <path>` | `status`, `update`, `serve`, `check`, `init`, `doctor`, `uninstall`, `mcp` | File path | `~/.config/wotter/config.json` (User Mode when absent and not passed explicitly) |
+| `--ide <name>` | `plan`, `install`, `uninstall`, `toggle`, `init`, `doctor` | `opencode`, `claude-code`, `antigravity`, `codex` | All detected IDEs on the machine |
+| `--wire-mcp` | `plan`, `install` | Boolean | Off; adds opt-in `<tool> ide mcp wire` steps for MCP-capable tools |
+| `--approve-settings` | `plan`, `install` | Boolean | Off; adds opt-in `<tool> ide settings approve` steps |
+| `--hash <planHash>` | `apply` | Hex string | Verifies the persisted plan's SHA-256 content hash before execution |
+| `--yes` | `init`, `install`, `uninstall` | Boolean | Required to mutate disk instead of previewing |
+| `--force` | `init`, `update` | Boolean | Overwrite existing `config.json` (`init`) or retry current/failed targets (`update`) |
+| `--wait` | `update` | Boolean | Wait up to the lock budget when another `wotter update` holds the single-flight lock |
+| `--purge` | `uninstall` | Boolean | Also remove `config.json` when uninstalling `wotter` itself |
+| `--versions` | `status` | Boolean | Query `reqcoon report --json` (8s timeout) to annotate matching targets with system version ID, optional name, and checkout alignment |
+| `--check-updates` | `status` | Boolean | Query npm registry metadata for `npm-package` targets to report available updates |
+| `--json` | Most commands | Boolean | Emit structured JSON on `stdout` (diagnostics and refusals go to `stderr`) |
+
+### Exit Codes
+
+| Exit code | Meaning |
+| :--- | :--- |
+| `0` | Success — result written to `stdout` |
+| `1` | Runtime failure, refused plan/apply, unhealthy `doctor`, target update failure, or active single-flight lock |
+| `2` | Invalid CLI usage (unknown subcommand, unknown flag, unknown target filter, or unallowlisted pack/tool) |
+
+---
+
+## Operating Modes & Configuration
+
+`wotter` operates in two modes without changing commands:
+
+1. **User Mode (default when `~/.config/wotter/config.json` is absent or sets `"mode": "user"` with `"targets": []`):**
+   - Requires no `repoRoot` and no `systemd`; works on Linux, macOS, and Windows.
+   - Derives `npm-package`, `skills-rizzplay`, `ide-plugin-slot`, and daemon `service` targets directly from `~/.config/cmoniq/cmoniq-tools.json` (overridable via `$CMONIQ_TOOLS_FILE`) and the build-time bundled catalog (`dist/assets/catalog.json`).
+2. **Workstation Mode (declarative `config.json` with `repoRoot` and explicit `targets`):**
+   - Monitors and updates all seven target kinds: `package-build`, `npm-package`, `ide-plugin-slot`, `skills-rizzplay`, `service`, `mcp-server`, and `health-check`.
+   - Unknown keys, unreadable `repoRoot`, incomplete health/busy checks, or cyclic `dependsOn` graphs are refused before mutating any target.
+
+| Key | Default | Meaning |
+| :--- | :--- | :--- |
+| `mode` | inferred | `"user"` (zero-config or user-managed targets) or `"workstation"` (repository-backed targets) |
+| `repoRoot` | required in Workstation Mode | Readable repository checkout path (`${REPO_ROOT}`, `${HOME}`, and `~` supported) |
+| `pollIntervalSeconds` | `60` | Positive integer interval between `wotter serve` cycles |
+| `uiPort` | `4176` | Loopback (`127.0.0.1`) port for the strictly read-only Service Cockpit Web UI (`0` disables) |
+| `stateDir` | `$XDG_STATE_HOME/wotter` | Directory for `state.json`, `update.lock`, and persisted `plans/` |
+| `pendingRefreshFile` | `$XDG_STATE_HOME/taskybara/pending-refresh.json` | Marker file recording busy-deferred service refreshes |
+| `targets` | `[]` in User Mode; required non-empty in Workstation Mode | Managed target definitions (`name`, `kind`, optional `dependsOn`, optional `includedOnHosts` / `excludedOnHosts`, and kind-specific fields) |
+
+---
+
+## Plan, Apply & Single-Flight Locking
+
+- **Allowlist enforcement:** `wotter plan` accepts only packs (`core`, `alignment`, `capacity`, `diagnosis`, `full`) and published free `@cmoniq/cmoniq-*` CLIs from the bundled catalog. Preview-only and arbitrary third-party packages are refused with exit code `2`.
+- **Plan persistence & verification:** Plans expire after 15 minutes (`TTL`), are stored under `<stateDir>/plans/<planId>.json`, carry a deterministic SHA-256 `planHash`, and are marked consumed after `apply` so replays are refused with zero side effects.
+- **Editor-settings preservation:** Preflight hashes existing editor settings files (`~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.codex/config.toml`, `~/.gemini/antigravity/mcp_config.json`) and post-apply verification checks that additive installs leave them unchanged.
+- **Single-flight locking:** Uses `flock` on Linux and an atomic exclusive lockfile with stale-PID recovery on macOS and Windows.
+
+---
+
+## 5-Tool Stdio MCP Server (`wotter mcp`)
+
+`wotter mcp` speaks strictly newline-delimited JSON-RPC 2.0 over stdio (`server.json`: `io.github.cmoniq/wotter`, title `"Cmoniq Manager (wotter)"`) and exposes exactly five tools:
+
+| MCP tool | Annotations | Behaviour |
+| :--- | :--- | :--- |
+| `wotter_discover` | `readOnlyHint: true`, `idempotentHint: true` | Match an optional problem to free Cmoniq packs and published CLIs |
+| `wotter_status` | `readOnlyHint: true`, `idempotentHint: true` | Inspect desired vs observed state across managed targets (`checkUpdates` optional) |
+| `wotter_plan` | `readOnlyHint: true` | Run preflight checks and return a 15-minute `planId`, `planHash`, steps, and rollback commands |
+| `wotter_apply` | `destructiveHint: false` | Execute a previously generated plan — requires both `planId` and matching `planHash` |
+| `wotter_toggle` | `destructiveHint: false`, `idempotentHint: true` | Atomically enable or disable Cmoniq tools globally or per IDE in `cmoniq-tools.json` |
+
+Destructive `--purge` and `--force` operations are never exposed over MCP, and `wotter mcp` never proxies or duplicates tool-specific MCP servers (`rattorney`, `rizzstructions`, `reqcoon`).
+
+---
+
+## Service Cockpit Web UI (`wotter serve`)
+
+When `uiPort > 0`, `wotter serve` binds strictly to `127.0.0.1:<uiPort>` (failing open without aborting scheduled updates if the port is occupied):
+
+- `GET /` — Single-page HTML Service Cockpit styled from build-time bundled design tokens with launch cards for targets declaring `uiUrl`/`uiLabel`, live target tables, and `taskybara` pause status (zero forms or mutating controls).
+- `GET /api/status` — JSON status across all targets and `taskybara` tools-registry pause state.
+- Any method other than `GET` or `HEAD` returns HTTP `405` with `Allow: GET, HEAD`.
+
+---
+
+## Bundled Skill & Rizzdeck
+
+`skills/use-wotter/SKILL.md` and `rizzplay/wotter.json` are compiled from `rizzdeck/` via `@cmoniq/cmoniq-rizzler`. `wotter init --yes` installs the bundled skill for detected IDEs (deferring to `rizzstructions` when `rizzstructions` manages an IDE).
+
+---
+
+## TypeScript Library API
+
+Importing `@cmoniq/cmoniq-wotter` exports the domain and control-plane modules:
+
+- **Control plane & catalog:** `loadBundledCatalog`, `discoverCmoniq`, `resolveCatalogTargets`, `createControlPlanePlan`, `applyControlPlanePlan`, `runWotterToggle`
+- **MCP server:** `WOTTER_MCP_TOOLS`, `handleWotterMcpRequest`, `runWotterMcpStdio`
+- **Configuration & modes:** `loadConfig`, `sortTargets`, `buildUserModeConfig`, `resolveWotterConfig`, `defaultConfigPath`
+- **Inspection & updates:** `inspectTargets`, `inspectNpmPackageTarget`, `updateNpmPackageTarget`, `updateTargets`, `serveLoop`, `acquireAtomicFileLock`
+- **Lifecycle & CLI:** `runWotterInit`, `runWotterDoctor`, `runWotterUninstall`, `parseCliArgs`, `runCli`
+
+<!-- generated: public-kit.docs-footer -->
+---
+
+<p align="center">
+  <a href="quickstart.md">&larr; Back to Quickstart</a> &nbsp;&middot;&nbsp; <a href="../README.md">README</a>
+  <br /><br />
+  <img src="../assets/cmoniq-wordmark.svg" alt="Cmoniq" height="20" />
+</p>
+<!-- /generated -->

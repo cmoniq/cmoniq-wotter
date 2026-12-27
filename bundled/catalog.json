@@ -1,0 +1,422 @@
+{
+  "schemaVersion": 1,
+  "siteUrl": "https://cmoniq.eu",
+  "license": "Apache-2.0",
+  "supportedIdes": [
+    "Claude Code",
+    "OpenCode",
+    "Antigravity",
+    "Codex"
+  ],
+  "tools": [
+    {
+      "tool": "rizzstructions",
+      "packageName": "@cmoniq/cmoniq-rizzstructions",
+      "binName": "rizzstructions",
+      "tagline": "Just-in-time agent instructions, playbooks, and craft domains",
+      "layer": "governance",
+      "tier": "free",
+      "installCommand": "npm install -g @cmoniq/cmoniq-rizzstructions && rizzstructions init --yes",
+      "hasInit": true,
+      "hasDaemon": true,
+      "daemonCommand": "rizzstructions serve",
+      "hasRizzdeck": true,
+      "hasMcp": true,
+      "hasIdeCli": true,
+      "modifiesHomeProxySettings": false,
+      "verifyCommands": [
+        "rizzstructions --version",
+        "rizzstructions doctor --json"
+      ],
+      "undoCommand": "rizzstructions uninstall --json",
+      "cooperatesWith": [
+        "rattorney",
+        "squirrelevant",
+        "tracehound"
+      ]
+    },
+    {
+      "tool": "rattorney",
+      "packageName": "@cmoniq/cmoniq-rattorney",
+      "binName": "rattorney",
+      "tagline": "Request contracts, tasks, memories, and worktree landing",
+      "layer": "governance",
+      "tier": "free",
+      "installCommand": "npm install -g @cmoniq/cmoniq-rattorney && rattorney init --yes",
+      "hasInit": true,
+      "hasDaemon": false,
+      "daemonCommand": null,
+      "hasRizzdeck": true,
+      "hasMcp": true,
+      "hasIdeCli": true,
+      "modifiesHomeProxySettings": false,
+      "verifyCommands": [
+        "rattorney --version",
+        "rattorney doctor --json"
+      ],
+      "undoCommand": "rattorney uninstall",
+      "cooperatesWith": [
+        "rizzstructions",
+        "squirrelevant",
+        "tracehound",
+        "reqcoon"
+      ]
+    },
+    {
+      "tool": "tracehound",
+      "packageName": "@cmoniq/cmoniq-tracehound",
+      "binName": "tracehound",
+      "tagline": "Read-only unified session & cross-tool trace inspector",
+      "layer": "observability",
+      "tier": "free",
+      "installCommand": "npm install -g @cmoniq/cmoniq-tracehound",
+      "hasInit": false,
+      "hasDaemon": false,
+      "daemonCommand": null,
+      "hasRizzdeck": true,
+      "hasMcp": false,
+      "hasIdeCli": false,
+      "modifiesHomeProxySettings": false,
+      "verifyCommands": [
+        "tracehound runs --json",
+        "tracehound summary --json",
+        "tracehound export-diagnostics --anonymized --json"
+      ],
+      "undoCommand": "tracehound uninstall",
+      "cooperatesWith": [
+        "rizzstructions",
+        "rattorney",
+        "squirrelevant"
+      ]
+    },
+    {
+      "tool": "squirrelevant",
+      "packageName": "@cmoniq/cmoniq-squirrelevant",
+      "binName": "squirrelevant",
+      "tagline": "Cache-aware context pruning proxy",
+      "layer": "context",
+      "tier": "free",
+      "installCommand": "npm install -g @cmoniq/cmoniq-squirrelevant && squirrelevant init --yes",
+      "hasInit": true,
+      "hasDaemon": true,
+      "daemonCommand": "squirrelevant serve",
+      "hasRizzdeck": true,
+      "hasMcp": false,
+      "hasIdeCli": false,
+      "modifiesHomeProxySettings": true,
+      "verifyCommands": [
+        "squirrelevant check --json",
+        "squirrelevant doctor --json"
+      ],
+      "undoCommand": "squirrelevant uninstall",
+      "cooperatesWith": [
+        "rizzstructions",
+        "rattorney",
+        "tracehound"
+      ]
+    },
+    {
+      "tool": "reqcoon",
+      "packageName": "@cmoniq/cmoniq-reqcoon",
+      "binName": "reqcoon",
+      "tagline": "Local-first requirement traceability and drift detection",
+      "layer": "requirements",
+      "tier": "free",
+      "installCommand": "npm install -g @cmoniq/cmoniq-reqcoon && reqcoon init --yes",
+      "hasInit": true,
+      "hasDaemon": false,
+      "daemonCommand": null,
+      "hasRizzdeck": true,
+      "hasMcp": true,
+      "hasIdeCli": true,
+      "modifiesHomeProxySettings": false,
+      "verifyCommands": [
+        "reqcoon --version",
+        "reqcoon report --json"
+      ],
+      "undoCommand": "reqcoon uninstall",
+      "cooperatesWith": [
+        "rattorney",
+        "reqoncile",
+        "reqflect"
+      ]
+    },
+    {
+      "tool": "reqflect",
+      "packageName": "@cmoniq/cmoniq-reqflect",
+      "binName": "reqflect",
+      "tagline": "In-context requirement lookup, human review, and proposal handoff",
+      "layer": "requirements",
+      "tier": "free",
+      "installCommand": "npm install -g @cmoniq/cmoniq-reqflect",
+      "hasInit": false,
+      "hasDaemon": false,
+      "daemonCommand": null,
+      "hasRizzdeck": true,
+      "hasMcp": false,
+      "hasIdeCli": false,
+      "modifiesHomeProxySettings": false,
+      "verifyCommands": [
+        "reqflect version",
+        "reqflect --help"
+      ],
+      "undoCommand": "npm uninstall -g @cmoniq/cmoniq-reqflect",
+      "cooperatesWith": [
+        "reqcoon",
+        "reqoncile"
+      ]
+    },
+    {
+      "tool": "quotapus",
+      "packageName": "@cmoniq/cmoniq-quotapus",
+      "binName": "quotapus",
+      "tagline": "Use every drop of your AI subscription room",
+      "layer": "context",
+      "tier": "free",
+      "installCommand": "npm install -g @cmoniq/cmoniq-quotapus",
+      "hasInit": false,
+      "hasDaemon": true,
+      "daemonCommand": "quotapus serve",
+      "hasRizzdeck": true,
+      "hasMcp": false,
+      "hasIdeCli": false,
+      "modifiesHomeProxySettings": false,
+      "verifyCommands": [
+        "quotapus --version",
+        "quotapus check",
+        "quotapus limits --json"
+      ],
+      "undoCommand": "quotapus uninstall",
+      "cooperatesWith": [
+        "rizzstructions",
+        "tracehound",
+        "taskybara"
+      ]
+    },
+    {
+      "tool": "converseal",
+      "packageName": "@cmoniq/cmoniq-converseal",
+      "binName": "converseal",
+      "tagline": "One sealed window for two people and their coding agents",
+      "layer": "collaboration",
+      "tier": "free",
+      "installCommand": "npm install -g @cmoniq/cmoniq-converseal",
+      "hasInit": false,
+      "hasDaemon": false,
+      "daemonCommand": null,
+      "hasRizzdeck": false,
+      "hasMcp": true,
+      "hasIdeCli": false,
+      "modifiesHomeProxySettings": false,
+      "verifyCommands": [
+        "converseal --version",
+        "converseal status --json"
+      ],
+      "undoCommand": "converseal uninstall",
+      "cooperatesWith": []
+    },
+    {
+      "tool": "wotter",
+      "packageName": "@cmoniq/cmoniq-wotter",
+      "binName": "wotter",
+      "tagline": "Local control plane, installer, and version updater for Cmoniq packs and services",
+      "layer": "governance",
+      "tier": "free",
+      "installCommand": "npm install -g @cmoniq/cmoniq-wotter && wotter init --yes",
+      "hasInit": true,
+      "hasDaemon": false,
+      "daemonCommand": null,
+      "hasRizzdeck": true,
+      "hasMcp": true,
+      "hasIdeCli": false,
+      "modifiesHomeProxySettings": false,
+      "verifyCommands": [
+        "wotter --version",
+        "wotter doctor --json",
+        "wotter discover --json"
+      ],
+      "undoCommand": "wotter uninstall",
+      "cooperatesWith": [
+        "rattorney",
+        "rizzstructions",
+        "reqcoon"
+      ]
+    }
+  ],
+  "previewTools": [
+    {
+      "tool": "reqoncile",
+      "tier": "pro",
+      "layer": "requirements",
+      "tagline": "LLM-assisted requirement-to-implementation audit engine"
+    },
+    {
+      "tool": "taskybara",
+      "tier": "pro",
+      "layer": "execution",
+      "tagline": "Unattended overnight batch runner for coding agents"
+    },
+    {
+      "tool": "benchhound",
+      "tier": "free",
+      "layer": "observability",
+      "tagline": "Deterministic offline fixture verifier and reqcoon benchmark recorder"
+    }
+  ],
+  "packs": [
+    {
+      "id": "bundle-core",
+      "slug": "core",
+      "pluginId": "cmoniq-core",
+      "aliases": [
+        "core",
+        "cmoniq-core",
+        "bundle-core"
+      ],
+      "shortLabel": "Core",
+      "title": "Keep your agent on the task you gave it",
+      "recommended": true,
+      "tools": [
+        "rattorney",
+        "rizzstructions"
+      ],
+      "gain": "Every request becomes a verified checklist before the first edit, and the matching project rules are injected exactly when the active step needs them — no wall of rules at turn one.",
+      "promptSlug": "bundle-core"
+    },
+    {
+      "id": "bundle-alignment",
+      "slug": "alignment",
+      "pluginId": "cmoniq-alignment",
+      "aliases": [
+        "alignment",
+        "align",
+        "cmoniq-alignment",
+        "bundle-alignment"
+      ],
+      "shortLabel": "Alignment",
+      "title": "Tie every change back to your specs",
+      "recommended": false,
+      "tools": [
+        "rattorney",
+        "rizzstructions",
+        "reqcoon"
+      ],
+      "gain": "Bind agent requests and active rules directly to your written requirements, code, and test evidence — catching stale specs and skipped checks before work lands.",
+      "promptSlug": "bundle-alignment"
+    },
+    {
+      "id": "bundle-capacity",
+      "slug": "capacity",
+      "pluginId": "cmoniq-capacity",
+      "aliases": [
+        "capacity",
+        "quota",
+        "cmoniq-capacity",
+        "bundle-capacity"
+      ],
+      "shortLabel": "Quota Efficiency",
+      "title": "Do more before your limits hit",
+      "recommended": false,
+      "tools": [
+        "squirrelevant",
+        "quotapus"
+      ],
+      "gain": "Prune repeated file reads from long chats with lossless recall by ID, while tracking your 5-hour and weekly subscription room live through one local gateway.",
+      "promptSlug": "bundle-capacity"
+    },
+    {
+      "id": "bundle-diagnosis",
+      "slug": "diagnosis",
+      "pluginId": "cmoniq-diagnosis",
+      "aliases": [
+        "diagnosis",
+        "traces",
+        "cmoniq-diagnosis",
+        "bundle-diagnosis"
+      ],
+      "shortLabel": "Diagnosis",
+      "title": "Explain any failed run in seconds",
+      "recommended": false,
+      "tools": [
+        "tracehound",
+        "rattorney"
+      ],
+      "gain": "Read one cross-tool timeline of warnings and events alongside what the agent was asked to do and what it verified — strictly read-only, with zero-PII export.",
+      "promptSlug": "bundle-diagnosis"
+    },
+    {
+      "id": "bundle-full-suite",
+      "slug": "full",
+      "pluginId": "cmoniq-full",
+      "aliases": [
+        "full",
+        "full-suite",
+        "all",
+        "cmoniq-full",
+        "bundle-full-suite"
+      ],
+      "shortLabel": "Full Free",
+      "title": "The complete local Apache-2.0 pack",
+      "recommended": false,
+      "tools": [
+        "rattorney",
+        "rizzstructions",
+        "reqcoon",
+        "squirrelevant",
+        "quotapus",
+        "tracehound",
+        "reqflect",
+        "converseal",
+        "wotter"
+      ],
+      "gain": "All 9 published CLIs in one pack: contract checks, paced rules, requirement tracking, in-app spec review (reqflect), cache-aware pruning, live quota visibility, unified traces, a sealed window for getting help from a friend, and the wotter control plane — still removable one command at a time.",
+      "promptSlug": "bundle-full-suite"
+    }
+  ],
+  "routes": [
+    {
+      "question": "My agent builds the wrong thing.",
+      "tools": [
+        "rattorney",
+        "rizzstructions",
+        "reqcoon"
+      ]
+    },
+    {
+      "question": "I don’t get enough done with my subscriptions.",
+      "tools": [
+        "squirrelevant",
+        "quotapus",
+        "taskybara"
+      ]
+    },
+    {
+      "question": "I’ve lost track of which features actually work.",
+      "tools": [
+        "reqcoon",
+        "reqoncile",
+        "reqflect"
+      ]
+    },
+    {
+      "question": "I keep repeating the same instructions.",
+      "tools": [
+        "rizzstructions",
+        "tracehound"
+      ]
+    },
+    {
+      "question": "A run failed and I can’t tell why.",
+      "tools": [
+        "tracehound",
+        "rattorney"
+      ]
+    },
+    {
+      "question": "Can I verify a coding fixture offline?",
+      "tools": [
+        "benchhound"
+      ]
+    }
+  ]
+}
