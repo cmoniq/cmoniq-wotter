@@ -136,6 +136,10 @@ Add `wotter mcp` (`io.github.cmoniq/wotter`) to your MCP client configuration fo
 }
 ```
 
+[![wotter MCP server on Glama](https://glama.ai/mcp/servers/cmoniq/cmoniq-wotter/badges/score.svg)](https://glama.ai/mcp/servers/cmoniq/cmoniq-wotter)
+
+Browse the `wotter` listing on [Glama](https://glama.ai/mcp/servers/cmoniq/cmoniq-wotter) to inspect its quality score and metadata, or test MCP servers with the [Glama MCP Inspector](https://glama.ai/mcp/inspector).
+
 > [!TIP]
 > Ready to apply your first pack or connect `wotter mcp` to your coding IDE? See the **[5-Minute Quickstart](docs/quickstart.md)** for step-by-step recipes and MCP wiring examples.
 
