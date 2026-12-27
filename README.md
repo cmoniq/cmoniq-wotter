@@ -121,6 +121,21 @@ wotter discover "my agent builds the wrong thing" # 4. Match a problem to the sm
 wotter plan install core                         # 5. Preview exact steps, SHA-256 baseline, and rollback
 ```
 
+### MCP Client Config
+
+Add `wotter mcp` (`io.github.cmoniq/wotter`) to your MCP client configuration for the 5-tool plan-and-apply control plane:
+
+```json
+{
+  "mcpServers": {
+    "wotter": {
+      "command": "wotter",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
 > [!TIP]
 > Ready to apply your first pack or connect `wotter mcp` to your coding IDE? See the **[5-Minute Quickstart](docs/quickstart.md)** for step-by-step recipes and MCP wiring examples.
 

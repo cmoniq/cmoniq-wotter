@@ -91,7 +91,7 @@ printf '%s\n' "${unit_text}" >"${unit_file}"
 ui_server_entry="${tool_root}/dist/src/ui-server.js"
 if [[ -f "${ui_server_entry}" ]]; then
 	"${node_path}" --input-type=module -e \
-		'import { existsSync, readFileSync } from "node:fs"; import { cmoniqToolsPath, setCmoniqToolUi } from "@cmoniq/cmoniq-config"; let port = 4176; try { if (existsSync(process.argv[1])) { const parsed = JSON.parse(readFileSync(process.argv[1], "utf8")); if (Number.isInteger(parsed.uiPort) && parsed.uiPort > 0) port = parsed.uiPort; } } catch {} setCmoniqToolUi(cmoniqToolsPath(), "wotter", { uiUrl: `http://127.0.0.1:${port}`, uiLabel: "Wotter Cockpit", uiHealthPath: "/healthz" });' \
+		'import { existsSync, readFileSync } from "node:fs"; import { cmoniqToolsPath, setCmoniqToolUi } from "@cmoniq/cmoniq-config"; let port = 4176; try { if (existsSync(process.argv[1])) { const parsed = JSON.parse(readFileSync(process.argv[1], "utf8")); if (Number.isInteger(parsed.uiPort) && parsed.uiPort > 0) port = parsed.uiPort; } } catch {} setCmoniqToolUi(cmoniqToolsPath(), "wotter", { uiUrl: `http://127.0.0.1:${port}`, uiLabel: "wotter Cockpit", uiHealthPath: "/healthz" });' \
 		"${config_path}" || true
 fi
 

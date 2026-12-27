@@ -252,7 +252,7 @@ const PAGE_SCRIPT = `
       const table = el("table", "wot-table");
       const thead = el("thead");
       const hrow = el("tr");
-      for (const col of ["Wotter target", "Status", "Desired", "Observed", "Detail"]) {
+      for (const col of ["wotter target", "Status", "Desired", "Observed", "Detail"]) {
         const th = el("th", "lc-small-print lc-mono", col);
         th.scope = "col";
         hrow.appendChild(th);
@@ -369,7 +369,7 @@ ${PAGE_STYLES}
       </div>
     </header>
     <section id="cockpit" class="lc-panel" aria-labelledby="cockpit-heading">${initialCockpitHtml}</section>
-    <section id="taskybara-pause" class="lc-panel" aria-label="Taskybara batch pause">${initialPauseHtml}</section>
+    <section id="taskybara-pause" class="lc-panel" aria-label="taskybara batch pause">${initialPauseHtml}</section>
     <section id="summary" class="summary" aria-label="Status summary"></section>
     <nav id="filters" class="filters" aria-label="Filter wotter targets"></nav>
     <div id="groups" class="groups-stack"></div>

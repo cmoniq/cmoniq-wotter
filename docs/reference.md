@@ -36,7 +36,7 @@ wotter <command> [options]
 | `status` | `[<target>...]` | `--versions`, `--check-updates`, `--config`, `--json` | Read-only inspection comparing desired vs observed identity across matching targets |
 | `update` | `[<target>...]` | `--config`, `--force`, `--wait`, `--json` | Acquire the single-flight lock and update outdated local targets in dependency order |
 | `doctor` | — | `--config`, `--ide`, `--json` | Read-only diagnostic check across config, tools registry, bundled skills, and local targets |
-| `uninstall` | `[pack\|tool...]` | `--yes`, `--ide`, `--config`, `--purge`, `--json` | Uninstall a Cmoniq pack/tool when positionals are passed, or remove wotter's skills and registry entry (`--purge` deletes `config.json`) |
+| `uninstall` | `[pack\|tool...]` | `--yes`, `--ide`, `--config`, `--purge`, `--json` | Preview removal of a Cmoniq pack/tool when positionals are passed (add `--yes` to execute), or directly remove wotter's skills and registry entry when called with no positionals (`--purge` also deletes `config.json`) |
 | `check` | — | `--config`, `--json` | Strictly validate configuration keys, value types, probes, and acyclic dependencies without mutating disk |
 | `serve` | — | `--config` | Run periodic `wotter update` cycles and serve the strictly read-only loopback Service Cockpit Web UI |
 | `help` | — | — | Print usage text and exit `0` |
@@ -52,7 +52,7 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 | `--wire-mcp` | `plan`, `install` | Boolean | Off; adds opt-in `<tool> ide mcp wire` steps for MCP-capable tools |
 | `--approve-settings` | `plan`, `install` | Boolean | Off; adds opt-in `<tool> ide settings approve` steps |
 | `--hash <planHash>` | `apply` | Hex string | Verifies the persisted plan's SHA-256 content hash before execution |
-| `--yes` | `init`, `install`, `uninstall` | Boolean | Required to mutate disk instead of previewing |
+| `--yes` | `init`, `install`, `uninstall` | Boolean | Required to mutate disk instead of previewing for `init`, `install`, and `uninstall <pack\|tool...>` (self-uninstall `wotter uninstall` without targets runs directly and preserves `config.json` unless `--purge` is passed) |
 | `--force` | `init`, `update` | Boolean | Overwrite existing `config.json` (`init`) or retry current/failed targets (`update`) |
 | `--wait` | `update` | Boolean | Wait up to the lock budget when another `wotter update` holds the single-flight lock |
 | `--purge` | `uninstall` | Boolean | Also remove `config.json` when uninstalling `wotter` itself |
@@ -97,7 +97,7 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 
 - **Allowlist enforcement:** `wotter plan` accepts only packs (`core`, `alignment`, `capacity`, `diagnosis`, `full`) and published free `@cmoniq/cmoniq-*` CLIs from the bundled catalog. Preview-only and arbitrary third-party packages are refused with exit code `2`.
 - **Plan persistence & verification:** Plans expire after 15 minutes (`TTL`), are stored under `<stateDir>/plans/<planId>.json`, carry a deterministic SHA-256 `planHash`, and are marked consumed after `apply` so replays are refused with zero side effects.
-- **Editor-settings preservation:** Preflight hashes existing editor settings files (`~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.codex/config.toml`, `~/.gemini/antigravity/mcp_config.json`) and post-apply verification checks that additive installs leave them unchanged.
+- **Editor-settings preservation:** Preflight hashes existing editor settings files (workspace `.claude/settings.json`, `~/.claude/settings.json`, `~/.config/opencode/opencode.json` or `$OPENCODE_CONFIG_DIR/opencode.json`, `~/.codex/config.toml` or `$CODEX_HOME/config.toml`, and `~/.gemini/config/mcp_config.json`) and post-apply verification checks that additive installs leave them unchanged.
 - **Single-flight locking:** Uses `flock` on Linux and an atomic exclusive lockfile with stale-PID recovery on macOS and Windows.
 
 ---
@@ -109,9 +109,9 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 | MCP tool | Annotations | Behaviour |
 | :--- | :--- | :--- |
 | `wotter_discover` | `readOnlyHint: true`, `idempotentHint: true` | Match an optional problem to free Cmoniq packs and published CLIs |
-| `wotter_status` | `readOnlyHint: true`, `idempotentHint: true` | Inspect desired vs observed state across managed targets (`checkUpdates` optional) |
+| `wotter_status` | `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: true` | Inspect desired vs observed state across managed targets (optional `checkUpdates` queries npm registry metadata read-only; optional `includeDoctor` includes `wotter doctor` diagnostics) |
 | `wotter_plan` | `readOnlyHint: true` | Run preflight checks and return a 15-minute `planId`, `planHash`, steps, and rollback commands |
-| `wotter_apply` | `destructiveHint: false` | Execute a previously generated plan — requires both `planId` and matching `planHash` |
+| `wotter_apply` | `destructiveHint: false`, `openWorldHint: true` | Execute a previously generated plan — requires both `planId` and matching `planHash` |
 | `wotter_toggle` | `destructiveHint: false`, `idempotentHint: true` | Atomically enable or disable Cmoniq tools globally or per IDE in `cmoniq-tools.json` |
 
 Destructive `--purge` and `--force` operations are never exposed over MCP, and `wotter mcp` never proxies or duplicates tool-specific MCP servers (`rattorney`, `rizzstructions`, `reqcoon`).
@@ -120,9 +120,11 @@ Destructive `--purge` and `--force` operations are never exposed over MCP, and `
 
 ## Service Cockpit Web UI (`wotter serve`)
 
-When `uiPort > 0`, `wotter serve` binds strictly to `127.0.0.1:<uiPort>` (failing open without aborting scheduled updates if the port is occupied):
+When `uiPort > 0`, `wotter serve` binds strictly to `127.0.0.1:<uiPort>` (failing open without aborting scheduled updates if the port is occupied) and registers its UI entry (`uiUrl`, `uiLabel`, `uiHealthPath: "/healthz"`, with `ephemeral: true` on non-default ports) in `cmoniq-tools.json` on startup:
 
-- `GET /` — Single-page HTML Service Cockpit styled from build-time bundled design tokens with launch cards for targets declaring `uiUrl`/`uiLabel`, live target tables, and `taskybara` pause status (zero forms or mutating controls).
+- `GET /` — Single-page HTML Service Cockpit styled from build-time bundled design tokens with launch cards for targets declaring `uiUrl`/`uiLabel`, live sibling cockpit switcher, live target tables, and `taskybara` pause status (zero forms or mutating controls).
+- `GET /healthz` — Lightweight JSON liveness check (`{ "ok": true, "service": "wotter" }`) without running target probes.
+- `GET /api/cockpits` — Live read-only discovery of running sibling Cmoniq cockpits registered in `cmoniq-tools.json` (pass `?refresh=1` to bypass the discovery cache).
 - `GET /api/status` — JSON status across all targets and `taskybara` tools-registry pause state.
 - Any method other than `GET` or `HEAD` returns HTTP `405` with `Allow: GET, HEAD`.
 

@@ -23,7 +23,7 @@ export const WOTTER_TOOL_KEY = "wotter"
 export const DEFAULT_WOTTER_UI_PORT = 4176
 
 /** Display label registered for wotter's Service Cockpit UI in `cmoniq-tools.json`. */
-export const WOTTER_UI_LABEL = "Wotter Cockpit"
+export const WOTTER_UI_LABEL = "wotter Cockpit"
 
 /** Read-only lightweight health route registered for wotter's UI in `cmoniq-tools.json`. */
 export const WOTTER_UI_HEALTH_PATH = "/healthz"
