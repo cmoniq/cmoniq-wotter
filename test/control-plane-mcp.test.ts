@@ -9,6 +9,9 @@ import { runWotterInit } from "../src/lifecycle.js"
 import { handleWotterMcpLine, handleWotterMcpMessage, runWotterMcpStdio, type JsonRpcResponse } from "../src/mcp-server.js"
 import { WOTTER_MCP_TOOLS } from "../src/mcp-tools.js"
 
+/** The version the stubbed npm registry answers for every package. */
+const PLANNED_VERSION = "1.4.0"
+
 const tempDirs: string[] = []
 function makeTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "wotter-mcp-test-"))
@@ -83,7 +86,7 @@ describe("SRQ-WOT-009: 5-tool control-plane stdio MCP server (wotter mcp) and se
         stateDir,
         cwd: dir,
         nodeVersion: "v22.19.0",
-        probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+        probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
       },
       applyDeps: {
         stateDir,
@@ -93,6 +96,7 @@ describe("SRQ-WOT-009: 5-tool control-plane stdio MCP server (wotter mcp) and se
             return { exitCode: 0, stdout: '{"ok":true}', stderr: "" }
           },
         },
+        serviceHealthCheck: () => null,
         startDetached: async () => ({ ok: true, detail: "started" }),
       },
       inspectDeps: {

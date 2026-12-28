@@ -22,6 +22,7 @@ export interface CatalogTool {
   readonly hasInit: boolean
   readonly hasDaemon: boolean
   readonly daemonCommand: string | null
+  readonly requiresConfigBeforeCheck: boolean
   readonly hasRizzdeck: boolean
   readonly hasMcp: boolean
   readonly hasIdeCli: boolean

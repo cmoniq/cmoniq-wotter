@@ -5,20 +5,24 @@
  * obeys the uniform 4-command Cmoniq lifecycle without changing `wotter update` semantics.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
   cmoniqToolsPath,
   readCmoniqToolsRegistry,
   removeCmoniqToolEntry,
   upsertCmoniqToolEntry,
+  type CmoniqPushFunction,
 } from "@cmoniq/cmoniq-config"
 import {
   checkToolSkills,
   installToolSkills,
   loadRizzdeck,
+  pushRizzplay,
   removeToolSkills,
   validateRizzdeck,
+  type PushRizzplayOptions,
+  type PushRizzplayReport,
   type ToolInstallInput,
 } from "@cmoniq/cmoniq-rizzler"
 import { inspectTargets, type InspectDeps } from "./inspect-targets.js"
@@ -51,6 +55,17 @@ export function wotterDeckFolder(start: string = dirname(fileURLToPath(import.me
     folder = parent
   }
   return undefined
+}
+
+/** The push function that `rizzstructions` calls to refresh the rizzplay of wotter. */
+export function wotterPushFunction(deckFolder: string): CmoniqPushFunction {
+  return { entry: resolve(deckFolder, "../dist/src/lifecycle.js"), push: "pushWotterRizzplay" }
+}
+
+/** Write the rizzplay of wotter into the store of the machine; called by `rizzstructions`. */
+export function pushWotterRizzplay(options: PushRizzplayOptions = {}): PushRizzplayReport {
+  const deckFolder = wotterDeckFolder()
+  return pushRizzplay({ ...options, tool: WOTTER_TOOL, ...(deckFolder === undefined ? {} : { deckFolder }) })
 }
 
 /** Locate the bundled `config/workstation.json` template of the wotter package, if present. */
@@ -168,6 +183,7 @@ export function runWotterInit(options: WotterInitOptions): WotterInitResult {
       tool: WOTTER_TOOL,
       deck,
       deckFolder,
+      pushFunction: wotterPushFunction(deckFolder),
       env,
       ...(options.ides ? { ides: options.ides } : {}),
     })

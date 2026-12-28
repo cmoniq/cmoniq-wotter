@@ -98,7 +98,11 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 
 - **Allowlist enforcement:** `wotter plan` accepts only packs (`core`, `alignment`, `capacity`, `diagnosis`, `full`) and published free `@cmoniq/cmoniq-*` CLIs from the bundled catalog. Preview-only and arbitrary third-party packages are refused with exit code `2`.
 - **Plan persistence & verification:** Plans expire after 15 minutes (`TTL`), are stored under `<stateDir>/plans/<planId>.json`, carry a deterministic SHA-256 `planHash`, and are marked consumed after `apply` so replays are refused with zero side effects.
-- **Editor-settings preservation:** Preflight hashes existing editor settings files (workspace `.claude/settings.json`, `~/.claude/settings.json`, `~/.config/opencode/opencode.json` or `$OPENCODE_CONFIG_DIR/opencode.json`, `~/.codex/config.toml` or `$CODEX_HOME/config.toml`, and `~/.gemini/config/mcp_config.json`) and post-apply verification checks that additive installs leave them unchanged.
+- **Steps of an install or update:** one `npm install -g` with exact versions, `<tool> init --yes`, `rizzstructions adopt` for every tool that `rizzstructions` does not govern yet, and the start of each service. A repeated install and an update therefore run on a machine that is already set up.
+- **Services:** A service counts as started only when it answers at its health address within 10 seconds. A service that already answers is not started twice. A tool whose `<tool> check` refuses its configuration (such as `quotapus` without a provider key) is installed without its service and its functional checks.
+- **What is left to do:** `nextSteps` in the plan and in the result of `apply` (and `Afterwards:` / `Still to do or to know:` in the text output) lists missing configuration, services that keep an old version, and services that still run after an uninstall.
+- **Failure:** `apply` stops at the first failed step, rolls nothing back and prints the rollback commands. The rollback of an update reinstalls the version found before the plan.
+- **Editor-settings preservation:** Preflight hashes existing editor settings files (workspace `.claude/settings.json`, `~/.claude/settings.json`, `~/.config/opencode/opencode.json` or `$OPENCODE_CONFIG_DIR/opencode.json`, `~/.codex/config.toml` or `$CODEX_HOME/config.toml`, and `~/.gemini/config/mcp_config.json`) and post-apply verification checks that they are unchanged. Settings files that a planned tool changes by design (`expectedSettingsChanges`, today only for `squirrelevant`) are listed in `touchedPaths` and skipped by the check.
 - **Single-flight locking:** Uses `flock` on Linux and an atomic exclusive lockfile with stale-PID recovery on macOS and Windows.
 
 ---
@@ -111,8 +115,8 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 | :--- | :--- | :--- |
 | `wotter_discover` | `readOnlyHint: true`, `idempotentHint: true` | Match an optional problem to free Cmoniq packs and published CLIs |
 | `wotter_status` | `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: true` | Inspect desired vs observed state across managed targets (optional `checkUpdates` queries npm registry metadata read-only; optional `includeDoctor` includes `wotter doctor` diagnostics) |
-| `wotter_plan` | `readOnlyHint: true` | Run preflight checks and return a 15-minute `planId`, `planHash`, steps, and rollback commands |
-| `wotter_apply` | `destructiveHint: false`, `openWorldHint: true` | Execute a previously generated plan — requires both `planId` and matching `planHash` |
+| `wotter_plan` | `readOnlyHint: true` | Run preflight checks and return a 15-minute `planId`, `planHash`, steps, `touchedPaths`, `nextSteps`, and rollback commands |
+| `wotter_apply` | `destructiveHint: false`, `openWorldHint: true` | Execute a previously generated plan — requires both `planId` and matching `planHash`; returns step results, checks, and `nextSteps` |
 | `wotter_toggle` | `destructiveHint: false`, `idempotentHint: true` | Atomically enable or disable Cmoniq tools globally or per IDE in `cmoniq-tools.json` |
 
 Destructive `--purge` and `--force` operations are never exposed over MCP, and `wotter mcp` never proxies or duplicates tool-specific MCP servers (`rattorney`, `rizzstructions`, `reqcoon`).
@@ -134,7 +138,7 @@ When `uiPort > 0`, `wotter serve` binds strictly to `127.0.0.1:<uiPort>` (failin
 
 ## Bundled Skill & Rizzdeck
 
-`skills/use-wotter/SKILL.md` and `rizzplay/wotter.json` are compiled from `rizzdeck/` via `@cmoniq/cmoniq-rizzler`. `wotter init --yes` installs the bundled skill for detected IDEs (deferring to `rizzstructions` when `rizzstructions` manages an IDE).
+`skills/use-wotter/SKILL.md` and `rizzplay/wotter.json` are compiled from `rizzdeck/` via `@cmoniq/cmoniq-rizzler`. `wotter init --yes` registers the push function with which `rizzstructions` refreshes `rizzplay/wotter.json`, and installs the bundled skill for detected IDEs (deferring to `rizzstructions` when `rizzstructions` manages an IDE).
 
 ---
 

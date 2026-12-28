@@ -14,6 +14,7 @@ import { defaultStateDir } from "./config.js"
 import {
   computePlanHash,
   DEFAULT_PLAN_TTL_MS,
+  homeProxySettingsPaths,
   PLAN_ACTIONS,
   plansDirectory,
   runPreflightChecks,
@@ -23,7 +24,10 @@ import {
   type PlanDeps,
   type PlanStepKind,
 } from "./control-plane-types.js"
+import { buildNextSteps, buildRemovalNextSteps } from "./plan-next-steps.js"
+import { defaultIsToolConfigured, readGovernedTools } from "./read-machine-state.js"
 import { formatRefusal } from "./refusal.js"
+import { resolvePackageVersions, rollbackCommandFor, type PlannedPackageVersion } from "./resolve-package-versions.js"
 import {
   loadBundledCatalog,
   resolveCatalogTargets,
@@ -59,7 +63,8 @@ function parseSimpleCommandArgv(command: string): readonly string[] | null {
 function buildStepsForAction(
   action: PlanAction,
   tools: readonly CatalogTool[],
-  options: { readonly ide?: AgenticIde; readonly wireMcp: boolean; readonly approveSettings: boolean; readonly env: NodeJS.ProcessEnv },
+  versions: readonly PlannedPackageVersion[],
+  options: { readonly ide?: AgenticIde; readonly wireMcp: boolean; readonly approveSettings: boolean; readonly env: NodeJS.ProcessEnv; readonly unconfigured: ReadonlySet<string> },
 ): {
   readonly steps: readonly ControlPlaneStep[]
   readonly rollbackCommands: readonly string[]
@@ -71,13 +76,13 @@ function buildStepsForAction(
 
   if (action === "install" || action === "update") {
     const stepKind: PlanStepKind = action === "install" ? "npm-install" : "npm-update"
-    const specs = action === "update" ? packages.map((pkg) => `${pkg}@latest`) : packages
+    const specs = versions.map((v) => `${v.packageName}@${v.targetVersion}`)
     steps.push({
       kind: stepKind,
       tool: tools.map((t) => t.tool).join(","),
       packageName: packages.join(" "),
       command: ["npm", "install", "-g", ...specs],
-      summary: `${action === "install" ? "Install" : "Update"} ${packages.join(", ")} globally via npm`,
+      summary: `${action === "install" ? "Install" : "Update"} ${specs.join(", ")} globally via npm`,
     })
 
     for (const t of tools) {
@@ -99,8 +104,9 @@ function buildStepsForAction(
 
     const hasRizz = tools.some((t) => t.tool === "rizzstructions")
     if (hasRizz) {
+      const governed = readGovernedTools(options.env)
       for (const t of tools) {
-        if (t.tool !== "rizzstructions" && t.hasRizzdeck) {
+        if (t.tool !== "rizzstructions" && t.hasRizzdeck && !governed.has(t.tool)) {
           steps.push({
             kind: "rizzstructions-adopt",
             tool: t.tool,
@@ -116,6 +122,8 @@ function buildStepsForAction(
       ...tools.filter((t) => t.tool !== "rizzstructions" && t.hasDaemon && t.daemonCommand),
     ]
     for (const t of daemonTools) {
+      if (options.unconfigured.has(t.tool)) continue
+      const { previousVersion, targetVersion } = versions[tools.indexOf(t)]!
       const cmd = parseSimpleCommandArgv(t.daemonCommand!)
       if (!cmd) continue
       steps.push({
@@ -123,6 +131,7 @@ function buildStepsForAction(
         tool: t.tool,
         command: cmd,
         summary: `Start ${cmd.join(" ")} detached in the background`,
+        ...(previousVersion !== null && previousVersion !== targetVersion ? { replacesVersion: previousVersion } : {}),
       })
     }
 
@@ -144,12 +153,13 @@ function buildStepsForAction(
       })
     }
 
-    const rollbackCommands = [...tools].reverse().map((t) => t.undoCommand)
+    const rollbackCommands = tools.map((t, index) => rollbackCommandFor(t, versions[index]!)).reverse()
     const registryPath = cmoniqToolsPath(options.env)
     const cfgRoot = xdgConfigHome(options.env)
     const touchedPaths = [
       registryPath,
       ...tools.map((t) => join(cfgRoot, t.tool)),
+      ...(tools.some((t) => t.modifiesHomeProxySettings) ? homeProxySettingsPaths(options.env) : []),
       ...(options.wireMcp ? ["~/.claude.json", "~/.gemini/config/mcp_config.json", "~/.codex/config.toml"] : []),
     ]
     return {
@@ -161,7 +171,9 @@ function buildStepsForAction(
   }
 
   for (const t of [...tools].reverse()) {
-    const tokens = parseSimpleCommandArgv(t.undoCommand)
+    const undo = parseSimpleCommandArgv(t.undoCommand)
+    // A tool that `init` registered is unregistered by its own `uninstall`, also when its undo names only npm.
+    const tokens = undo?.[0] === "npm" && t.hasInit ? [t.binName, "uninstall"] : undo
     if (tokens && tokens[0] !== "npm") {
       steps.push({
         kind: "tool-uninstall",
@@ -181,7 +193,10 @@ function buildStepsForAction(
   return {
     steps,
     rollbackCommands: [`wotter plan install ${tools.map((t) => t.tool).join(" ")}`],
-    touchedPaths: [cmoniqToolsPath(options.env)],
+    touchedPaths: [
+      cmoniqToolsPath(options.env),
+      ...(tools.some((t) => t.modifiesHomeProxySettings) ? homeProxySettingsPaths(options.env) : []),
+    ],
     requiresReload: true,
   }
 }
@@ -261,11 +276,22 @@ export function createControlPlanePlan(input: CreatePlanInput, deps: PlanDeps = 
     }
   }
   const preflight = runPreflightChecks(deps)
-  const built = buildStepsForAction(input.action, resolved.tools, {
+  const resolvedVersions =
+    input.action === "uninstall"
+      ? ({ ok: true, versions: [] } as const)
+      : resolvePackageVersions(resolved.tools, deps, env)
+  if (!resolvedVersions.ok) return resolvedVersions
+  const isConfigured = deps.isToolConfigured ?? defaultIsToolConfigured
+  const unconfigured: ReadonlySet<string> =
+    input.action === "uninstall"
+      ? new Set()
+      : new Set(resolved.tools.filter((t) => t.requiresConfigBeforeCheck && !isConfigured(t.binName, env)).map((t) => t.tool))
+  const built = buildStepsForAction(input.action, resolved.tools, resolvedVersions.versions, {
     ide: input.ide,
     wireMcp,
     approveSettings,
     env,
+    unconfigured,
   })
   const toolNames = resolved.tools.map((t) => t.tool)
   const packages = resolved.tools.map((t) => t.packageName)
@@ -273,7 +299,9 @@ export function createControlPlanePlan(input: CreatePlanInput, deps: PlanDeps = 
     input.action === "uninstall"
       ? []
       : resolved.tools.flatMap((t) =>
-          t.verifyCommands.map((cmd) => ({ tool: t.tool, command: cmd.split(/\s+/).filter(Boolean) })),
+          t.verifyCommands
+            .filter((cmd) => !unconfigured.has(t.tool) || cmd === `${t.binName} --version`)
+            .map((cmd) => ({ tool: t.tool, command: cmd.split(/\s+/).filter(Boolean) })),
         )
 
   const planHash = computePlanHash({
@@ -312,6 +340,9 @@ export function createControlPlanePlan(input: CreatePlanInput, deps: PlanDeps = 
     touchedPaths: built.touchedPaths,
     rollbackCommands: built.rollbackCommands,
     requiresReload: built.requiresReload,
+    expectedSettingsChanges: resolved.tools.some((t) => t.modifiesHomeProxySettings) ? homeProxySettingsPaths(env) : [],
+    nextSteps:
+      input.action === "uninstall" ? buildRemovalNextSteps(resolved.tools) : buildNextSteps(resolved.tools, unconfigured),
   }
 
   const stateDir = deps.stateDir ?? defaultStateDir(env)

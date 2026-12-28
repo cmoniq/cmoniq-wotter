@@ -8,6 +8,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, it } from "node:test"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { readCmoniqToolsRegistry } from "@cmoniq/cmoniq-config"
 import { runCli } from "../src/cli.js"
 
 const tempDirs: string[] = []
@@ -100,6 +101,17 @@ describe("wotter lifecycle commands (init, doctor, uninstall)", () => {
     const uninstallPurge = await capture(["uninstall", "--purge", "--json"], m.env)
     assert.equal(uninstallPurge.code, 0, uninstallPurge.stderr)
     assert.equal(existsSync(m.configPath), false)
+  })
+
+  it("registers a push function on init that rizzstructions can load and call", async () => {
+    const m = makeMachine()
+    assert.equal((await capture(["init", "--yes", "--ide", "claude-code"], m.env)).code, 0)
+    const registered = readCmoniqToolsRegistry(m.registryPath).tools.wotter?.pushFunction
+    assert.ok(registered, "the registry entry names no push function")
+    const module = (await import(pathToFileURL(registered.entry).href)) as Record<string, (options: object) => { tool: string; files: readonly string[] }>
+    const report = module[registered.push]!({ env: m.env, dryRun: true })
+    assert.equal(report.tool, "wotter")
+    assert.ok(report.files.length > 0)
   })
 
   it("writes User Mode starter config when absent, passes doctor immediately, reports --version, and refuses invalid flags", async () => {

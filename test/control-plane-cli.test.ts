@@ -9,6 +9,11 @@ import { applyControlPlanePlan } from "../src/control-plane-apply.js"
 import { createControlPlanePlan, plansDirectory } from "../src/control-plane-plan.js"
 import { acquireSingleFlightLock } from "../src/state-lock.js"
 
+/** The version the stubbed npm registry answers for every package. */
+const PLANNED_VERSION = "1.4.0"
+/** The version a stubbed machine already has installed before an update plan. */
+const PREVIOUS_VERSION = "1.3.0"
+
 const tempDirs: string[] = []
 function makeTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "wotter-cp-cli-"))
@@ -71,7 +76,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     let errUnknown = ""
     const codeUnknown = await runCli(["plan", "install", "evil-random-package", "--json"], {
       env,
-      planDeps: { stateDir: join(dir, "state"), probeNpmPrefix: () => ({ prefix: dir, writable: true }) },
+      planDeps: { stateDir: join(dir, "state"), probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true },
       io: { out: () => {}, err: (t) => { errUnknown += t } },
     })
     assert.equal(codeUnknown, 2)
@@ -80,7 +85,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     let errPreview = ""
     const codePreview = await runCli(["plan", "install", "reqoncile", "--json"], {
       env,
-      planDeps: { stateDir: join(dir, "state"), probeNpmPrefix: () => ({ prefix: dir, writable: true }) },
+      planDeps: { stateDir: join(dir, "state"), probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true },
       io: { out: () => {}, err: (t) => { errPreview += t } },
     })
     assert.equal(codePreview, 2)
@@ -102,7 +107,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
         stateDir,
         cwd: dir,
         nodeVersion: "v22.19.0",
-        probeNpmPrefix: () => ({ prefix: join(dir, "npm"), writable: true }),
+        probeNpmPrefix: () => ({ prefix: join(dir, "npm"), writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
       },
       io: { out: (t) => { planOut += t }, err: () => {} },
     })
@@ -136,6 +141,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
             return { exitCode: 0, stdout: '{"ok":true}', stderr: "" }
           },
         },
+        serviceHealthCheck: () => null,
         startDetached: async (cmd) => {
           daemons.push([...cmd])
           return { ok: true, detail: "started pid 12345" }
@@ -152,7 +158,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     }
     assert.equal(applied.ok, true)
     assert.deepEqual(daemons, [["rizzstructions", "serve"]])
-    assert.ok(ran.some((c) => c[0] === "npm" && c.includes("@cmoniq/cmoniq-rattorney")))
+    assert.ok(ran.some((c) => c[0] === "npm" && c.includes(`@cmoniq/cmoniq-rattorney@${PLANNED_VERSION}`)))
     assert.ok(ran.some((c) => c.join(" ") === "rattorney ide mcp wire"))
     assert.ok(applied.verification.every((v) => v.ok))
     assert.ok(applied.reloadInstructions.length > 0)
@@ -193,7 +199,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
         nowMs: () => now,
         ttlMs: 1_000,
         nodeVersion: "v22.0.0",
-        probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+        probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
       },
     )
     assert.equal(created.ok, true)
@@ -244,7 +250,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
         stateDir,
         nowMs: () => now,
         nodeVersion: "v20.11.0",
-        probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+        probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
       },
     )
     assert.equal(badPreflight.ok, true)
@@ -268,7 +274,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
       stateDir,
       cwd: dir,
       nodeVersion: "v22.19.0",
-      probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+      probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
     }
     const applyDeps = {
       stateDir,
@@ -306,13 +312,13 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     const undoNpmIdx = ran.findIndex((c) => c.join(" ") === "npm uninstall -g @cmoniq/cmoniq-rattorney")
     assert.ok(undoRattIdx >= 0 && undoNpmIdx > undoRattIdx, `expected tool-uninstall then npm-uninstall, got ${JSON.stringify(ran)}`)
 
-    // Tool without `<tool> uninstall` (reqflect) emits npm uninstall -g directly without duplicate steps.
+    // A tool whose undo names only npm (reqflect) still unregisters itself first, because `init` registered it.
     const reqflectUndo = createControlPlanePlan({ action: "uninstall", targets: ["reqflect"] }, { env, ...planDeps })
     assert.equal(reqflectUndo.ok, true)
     if (reqflectUndo.ok) {
       assert.deepEqual(
         reqflectUndo.plan.steps.map((s) => s.kind),
-        ["npm-uninstall"],
+        ["tool-uninstall", "npm-uninstall"],
       )
     }
 
@@ -340,7 +346,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
       stateDir,
       cwd: dir,
       nodeVersion: "v22.19.0",
-      probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+      probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
     }
 
     // Capacity pack starts squirrelevant serve and quotapus serve detached.
@@ -364,6 +370,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
         env,
         stateDir,
         runner: { run: async () => ({ exitCode: 0, stdout: "ok", stderr: "" }) },
+        serviceHealthCheck: () => null,
         startDetached: async (cmd) => {
           startedCap.push([...cmd])
           return { ok: true, detail: "started" }
@@ -397,6 +404,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
         env,
         stateDir,
         runner: { run: async () => ({ exitCode: 0, stdout: "ok", stderr: "" }) },
+        serviceHealthCheck: () => null,
         startDetached: async (cmd) => {
           startedFull.push([...cmd])
           return { ok: true, detail: "started" }
@@ -433,7 +441,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
       stateDir,
       cwd: dir,
       nodeVersion: "v22.19.0",
-      probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+      probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
     }
 
     // Refuse --wire-mcp and --approve-settings when no planned tool supports IDE CLI wiring.
@@ -498,7 +506,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     )
     assert.match(errEmptyUpdate, /REFUSED:.*no installed Cmoniq tools/)
 
-    // `wotter plan update` reads installed tools from cmoniq-tools.json and plans @latest updates + daemon restarts.
+    // `wotter plan update` reads installed tools from cmoniq-tools.json and plans exact-version updates + daemon restarts.
     upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "rattorney", { package: "@cmoniq/cmoniq-rattorney", enabled: true })
     upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "squirrelevant", { package: "@cmoniq/cmoniq-squirrelevant", enabled: true })
     let updatePlanOut = ""
@@ -518,7 +526,8 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
       steps: { kind: string; command: string[] }[]
     }
     assert.equal(updatePlan.action, "update")
-    assert.ok(updatePlan.steps.some((s) => s.kind === "npm-update" && s.command.includes("@cmoniq/cmoniq-rattorney@latest")))
+    assert.ok(updatePlan.steps.some((s) => s.kind === "npm-update" && s.command.includes(`@cmoniq/cmoniq-rattorney@${PLANNED_VERSION}`)))
+    assert.ok(!updatePlanOut.includes("@latest"), "a plan must name exact versions, never @latest")
     assert.ok(updatePlan.steps.some((s) => s.kind === "start-daemon" && s.command.join(" ") === "squirrelevant serve"))
 
     // Verify all 3 new editor baselines were captured with non-null hashes.
@@ -557,6 +566,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
             return { exitCode: 0, stdout: "ok", stderr: "" }
           },
         },
+        serviceHealthCheck: () => null,
         startDetached: async () => ({ ok: true, detail: "started" }),
       },
     )
@@ -589,6 +599,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
             return { exitCode: 0, stdout: "ok", stderr: "" }
           },
         },
+        serviceHealthCheck: () => null,
         startDetached: async () => ({ ok: true, detail: "started" }),
       },
     )
@@ -632,5 +643,80 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
         )
       }
     }
+  })
+  it("names exact versions in install and update steps and rolls an update back to the version found before", () => {
+    const dir = makeTempDir()
+    const env = makeIsolatedEnv(dir)
+    const baseDeps = {
+      env,
+      stateDir: join(dir, "state"),
+      nodeVersion: "v22.0.0",
+      probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+      readLatestVersion: () => PLANNED_VERSION,
+    }
+
+    // Fresh install: exact version in the step, removal as the undo.
+    const fresh = createControlPlanePlan(
+      { action: "install", targets: ["rattorney"] },
+      { ...baseDeps, readInstalledVersion: () => null, isToolConfigured: () => true },
+    )
+    assert.equal(fresh.ok, true)
+    if (!fresh.ok) return
+    assert.deepEqual(fresh.plan.steps[0]!.command, ["npm", "install", "-g", `@cmoniq/cmoniq-rattorney@${PLANNED_VERSION}`])
+    assert.deepEqual(fresh.plan.rollbackCommands, ["rattorney uninstall"])
+
+    // Update with one tool installed before and one not: the first returns to its old version, the second is removed.
+    const update = createControlPlanePlan(
+      { action: "update", targets: ["rattorney", "squirrelevant"] },
+      { ...baseDeps, readInstalledVersion: (binName: string) => (binName === "rattorney" ? PREVIOUS_VERSION : null) },
+    )
+    assert.equal(update.ok, true)
+    if (!update.ok) return
+    const updateStep = update.plan.steps.find((s) => s.kind === "npm-update")!
+    assert.deepEqual(
+      [...updateStep.command].sort(),
+      ["npm", "install", "-g", `@cmoniq/cmoniq-rattorney@${PLANNED_VERSION}`, `@cmoniq/cmoniq-squirrelevant@${PLANNED_VERSION}`].sort(),
+    )
+    assert.deepEqual(
+      [...update.plan.rollbackCommands].sort(),
+      [`npm install -g @cmoniq/cmoniq-rattorney@${PREVIOUS_VERSION}`, "squirrelevant uninstall"].sort(),
+    )
+
+    // The planned version is part of what the hash covers.
+    const otherVersion = createControlPlanePlan(
+      { action: "install", targets: ["rattorney"] },
+      { ...baseDeps, readLatestVersion: () => "1.5.0", readInstalledVersion: () => null, isToolConfigured: () => true },
+    )
+    assert.equal(otherVersion.ok, true)
+    if (otherVersion.ok) assert.notEqual(otherVersion.plan.planHash, fresh.plan.planHash)
+  })
+
+  it("refuses an install or update plan when the registry names no version, and writes no plan", () => {
+    const dir = makeTempDir()
+    const env = makeIsolatedEnv(dir)
+    const stateDir = join(dir, "state")
+    for (const action of ["install", "update"] as const) {
+      const refused = createControlPlanePlan(
+        { action, targets: ["rattorney"] },
+        {
+          env,
+          stateDir,
+          nodeVersion: "v22.0.0",
+          probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+          readLatestVersion: () => null,
+          readInstalledVersion: () => PREVIOUS_VERSION,
+        },
+      )
+      assert.equal(refused.ok, false)
+      if (!refused.ok) assert.match(refused.reason, /REFUSED:.*no version for @cmoniq\/cmoniq-rattorney/)
+    }
+    assert.equal(existsSync(plansDirectory(stateDir)), false)
+
+    // An uninstall needs no registry answer.
+    const uninstall = createControlPlanePlan(
+      { action: "uninstall", targets: ["rattorney"] },
+      { env, stateDir, nodeVersion: "v22.0.0", probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => null },
+    )
+    assert.equal(uninstall.ok, true)
   })
 })

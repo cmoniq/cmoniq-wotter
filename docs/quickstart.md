@@ -20,8 +20,8 @@ Installing several coding-agent CLIs by hand leaves you tracking separate npm up
 
 - **Zero-config User Mode** — works out of the box on Linux, macOS, and Windows with no hand-written config file.
 - **Auditable plan-and-apply** — `wotter plan` verifies Node.js, npm prefix writability, and pre-existing editor settings SHA-256 hashes before `wotter apply` executes a single allowlisted command.
-- **Additive and reversible** — never overwrites user IDE settings and records an exact one-command rollback for every installed tool.
-- **Optional 5-tool MCP server** — connect `wotter mcp` once in your IDE so your coding agent can discover packs, check status, and propose signed plans for your approval.
+- **Additive and reversible** — names in the plan every settings file a tool changes by design, checks that all others stay unchanged, and records the undo command of every tool.
+- **Optional 5-tool MCP server** — connect `wotter mcp` once in your IDE so your coding agent can discover packs, check status, and propose plans for your approval.
 
 ---
 
@@ -57,6 +57,13 @@ wotter apply <planId> --hash <planHash>
 # 3. Check installed packages, skills, slots, and daemons (add --check-updates for npm checks)
 wotter status --check-updates --json
 ```
+
+`wotter apply` ends with the steps that are left for you. Two tools of the `capacity` pack have one:
+
+- `quotapus` is installed without its service until you add a provider key to `~/.config/quotapus/config.json`. Check it with `quotapus check`, then run `quotapus serve`.
+- `squirrelevant` sends the model traffic of your IDE through its local service. After a restart of the computer, run `squirrelevant serve` before you open the IDE. `squirrelevant uninstall` restores the direct connection.
+
+If a step fails, `wotter apply` stops, keeps the earlier steps and prints the commands that undo them. You can run the same install again on a machine that is already set up.
 
 Pass `--wire-mcp` to `wotter plan install` if you also want `wotter` to wire tool MCP entries (such as `rattorney` or `reqcoon`) for your IDE, or run `wotter install core --yes` from a terminal when you want to plan and apply in one step.
 
@@ -101,6 +108,8 @@ wotter toggle enable --ide codex rattorney
 wotter serve
 ```
 
+An update restarts a service only when that cuts off no session. When a service keeps its old version, `wotter apply` says so and names the command to restart it.
+
 > **Tip (Linux zero-port `http://<tool>.localhost/`):** `wotter` routes `*.localhost` on port `4176` out of the box with no admin privileges. To unlock port-free `http://wotter.localhost/`, `http://reqcoon.localhost/`, and `http://rattorney.localhost/` permanently across Node upgrades, allow unprivileged processes to bind port 80 once:
 > ```bash
 > echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/99-cmoniq-localhost-port80.conf && sudo sysctl --system
@@ -111,7 +120,7 @@ wotter serve
 ## Clean Uninstall
 
 ```bash
-# 1. Uninstall a managed Cmoniq pack (preview first without --yes)
+# 1. Uninstall a managed Cmoniq pack (preview first without --yes); a service that still runs is named, not stopped
 wotter uninstall core --yes
 
 # 2. Remove wotter's bundled skills and tools-registry entry (preserves ~/.config/wotter/config.json; add --purge to delete it too)

@@ -19,8 +19,8 @@ license: "Apache-2.0"
 | Command | Purpose |
 |---|---|
 | `wotter discover [problem] [--json]` | Read-only pack and CLI matching from the bundled Cmoniq catalog (installs nothing). |
-| `wotter plan <install\|update\|uninstall> [pack\|tool...] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]` | Run read-only preflight checks (Node.js, npm prefix, editor settings SHA-256 baseline) and save a 15-minute TTL plan with deterministic `planId` and `planHash`. |
-| `wotter apply <planId> [--hash <planHash>] [--json]` | Verify and execute only the allowlisted steps recorded in an unexpired, unconsumed plan, then verify health and editor-settings preservation. |
+| `wotter plan <install\|update\|uninstall> [pack\|tool...] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]` | Run read-only preflight checks (Node.js, npm prefix, editor settings SHA-256 baseline) and save a 15-minute TTL plan with deterministic `planId` and `planHash`; the plan names exact package versions, `touchedPaths`, and `nextSteps`. |
+| `wotter apply <planId> [--hash <planHash>] [--json]` | Verify and execute only the allowlisted steps recorded in an unexpired, unconsumed plan, then verify health and editor-settings preservation; `nextSteps` names what is left for the developer. |
 | `wotter install <pack\|tool...> [--yes] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]` | Shorthand for `plan install` (and `apply` when `--yes` is passed). |
 | `wotter toggle <enable\|disable> [--ide <name>] [<tool>] [--json]` | Atomically toggle Cmoniq tool enablement in `~/.config/cmoniq/cmoniq-tools.json`. |
 | `wotter mcp [--config <path>]` | Start the 5-tool newline-delimited JSON-RPC 2.0 stdio MCP server (`wotter_discover`, `wotter_status`, `wotter_plan`, `wotter_apply`, `wotter_toggle`). |
@@ -62,4 +62,4 @@ license: "Apache-2.0"
 
 > [!WARNING]
 >
-> **Verify plan and scope before mutating wotter control-plane state**: Before wotter apply, toggle, or uninstall: inspect the generated plan and --hash, confirm target/IDE scope, and never pass --purge without explicit approval.
+> **Verify plan and scope before mutating wotter control-plane state**: Before wotter apply, toggle, or uninstall: inspect the generated plan and --hash, confirm target/IDE scope, never pass --purge without explicit approval, and tell the developer every line of nextSteps afterwards.

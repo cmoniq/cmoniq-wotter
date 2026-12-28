@@ -113,7 +113,8 @@ describe("SRQ-WOT-006 & SRQ-WOT-007: built-in zero-dependency *.localhost pretty
         [
           { name: "reqcoon-ui", kind: "service", unit: "reqcoon-ui", uiUrl: "http://127.0.0.1:4173/", uiLabel: "reqcoon Cockpit", dependsOn: [] },
           { name: "cmoniq-site-preview", kind: "service", unit: "site", uiUrl: "http://127.0.0.1:4177/", uiLabel: "Cmoniq Site Preview", dependsOn: [] },
-          { name: "cmoniq-design-preview", kind: "health-check", uiUrl: "http://127.0.0.1:4177/design-preview/", uiLabel: "Cmoniq Design Preview", healthCheck: { url: "http://127.0.0.1:4177/design-preview/" }, dependsOn: [] },
+          { name: "cmoniq-design-preview", kind: "health-check", uiUrl: "http://127.0.0.1:4177/design-preview/", uiLabel: "Cmoniq Site Design", healthCheck: { url: "http://127.0.0.1:4177/design-preview/" }, dependsOn: [] },
+          { name: "cmoniq-tools-design-preview", kind: "health-check", uiUrl: "http://127.0.0.1:4177/design-system/", uiLabel: "Cmoniq Tools Design", healthCheck: { url: "http://127.0.0.1:4177/design-system/" }, dependsOn: [] },
           { name: "self-loop", kind: "service", unit: "wotter", uiUrl: "http://127.0.0.1:4176/", uiLabel: "Self", dependsOn: [] },
           { name: "board-forgejo", kind: "health-check", uiUrl: "https://forgejo.example/", uiLabel: "Forgejo", healthCheck: { url: "https://forgejo.example/" }, dependsOn: [] },
         ],
@@ -124,10 +125,14 @@ describe("SRQ-WOT-006 & SRQ-WOT-007: built-in zero-dependency *.localhost pretty
       assert.equal(routes.bySlug.get("reqcoon")?.upstreamPort, 4173)
       assert.equal(routes.bySlug.get("rattorney")?.upstreamPort, 4175)
       assert.equal(routes.bySlug.get("cmoniq")?.upstreamPort, 4177)
-      assert.equal(routes.bySlug.get("design")?.redirectToSlug, "cmoniq")
-      assert.equal(routes.bySlug.get("design")?.redirectPath, "/design-preview/")
+      assert.equal(routes.bySlug.get("site-design")?.redirectToSlug, "cmoniq")
+      assert.equal(routes.bySlug.get("site-design")?.redirectPath, "/design-preview/")
+      assert.equal(routes.bySlug.get("tools-design")?.redirectToSlug, "cmoniq")
+      assert.equal(routes.bySlug.get("tools-design")?.redirectPath, "/design-system/")
       assert.equal(routes.byTargetName.get("cmoniq-design-preview")?.slug, "cmoniq")
       assert.equal(routes.byTargetName.get("cmoniq-design-preview")?.basePath, "/design-preview/")
+      assert.equal(routes.byTargetName.get("cmoniq-tools-design-preview")?.slug, "cmoniq")
+      assert.equal(routes.byTargetName.get("cmoniq-tools-design-preview")?.basePath, "/design-system/")
       assert.equal(routes.bySlug.has("self-loop"), false, "self listener ports must never be proxied")
       assert.equal(routes.bySlug.has("board-forgejo"), false, "non-loopback board targets must never be proxied")
     } finally {
@@ -170,7 +175,8 @@ describe("SRQ-WOT-006 & SRQ-WOT-007: built-in zero-dependency *.localhost pretty
         targets: [
           { name: "reqcoon-ui", kind: "service", unit: "reqcoon-ui", uiUrl: `${upstream.url}/`, uiLabel: "reqcoon Cockpit" },
           { name: "cmoniq-site-preview", kind: "service", unit: "site", uiUrl: `${siteUpstream.url}/`, uiLabel: "Cmoniq Site Preview" },
-          { name: "cmoniq-design-preview", kind: "health-check", uiUrl: `${siteUpstream.url}/design-preview/`, uiLabel: "Cmoniq Design Preview", healthCheck: { url: `${siteUpstream.url}/design-preview/` } },
+          { name: "cmoniq-design-preview", kind: "health-check", uiUrl: `${siteUpstream.url}/design-preview/`, uiLabel: "Cmoniq Site Design", healthCheck: { url: `${siteUpstream.url}/design-preview/` } },
+          { name: "cmoniq-tools-design-preview", kind: "health-check", uiUrl: `${siteUpstream.url}/design-system/`, uiLabel: "Cmoniq Tools Design", healthCheck: { url: `${siteUpstream.url}/design-system/` } },
           { name: "dead-ui", kind: "service", unit: "dead-ui", uiUrl: `http://127.0.0.1:${deadPort}/`, uiLabel: "Dead UI" },
         ],
       }),
@@ -190,7 +196,8 @@ describe("SRQ-WOT-006 & SRQ-WOT-007: built-in zero-dependency *.localhost pretty
       prettyUrls: true,
       getSnapshots: async () => [
         { name: "reqcoon-ui", kind: "service", status: "current", desiredIdentity: "a", observedIdentity: "a", reason: "active", dependsOn: [], uiUrl: `${upstream.url}/`, uiLabel: "reqcoon Cockpit" },
-        { name: "cmoniq-design-preview", kind: "health-check", status: "current", desiredIdentity: "a", observedIdentity: "a", reason: "HTTP 200", dependsOn: [], uiUrl: `${siteUpstream.url}/design-preview/`, uiLabel: "Cmoniq Design Preview" },
+        { name: "cmoniq-design-preview", kind: "health-check", status: "current", desiredIdentity: "a", observedIdentity: "a", reason: "HTTP 200", dependsOn: [], uiUrl: `${siteUpstream.url}/design-preview/`, uiLabel: "Cmoniq Site Design" },
+        { name: "cmoniq-tools-design-preview", kind: "health-check", status: "current", desiredIdentity: "a", observedIdentity: "a", reason: "HTTP 200", dependsOn: [], uiUrl: `${siteUpstream.url}/design-system/`, uiLabel: "Cmoniq Tools Design" },
       ],
     })
     assert.ok(server)
@@ -225,10 +232,13 @@ describe("SRQ-WOT-006 & SRQ-WOT-007: built-in zero-dependency *.localhost pretty
       assert.equal(redirRes.status, 302)
       assert.equal(redirRes.headers["location"], `http://reqcoon.localhost:${proxyPort}/after`)
 
-      // 3. Alias subdomain `design.localhost` redirects cleanly to `cmoniq.localhost/design-preview/`
-      const aliasRes = await rawRequest({ port: proxyPort, hostHeader: `design.localhost:${proxyPort}`, path: "/" })
-      assert.equal(aliasRes.status, 302)
-      assert.equal(aliasRes.headers["location"], `http://cmoniq.localhost:${proxyPort}/design-preview/`)
+      // 3. Alias subdomains `site-design.localhost` and `tools-design.localhost` redirect to their previews
+      const siteAliasRes = await rawRequest({ port: proxyPort, hostHeader: `site-design.localhost:${proxyPort}`, path: "/" })
+      assert.equal(siteAliasRes.status, 302)
+      assert.equal(siteAliasRes.headers["location"], `http://cmoniq.localhost:${proxyPort}/design-preview/`)
+      const toolsAliasRes = await rawRequest({ port: proxyPort, hostHeader: `tools-design.localhost:${proxyPort}`, path: "/" })
+      assert.equal(toolsAliasRes.status, 302)
+      assert.equal(toolsAliasRes.headers["location"], `http://cmoniq.localhost:${proxyPort}/design-system/`)
 
       // 4. `wotter.localhost` serves wotter's own cockpit read-only (200 on GET, 405 on POST)
       const wotterGet = await rawRequest({ port: proxyPort, hostHeader: `wotter.localhost:${proxyPort}`, path: "/" })
@@ -250,6 +260,8 @@ describe("SRQ-WOT-006 & SRQ-WOT-007: built-in zero-dependency *.localhost pretty
       assert.equal(reqTarget?.upstreamUrl, `${upstream.url}/`)
       const designTarget = statusPayload.targets.find((t) => t.name === "cmoniq-design-preview")
       assert.equal(designTarget?.uiUrl, `http://cmoniq.localhost:${proxyPort}/design-preview/`)
+      const toolsDesignTarget = statusPayload.targets.find((t) => t.name === "cmoniq-tools-design-preview")
+      assert.equal(toolsDesignTarget?.uiUrl, `http://cmoniq.localhost:${proxyPort}/design-system/`)
 
       // 6. Unknown subdomain returns 404 HTML cockpit directory; stopped upstream returns 502 with fix command
       const notFoundHtml = await rawRequest({ port: proxyPort, hostHeader: `unknown.localhost:${proxyPort}`, path: "/" })

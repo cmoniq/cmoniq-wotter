@@ -38,6 +38,8 @@ export interface ControlPlaneStep {
   readonly packageName?: string
   readonly command: readonly string[]
   readonly summary: string
+  /** `start-daemon` only: the version a running service still holds when the plan replaces its package. */
+  readonly replacesVersion?: string
 }
 
 /** Baseline SHA-256 entry for one pre-existing editor settings file. */
@@ -78,6 +80,10 @@ export interface ControlPlanePlan {
   readonly touchedPaths: readonly string[]
   readonly rollbackCommands: readonly string[]
   readonly requiresReload: boolean
+  /** Settings files that a planned tool changes by design; every other baseline must stay byte-identical. */
+  readonly expectedSettingsChanges: readonly string[]
+  /** What stays for the operator after the plan ran. */
+  readonly nextSteps: readonly string[]
 }
 
 /** Injectable dependencies for deterministic hermetic preflight and planning tests. */
@@ -90,6 +96,12 @@ export interface PlanDeps {
   readonly ttlMs?: number
   readonly nodeVersion?: string
   readonly probeNpmPrefix?: (env: NodeJS.ProcessEnv) => { readonly prefix: string | null; readonly writable: boolean }
+  /** Reads the newest published version of a package; `null` when the registry gives no answer. */
+  readonly readLatestVersion?: (packageName: string, env: NodeJS.ProcessEnv) => string | null
+  /** Reads the version installed before the plan; `null` when the tool is not installed. */
+  readonly readInstalledVersion?: (binName: string, packageName: string, env: NodeJS.ProcessEnv) => string | null
+  /** Says whether a tool that needs its configuration first accepts the configuration on this machine. */
+  readonly isToolConfigured?: (binName: string, env: NodeJS.ProcessEnv) => boolean
 }
 
 /** Compute SHA-256 of a file if present, or null when absent. */
@@ -100,6 +112,11 @@ export function hashFileOrNull(filePath: string): string | null {
   } catch {
     return null
   }
+}
+
+/** The settings files in which a tool with `modifiesHomeProxySettings` sets the model address of the IDE. */
+export function homeProxySettingsPaths(env: NodeJS.ProcessEnv): readonly string[] {
+  return [join(homeDir(env), ".claude", "settings.json"), join(xdgConfigHome(env), "opencode", "opencode.json")]
 }
 
 /** Compute editor settings baselines for Claude Code, OpenCode, Codex, and Antigravity. */

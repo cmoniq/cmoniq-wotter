@@ -38,8 +38,12 @@ export function renderPlanText(plan: ControlPlanePlan): string {
     "Steps:",
     ...plan.steps.map((s, idx) => `  ${idx + 1}. ${s.summary}\n     $ ${s.command.join(" ")}`),
     "",
+    "Files and folders this plan may change:",
+    ...plan.touchedPaths.map((path) => `  - ${path}`),
+    "",
     "Rollback:",
     ...plan.rollbackCommands.map((cmd) => `  - ${cmd}`),
+    ...(plan.nextSteps.length > 0 ? ["", "Afterwards:", ...plan.nextSteps.map((line) => `  - ${line}`)] : []),
     "",
     `Apply with: wotter apply ${plan.planId} --hash ${plan.planHash}`,
   ]
@@ -61,6 +65,14 @@ export function renderApplyText(result: Extract<ApplyPlanResult, { readonly refu
   if (result.reloadInstructions.length > 0) {
     lines.push("Reload to activate:")
     for (const line of result.reloadInstructions) lines.push(`  - ${line}`)
+  }
+  if (!result.ok) {
+    lines.push("Nothing was rolled back. To undo, run:")
+    for (const cmd of result.rollbackCommands) lines.push(`  - ${cmd}`)
+  }
+  if (result.nextSteps.length > 0) {
+    lines.push("Still to do or to know:")
+    for (const line of result.nextSteps) lines.push(`  - ${line}`)
   }
   lines.push(`Smoke check: ${result.smokeCheck}`)
   return `${lines.join("\n")}\n`

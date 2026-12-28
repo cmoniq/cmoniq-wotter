@@ -192,7 +192,7 @@
       "priority": "high",
       "trigger": {
         "when": {
-          "commandMatches": "systemctl\\s+--user\\s+(?:restart|stop|reload)\\s+(?:quotapus|squirrelevant|taskybara|rizzstructions|reqcoon-ui|rizzstructions-ui|rattorney-ui|tracehound-ui|wotter|rattorney-tunnel|cmoniq-site-preview|cmoniq-design-preview|opencode)(?:\\.service)?\\b|opencode\\s+api\\s+location\\.reload\\b"
+          "commandMatches": "systemctl\\s+--user\\s+(?:restart|stop|reload)\\s+(?:quotapus|squirrelevant|taskybara|rizzstructions|reqcoon-ui|rizzstructions-ui|rattorney-ui|tracehound-ui|benchhound-ui|wotter|rattorney-tunnel|cmoniq-site-preview|cmoniq-design-preview|opencode)(?:\\.service)?\\b|opencode\\s+api\\s+location\\.reload\\b"
         },
         "followUpAction": "Run wotter update <target> (or wotter status first) instead of calling systemctl --user restart/stop/reload or opencode api location.reload directly."
       },
@@ -233,7 +233,7 @@
       "until": "step-end",
       "forms": {
         "fullFile": "files/before-mutating-control-plane.md",
-        "brief": "Before wotter apply, toggle, or uninstall: inspect the generated plan and --hash, confirm target/IDE scope, and never pass --purge without explicit approval.",
+        "brief": "Before wotter apply, toggle, or uninstall: inspect the generated plan and --hash, confirm target/IDE scope, never pass --purge without explicit approval, and tell the developer every line of nextSteps afterwards.",
         "nudge": "Check planHash/target scope before wotter apply, toggle, or uninstall; avoid --purge unless requested."
       },
       "standaloneFallback": {

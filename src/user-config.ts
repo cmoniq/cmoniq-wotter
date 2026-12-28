@@ -140,7 +140,8 @@ export function resolveInstalledPackageDir(
   return undefined
 }
 
-function defaultDaemonHealthCheck(tool: string, env: NodeJS.ProcessEnv): ServiceHealthCheck | null {
+/** Where the service of a tool answers, or `null` for a tool without a known health address. */
+export function defaultDaemonHealthCheck(tool: string, env: NodeJS.ProcessEnv): ServiceHealthCheck | null {
   if (tool === "rizzstructions") {
     const direct = env.RIZZSTRUCTIONS_SERVICE_URL?.trim()
     if (direct) return { url: `${direct.replace(/\/$/, "")}/healthz`, expectStatus: 200, timeoutMs: 3000 }

@@ -85,7 +85,8 @@ export function resolveUiBrand(name: string, uiLabel?: string): UiBrandSpec {
   const key = `${name} ${uiLabel ?? ""}`.toLowerCase()
   if (name === "tracehound-ui") return { kind: "lockup", slug: "tracehound-pro" }
   if (name === "board-outbox") return { kind: "lockup", slug: "pigeonhold", subLabel: "Outbox" }
-  if (name === "cmoniq-design-preview") return { kind: "cmoniq", subLabel: "Design Preview" }
+  if (name === "cmoniq-design-preview") return { kind: "cmoniq", subLabel: "Site Design" }
+  if (name === "cmoniq-tools-design-preview") return { kind: "cmoniq", subLabel: "Tools Design" }
   if (name === "cmoniq-site-preview") return { kind: "cmoniq", subLabel: "Site Preview" }
   if (name === "cmoniq-site") return { kind: "cmoniq", subLabel: "Site" }
   if (name === "board-docs") return { kind: "lockup", slug: "board", subLabel: "Docs" }
@@ -145,7 +146,8 @@ export const CLIENT_BRAND_SCRIPT = `
     const key = (rawName + " " + String(uiLabel || "")).toLowerCase();
     if (rawName === "tracehound-ui") return { kind: "lockup", slug: "tracehound-pro" };
     if (rawName === "board-outbox") return { kind: "lockup", slug: "pigeonhold", subLabel: "Outbox" };
-    if (rawName === "cmoniq-design-preview") return { kind: "cmoniq", subLabel: "Design Preview" };
+    if (rawName === "cmoniq-design-preview") return { kind: "cmoniq", subLabel: "Site Design" };
+    if (rawName === "cmoniq-tools-design-preview") return { kind: "cmoniq", subLabel: "Tools Design" };
     if (rawName === "cmoniq-site-preview") return { kind: "cmoniq", subLabel: "Site Preview" };
     if (rawName === "cmoniq-site") return { kind: "cmoniq", subLabel: "Site" };
     if (rawName === "board-docs") return { kind: "lockup", slug: "board", subLabel: "Docs" };

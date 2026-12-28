@@ -2,6 +2,31 @@
 
 All notable changes to `@cmoniq/cmoniq-wotter` are documented in this file.
 
+## 0.3.0 - 2026-12-28
+
+### Fixed
+
+- `wotter plan update` and a repeated `wotter plan install` work on a machine that is already set up. Before, both stopped at a tool that `rizzstructions` already governs.
+- The `capacity` and `full` packs install. Every tool runs its own `init`, and a tool that needs its configuration first (such as `quotapus` without a provider key) is installed without its service; the output names the step that is left.
+- `rizzstructions adopt wotter` is no longer refused: `wotter init` registers what `rizzstructions` needs to deliver the rules of `wotter`.
+- A service counts as started only when it answers. A service that already runs is not started twice.
+- Settings files that a tool changes by design are named in the plan and no longer fail `wotter apply` or `wotter uninstall`.
+- `wotter serve` reports a health problem only after two failed checks in a row and gives remote services 5 seconds to answer.
+
+### Changed
+
+- `wotter plan install` and `wotter plan update` name the exact package versions they install, and the rollback of an update returns to the version found before.
+- `wotter plan` lists the files it may change. `wotter apply` lists what is left for you to do, and a failed `wotter apply` prints the commands that undo it.
+- The local web interface groups the inventory, shows decisions that need attention with their directions, and keeps the status fresh while it is open.
+
+### Added
+
+- Short local addresses: `wotter serve` offers the web interfaces of your tools as `http://<tool>.localhost`.
+
+### Documentation
+
+- The guides describe services, settings changes, the steps left after an install, and the short local addresses.
+
 ## 0.2.1 - 2026-12-28
 
 ### Changed
