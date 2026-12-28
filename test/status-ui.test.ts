@@ -8,7 +8,9 @@ import { readCmoniqToolsRegistry, setCmoniqToolPause, setCmoniqToolUi } from "@c
 import { createLogger } from "@cmoniq/cmoniq-logging"
 import { loadConfig } from "../src/config.js"
 import { serveLoop } from "../src/serve.js"
-import type { TaskybaraPauseSnapshot } from "../src/taskybara-pause.js"
+import { readTaskybaraPauseSnapshot, type TaskybaraPauseSnapshot } from "../src/taskybara-pause.js"
+import { resolveUiBrand } from "../src/ui-brands.js"
+import { isLocalUiTarget, remediationCommandForTarget, sortAttentionFirst } from "../src/ui-cockpit.js"
 import { startStatusUiServer, UI_BIND_HOST } from "../src/ui-server.js"
 import { DESIGN_TOKENS_REL_PATH } from "../src/ui-tokens.js"
 
@@ -238,8 +240,11 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
     for (const file of [
       "src/ui-tokens.ts",
       "src/ui-styles.ts",
+      "src/ui-brands.ts",
       "src/ui-cockpit.ts",
       "src/ui-cockpit-switcher.ts",
+      "src/ui-client-script.ts",
+      "src/ui-client-sections.ts",
       "src/ui-page.ts",
       "src/ui-server.ts",
       "src/taskybara-pause.ts",
@@ -586,6 +591,209 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       const payload = (await res.json()) as StatusPayload
       assert.equal(observedMarker, "forwarded-from-ui-server")
       assert.equal(payload.targets.find((t) => t.name === "npm-rattorney")?.status, "current")
+    } finally {
+      await ui.close()
+    }
+  })
+
+  it("renders wotter.svg, .lc-theme-toggle, attention-first ordering, chip counts without KPI strip, and compact inactive pause (t-504da9)", async () => {
+    const dir = makeTempDir()
+    const repoRoot = resolveUiTestRepoRoot(dir)
+    const port = await findFreePort()
+    const registryPath = join(dir, "cmoniq-tools.json")
+    const env: NodeJS.ProcessEnv = { CMONIQ_TOOLS_FILE: registryPath }
+    const cfgPath = join(dir, "config.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        repoRoot,
+        pollIntervalSeconds: 60,
+        uiPort: port,
+        stateDir: join(dir, "state"),
+        targets: [
+          { name: "local-ok", kind: "service", unit: "ok", uiLabel: "Alpha OK", uiUrl: "http://127.0.0.1:4173/" },
+          { name: "board-bad", kind: "health-check", uiLabel: "Zeta Broken", uiUrl: "https://zeta.example/", healthCheck: { url: "https://zeta.example/ok" } },
+        ],
+      }),
+    )
+    const loaded = loadConfig(cfgPath)
+    assert.equal(loaded.ok, true)
+    if (!loaded.ok) return
+
+    const sorted = sortAttentionFirst([
+      { name: "ok", status: "current" },
+      { name: "def", status: "deferred" },
+      { name: "st", status: "stale" },
+      { name: "out", status: "outdated" },
+      { name: "bad", status: "failed" },
+    ])
+    assert.deepEqual(
+      sorted.map((item) => item.name),
+      ["bad", "out", "st", "def", "ok"],
+    )
+
+    const logger = createLogger({ name: "wotter-wave1-test", logDir: join(dir, "logs"), console: false })
+    const ui = await startStatusUiServer({
+      config: loaded.config,
+      logger,
+      env,
+      registerUi: false,
+      getSnapshots: async () => [
+        { name: "local-ok", kind: "service", status: "current", desiredIdentity: "aaa111", observedIdentity: "aaa111", reason: "active", dependsOn: [], uiUrl: "http://127.0.0.1:4173/", uiLabel: "Alpha OK" },
+        { name: "board-bad", kind: "health-check", status: "failed", desiredIdentity: "http-200", observedIdentity: "http-502", reason: "HTTP 502", dependsOn: [], uiUrl: "https://zeta.example/", uiLabel: "Zeta Broken" },
+      ],
+    })
+    assert.ok(ui)
+    try {
+      const svgRes = await fetch(`http://127.0.0.1:${port}/assets/wotter.svg`)
+      assert.equal(svgRes.status, 200)
+      assert.match(svgRes.headers.get("content-type") ?? "", /image\/svg\+xml/)
+      assert.match(await svgRes.text(), /^<svg\b/)
+
+      for (const lockupPath of ["/assets/lockup-dark.svg", "/assets/lockup-light.svg"]) {
+        const lockupRes = await fetch(`http://127.0.0.1:${port}${lockupPath}`)
+        assert.equal(lockupRes.status, 200, `${lockupPath} must return HTTP 200`)
+        assert.match(lockupRes.headers.get("content-type") ?? "", /image\/svg\+xml/)
+        assert.match(await lockupRes.text(), /^<svg\b/)
+      }
+
+      const html = await (await fetch(`http://127.0.0.1:${port}/`)).text()
+      const bodyHtml = html.slice(html.indexOf("<body"))
+      assert.ok(html.includes('href="/assets/wotter.svg"'), "page head must link wotter.svg favicon")
+      assert.ok(bodyHtml.includes('class="lc-brand-lockup"'), "top bar must use canonical .lc-brand-lockup")
+      assert.ok(bodyHtml.includes('src="/assets/lockup-dark.svg"'), "top bar must render dark wotter lockup")
+      assert.ok(bodyHtml.includes('src="/assets/lockup-light.svg"'), "top bar must render light wotter lockup")
+      assert.ok(bodyHtml.includes('class="lc-theme-toggle"'), "top bar must use canonical .lc-theme-toggle")
+      assert.equal(bodyHtml.includes("Light stock"), false, "legacy Light stock button text must be removed")
+      assert.equal(bodyHtml.includes('id="summary"'), false, "redundant KPI strip container must be removed")
+      assert.equal(bodyHtml.includes("lc-kpi"), false, "redundant KPI tiles must be removed")
+      assert.ok(bodyHtml.includes('id="attention-bar"'), "quiet attention summary line must be rendered")
+      assert.ok(bodyHtml.includes('id="overview-strip"'), "Quick Overview lc-summary-strip must be rendered")
+      assert.ok(bodyHtml.includes('class="lc-summary-strip"'), "Quick Overview must use canonical .lc-summary-strip")
+      assert.ok(bodyHtml.includes('id="attention-section"'), "Focal #1 Needs Attention section must be present")
+      assert.ok(bodyHtml.includes('lc-attn-primary'), "Needs Attention must use canonical .lc-attn-primary")
+      assert.ok(bodyHtml.includes('id="inventory-section"'), "Healthy Inventory section must be present")
+      assert.ok(bodyHtml.includes('id="detail-drawer"'), "Slide-over Target Detail Drawer must be present")
+      assert.equal(bodyHtml.includes("lc-choice-pill"), false, "cluttered 9-pill filter wall must be removed in Layout A")
+      assert.match(bodyHtml, /id="taskybara-pause"[^>]*data-state="running"/, "inactive pause must render compactly")
+      assert.equal(bodyHtml.includes("No global batch pause active in"), false, "inactive pause must not expand to a full panel paragraph")
+
+      setCmoniqToolPause(registryPath, "taskybara", {
+        reason: "maintenance window",
+        since: "2026-12-28T00:00:00Z",
+        by: "simon",
+      })
+      const pausedHtml = await (await fetch(`http://127.0.0.1:${port}/`)).text()
+      assert.match(pausedHtml, /id="taskybara-pause"[^>]*class="lc-panel[^"]*"[^>]*data-state="paused"/)
+      assert.ok(pausedHtml.includes("maintenance window"))
+      assert.equal(readTaskybaraPauseSnapshot(env).state, "paused")
+    } finally {
+      await ui.close()
+    }
+  })
+
+  it("implements Layout A local vs folded board launchers, quiet healthy inventory, remediation commands, and TTL snapshot cache", async () => {
+    assert.equal(isLocalUiTarget("service", "http://127.0.0.1:4173/"), true)
+    assert.equal(isLocalUiTarget("health-check", "http://127.0.0.1:4177/design-preview/"), true)
+    assert.equal(isLocalUiTarget("health-check", "https://forgejo.example/"), false)
+    assert.equal(
+      remediationCommandForTarget({
+        name: "worktrees-attention",
+        kind: "health-check",
+        reason: "4 worktrees need attention; run: rattorney worktree clean",
+      }),
+      "rattorney worktree clean",
+    )
+    assert.equal(
+      remediationCommandForTarget({ name: "pkg-reqcoon", kind: "package-build", reason: "drifted" }),
+      "wotter update pkg-reqcoon",
+    )
+    assert.equal(
+      remediationCommandForTarget({ name: "board-outbox", kind: "health-check", reason: "HTTP 502" }),
+      "wotter status board-outbox",
+    )
+
+    const dir = makeTempDir()
+    const repoRoot = resolveUiTestRepoRoot(dir)
+    const port = await findFreePort()
+    const registryPath = join(dir, "cmoniq-tools.json")
+    writeFileSync(registryPath, "{ malformed", "utf8")
+    const env: NodeJS.ProcessEnv = { CMONIQ_TOOLS_FILE: registryPath }
+    const cfgPath = join(dir, "config.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        repoRoot,
+        pollIntervalSeconds: 60,
+        uiPort: port,
+        stateDir: join(dir, "state"),
+        targets: [
+          { name: "local-ok", kind: "service", unit: "ok", uiLabel: "Alpha OK", uiUrl: "http://127.0.0.1:4173/" },
+          { name: "board-ok", kind: "health-check", uiLabel: "Board OK", uiUrl: "https://board.example/", healthCheck: { url: "https://board.example/ok" } },
+        ],
+      }),
+    )
+    const loaded = loadConfig(cfgPath)
+    assert.equal(loaded.ok, true)
+    if (!loaded.ok) return
+
+    let probeCalls = 0
+    const logger = createLogger({ name: "wotter-layout-a-test", logDir: join(dir, "logs"), console: false })
+    const ui = await startStatusUiServer({
+      config: loaded.config,
+      logger,
+      env,
+      registerUi: false,
+      snapshotCacheTtlMs: 60_000,
+      getSnapshots: async () => {
+        probeCalls += 1
+        return [
+          { name: "local-ok", kind: "service", status: "current", desiredIdentity: "aaa111", observedIdentity: "aaa111", reason: "active", dependsOn: [], uiUrl: "http://127.0.0.1:4173/", uiLabel: "Alpha OK" },
+          { name: "board-ok", kind: "health-check", status: "current", desiredIdentity: "http-200", observedIdentity: "http-200", reason: "HTTP 200", dependsOn: [], uiUrl: "https://board.example/", uiLabel: "Board OK" },
+        ]
+      },
+    })
+    assert.ok(ui)
+    try {
+      const html = await (await fetch(`http://127.0.0.1:${port}/`)).text()
+      const bodyHtml = html.slice(html.indexOf("<body"))
+      assert.ok(bodyHtml.includes("lc-flat-grid"), "Workspace Launchers must use lc-flat-grid")
+      assert.ok(bodyHtml.includes("lc-flat-cell"), "Workspace Launchers must use hairline-divided lc-flat-cell")
+      assert.ok(bodyHtml.includes("wot-board-fold"), "Board & online services must fold inside lc-disclosure")
+      assert.equal(bodyHtml.includes("lc-card"), false, "Layout A must nest zero lc-card inside lc-panel")
+      assert.match(bodyHtml, /<details class="lc-disclosure"[^>]*>[\s\S]*cmoniq-tools\.json[\s\S]*<\/details>/, "raw registry path must fold inside lc-disclosure")
+      assert.ok(bodyHtml.includes("lc-fold-card lc-attn-quiet"), "Healthy inventory must use quiet collapsed lc-fold-card")
+      assert.equal(html.includes("function statusTelemetryClass"), false, "dead statusTelemetryClass helper must stay removed")
+      assert.ok(html.includes("if (!boardManuallyToggled && fold.open === initialOpen) return;"), "initial programmatic board fold open must not latch manual toggle")
+      assert.match(html, /try\s*\{\s*const savedTheme = localStorage\.getItem/, "localStorage theme reads must be guarded for private browsing")
+      assert.match(html, /@media\s*\(max-width:\s*640px\)/, "responsive <=640px media query must be present")
+
+      // Verify TTL snapshot cache + ?refresh=1 force-bypass
+      await fetch(`http://127.0.0.1:${port}/api/status`)
+      const callsAfterFirst = probeCalls
+      await fetch(`http://127.0.0.1:${port}/api/status`)
+      assert.equal(probeCalls, callsAfterFirst, "cached /api/status must avoid redundant blocking probes within TTL")
+      await fetch(`http://127.0.0.1:${port}/api/status?refresh=1`)
+      assert.equal(probeCalls, callsAfterFirst + 1, "/api/status?refresh=1 must force a live probe")
+
+      // Verify brand resolution and /assets/brands/* SVG endpoints + path traversal refusal
+      assert.equal(resolveUiBrand("reqcoon-ui").slug, "reqcoon")
+      assert.equal(resolveUiBrand("board-outbox").slug, "pigeonhold")
+      assert.equal(resolveUiBrand("cmoniq-design-preview").kind, "cmoniq")
+      assert.equal(resolveUiBrand("board-forgejo").iconKey, "forgejo")
+      for (const brandPath of [
+        "/assets/brands/lockup-reqcoon-dark.svg",
+        "/assets/brands/lockup-reqcoon-light.svg",
+        "/assets/brands/mark-reqcoon.svg",
+        "/assets/brands/cmoniq-wordmark.svg",
+      ]) {
+        const res = await fetch(`http://127.0.0.1:${port}${brandPath}`)
+        assert.equal(res.status, 200, `${brandPath} must return HTTP 200`)
+        assert.match(res.headers.get("content-type") ?? "", /image\/svg\+xml/)
+        assert.match(await res.text(), /^<svg\b/)
+      }
+      const badBrandRes = await fetch(`http://127.0.0.1:${port}/assets/brands/..%2Fpackage.json`)
+      assert.equal(badBrandRes.status, 404)
     } finally {
       await ui.close()
     }

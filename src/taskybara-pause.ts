@@ -67,6 +67,10 @@ function escapeHtml(text: string): string {
     .replaceAll("'", "&#39;")
 }
 
+function renderRegistryPathFold(registryPath: string): string {
+  return `<details class="lc-disclosure"><summary>Registry path</summary><div class="lc-disclosure-body lc-mono">${escapeHtml(registryPath)}</div></details>`
+}
+
 /** Render the strictly read-only `taskybara` batch pause section HTML for initial `GET /` delivery. */
 export function renderTaskybaraPauseInnerHtml(snapshot: TaskybaraPauseSnapshot): string {
   if (snapshot.state === "paused") {
@@ -75,11 +79,11 @@ export function renderTaskybaraPauseInnerHtml(snapshot: TaskybaraPauseSnapshot):
       `<h2>taskybara batch pause</h2>`,
       `<span class="lc-telemetry-tag" data-tone="warn">paused</span>`,
       `</header>`,
-      `<div class="lc-panel-body"><dl class="lc-fact-list">`,
-      `<div><dt>Reason</dt><dd>${escapeHtml(snapshot.reason)}</dd></div>`,
-      `<div><dt>Since</dt><dd class="lc-mono">${escapeHtml(snapshot.since)}</dd></div>`,
-      `<div><dt>By</dt><dd class="lc-mono">${escapeHtml(snapshot.by)}</dd></div>`,
-      `</dl></div>`,
+      `<div class="lc-panel-body wot-pause-body"><dl class="lc-fact-list">`,
+      `<dt>Reason</dt><dd>${escapeHtml(snapshot.reason)}</dd>`,
+      `<dt>Since</dt><dd class="lc-mono">${escapeHtml(snapshot.since)}</dd>`,
+      `<dt>By</dt><dd class="lc-mono">${escapeHtml(snapshot.by)}</dd>`,
+      `</dl>${renderRegistryPathFold(snapshot.registryPath)}</div>`,
     ].join("")
   }
   if (snapshot.state === "error") {
@@ -88,14 +92,8 @@ export function renderTaskybaraPauseInnerHtml(snapshot: TaskybaraPauseSnapshot):
       `<h2>taskybara batch pause</h2>`,
       `<span class="lc-telemetry-tag" data-tone="bad">registry read error</span>`,
       `</header>`,
-      `<div class="lc-panel-body"><p class="lc-small-print pause-detail">Could not read tools registry at <span class="lc-mono">${escapeHtml(snapshot.registryPath)}</span>: ${escapeHtml(snapshot.error)}</p></div>`,
+      `<div class="lc-panel-body wot-pause-body"><p class="lc-small-print pause-detail">Could not read tools registry: ${escapeHtml(snapshot.error)}</p>${renderRegistryPathFold(snapshot.registryPath)}</div>`,
     ].join("")
   }
-  return [
-    `<header class="lc-panel-head">`,
-    `<h2>taskybara batch pause</h2>`,
-    `<span class="lc-telemetry-tag" data-tone="good">inactive</span>`,
-    `</header>`,
-    `<div class="lc-panel-body"><p class="lc-small-print pause-detail">No global batch pause active in <span class="lc-mono">${escapeHtml(snapshot.registryPath)}</span>.</p></div>`,
-  ].join("")
+  return `<span class="lc-telemetry-tag st-quiet" data-tone="good"><span class="lc-telemetry-led" aria-hidden="true"></span>taskybara pause: inactive</span>`
 }

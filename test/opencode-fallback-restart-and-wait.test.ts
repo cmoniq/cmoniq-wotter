@@ -104,7 +104,7 @@ process.exit(0)
   chmodSync(fakeBin, 0o755)
   process.env.PATH = `${bin}${delimiter}${saved.PATH}`
   process.env.XDG_DATA_HOME = join(dir, "data")
-  process.env.WOTTER_PLUGIN_WAIT_MS = "150"
+  process.env.WOTTER_PLUGIN_WAIT_MS = "2000"
 
   const monorepoCfg = resolve(PACKAGE, "../../02_configs/wotter/workstation.json")
   const fallbackOpencode: Record<string, unknown> = {

@@ -233,6 +233,53 @@ for (const sheet of ["tokens.css", "core.css", "components.css"]) {
   }
 }
 
+for (const theme of ["dark", "light"]) {
+  const srcPath = join(REPO_ROOT, "05_documentation/00_site/static/img/brand-marks/lockups", theme, "wotter.svg")
+  const fallbackPath = join(BUNDLED_DESIGN_SYSTEM_DIR, `lockup-${theme}.svg`)
+  const outName = `lockup-${theme}.svg`
+  if (existsSync(srcPath)) {
+    const content = readFileSync(srcPath, "utf8")
+    writeFileSync(join(OUT_DIR, outName), content, "utf8")
+    if (UPDATE_BUNDLED) writeFileSync(fallbackPath, content, "utf8")
+  } else if (existsSync(fallbackPath)) {
+    writeFileSync(join(OUT_DIR, outName), readFileSync(fallbackPath, "utf8"), "utf8")
+  }
+}
+
+const BRAND_SLUGS = [
+  "benchhound",
+  "board",
+  "converseal",
+  "pigeonhold",
+  "quotapus",
+  "rattorney",
+  "reqcoon",
+  "rizzstructions",
+  "squirrelevant",
+  "taskybara",
+  "tracehound",
+  "tracehound-pro",
+  "wotter",
+]
+const BRANDS_OUT_DIR = join(OUT_DIR, "brands")
+mkdirSync(BRANDS_OUT_DIR, { recursive: true })
+const cmoniqWordmarkSrc = join(REPO_ROOT, "05_documentation/00_site/static/system-map/assets/cmoniq-wordmark.svg")
+if (existsSync(cmoniqWordmarkSrc)) {
+  writeFileSync(join(BRANDS_OUT_DIR, "cmoniq-wordmark.svg"), readFileSync(cmoniqWordmarkSrc, "utf8"), "utf8")
+}
+for (const slug of BRAND_SLUGS) {
+  for (const theme of ["dark", "light"]) {
+    const src = join(REPO_ROOT, "05_documentation/00_site/static/img/brand-marks/lockups", theme, `${slug}.svg`)
+    if (existsSync(src)) {
+      writeFileSync(join(BRANDS_OUT_DIR, `lockup-${slug}-${theme}.svg`), readFileSync(src, "utf8"), "utf8")
+    }
+  }
+  const boxedSrc = join(REPO_ROOT, "05_documentation/00_site/static/img/brand-marks/boxed", `${slug}.svg`)
+  if (existsSync(boxedSrc)) {
+    writeFileSync(join(BRANDS_OUT_DIR, `mark-${slug}.svg`), readFileSync(boxedSrc, "utf8"), "utf8")
+  }
+}
+
 if (existsSync(UMBRELLA_JSON) && existsSync(BUNDLES_JSON) && existsSync(RELEASES_JSON) && existsSync(PROMPTS_JSON)) {
   const catalogJson = `${JSON.stringify(buildCatalog(), null, 2)}\n`
   writeFileSync(join(OUT_DIR, "catalog.json"), catalogJson, "utf8")

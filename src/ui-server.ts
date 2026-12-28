@@ -1,4 +1,6 @@
+import { existsSync, readFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import { resolve } from "node:path"
 import {
   createCmoniqUiDiscoveryCache,
   registerRunningToolUi,
@@ -9,6 +11,7 @@ import { probeHealthTargets } from "./inspect-health.js"
 import { inspectTargets, type InspectDeps } from "./inspect-targets.js"
 import type { TargetSnapshot, WotterConfig } from "./types.js"
 import { readTaskybaraPauseSnapshot } from "./taskybara-pause.js"
+import { loadBrandAssetSvg } from "./ui-brands.js"
 import { extractCockpitEntries } from "./ui-cockpit.js"
 import { renderStatusPage } from "./ui-page.js"
 import { buildDesignSystemBundle } from "./ui-tokens.js"
@@ -46,6 +49,31 @@ export interface StatusUiOptions {
   readonly probeFetch?: typeof fetch
   readonly registerUi?: boolean
   readonly getSnapshots?: () => Promise<readonly TargetSnapshot[]>
+  /** Optional TTL cache for `/api/status` (ms); `0` (default) always probes live unless deduplicating concurrent requests. */
+  readonly snapshotCacheTtlMs?: number
+}
+
+function loadBrandMarkSvg(repoRoot?: string | null): string | null {
+  const candidates = [
+    ...(repoRoot ? [resolve(repoRoot, "05_documentation/00_site/static/img/brand-marks/boxed/wotter.svg")] : []),
+    resolve(import.meta.dirname, "../../assets/icon.svg"),
+  ]
+  for (const path of candidates) {
+    if (existsSync(path)) return readFileSync(path, "utf8")
+  }
+  return null
+}
+
+function loadBrandLockupSvg(theme: "dark" | "light", repoRoot?: string | null): string | null {
+  const candidates = [
+    ...(repoRoot ? [resolve(repoRoot, `05_documentation/00_site/static/img/brand-marks/lockups/${theme}/wotter.svg`)] : []),
+    resolve(import.meta.dirname, `../assets/lockup-${theme}.svg`),
+    resolve(import.meta.dirname, `../../design-system/lockup-${theme}.svg`),
+  ]
+  for (const path of candidates) {
+    if (existsSync(path)) return readFileSync(path, "utf8")
+  }
+  return null
 }
 
 function sendResponse(res: ServerResponse, status: number, contentType: string, body: string, extraHeaders: Record<string, string> = {}): void {
@@ -75,6 +103,9 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
     })
     return null
   }
+  const brandMarkSvg = loadBrandMarkSvg(config.repoRoot)
+  const lockupDarkSvg = loadBrandLockupSvg("dark", config.repoRoot)
+  const lockupLightSvg = loadBrandLockupSvg("light", config.repoRoot)
   const env = options.env ?? process.env
   const cockpitDiscovery = createCmoniqUiDiscoveryCache({
     excludeTool: WOTTER_TOOL_KEY,
@@ -82,10 +113,43 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
     ...(options.probeFetch ? { fetchImpl: options.probeFetch } : {}),
   })
 
-  const getSnapshots = options.getSnapshots ?? (async () => {
+  const rawGetSnapshots = options.getSnapshots ?? (async () => {
     const local = inspectTargets(config, { deps: { ...options.inspectDeps, env } })
     return probeHealthTargets(config, local, { runner: options.runner, fetchImpl: options.fetchImpl })
   })
+  const cacheTtlMs = Math.max(0, options.snapshotCacheTtlMs ?? 0)
+  let cachedSnapshot: { readonly targets: readonly TargetSnapshot[]; readonly checkedAt: string; readonly atMs: number } | null = null
+  let inFlight: Promise<{ readonly targets: readonly TargetSnapshot[]; readonly checkedAt: string; readonly atMs: number }> | null = null
+
+  const refreshSnapshot = () => {
+    const task = rawGetSnapshots()
+      .then((targets) => {
+        const entry = { targets, checkedAt: new Date().toISOString(), atMs: Date.now() }
+        cachedSnapshot = entry
+        return entry
+      })
+      .finally(() => {
+        if (inFlight === task) inFlight = null
+      })
+    inFlight = task
+    return task
+  }
+
+  const getSnapshots = async (forceRefresh: boolean) => {
+    const nowMs = Date.now()
+    if (!forceRefresh && cacheTtlMs > 0 && cachedSnapshot) {
+      if (nowMs - cachedSnapshot.atMs >= cacheTtlMs && !inFlight) {
+        void refreshSnapshot().catch(() => {})
+      }
+      return cachedSnapshot
+    }
+    if (!forceRefresh && inFlight) return inFlight
+    return refreshSnapshot()
+  }
+
+  if (cacheTtlMs > 0) {
+    void refreshSnapshot().catch(() => {})
+  }
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const parsedUrl = new URL(req.url ?? "/", `http://${UI_BIND_HOST}`)
@@ -103,6 +167,28 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
           : renderStatusPage(tokenCss, readTaskybaraPauseSnapshot(env), extractCockpitEntries(config.targets))
       sendResponse(res, 200, "text/html; charset=utf-8", htmlPage)
       return
+    }
+    if (urlPath === "/assets/wotter.svg" && brandMarkSvg) {
+      sendResponse(res, 200, "image/svg+xml; charset=utf-8", req.method === "HEAD" ? "" : brandMarkSvg)
+      return
+    }
+    if (urlPath === "/assets/lockup-dark.svg" && lockupDarkSvg) {
+      sendResponse(res, 200, "image/svg+xml; charset=utf-8", req.method === "HEAD" ? "" : lockupDarkSvg)
+      return
+    }
+    if (urlPath === "/assets/lockup-light.svg" && lockupLightSvg) {
+      sendResponse(res, 200, "image/svg+xml; charset=utf-8", req.method === "HEAD" ? "" : lockupLightSvg)
+      return
+    }
+    if (urlPath.startsWith("/assets/brands/")) {
+      const file = urlPath.slice("/assets/brands/".length)
+      const svg = loadBrandAssetSvg(file, config.repoRoot)
+      if (svg) {
+        sendResponse(res, 200, "image/svg+xml; charset=utf-8", req.method === "HEAD" ? "" : svg, {
+          "Cache-Control": "public, max-age=3600",
+        })
+        return
+      }
     }
     if (urlPath === "/healthz") {
       const payload = JSON.stringify({ ok: true, service: WOTTER_TOOL_KEY })
@@ -128,13 +214,14 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
       return
     }
     if (urlPath === "/api/status") {
-      getSnapshots()
-        .then((targets) => {
+      const forceRefresh = parsedUrl.searchParams.get("refresh") === "1"
+      getSnapshots(forceRefresh)
+        .then((entry) => {
           const payload = JSON.stringify({
-            checkedAt: new Date().toISOString(),
+            checkedAt: entry.checkedAt,
             pollIntervalSeconds: config.pollIntervalSeconds,
             taskybaraPause: readTaskybaraPauseSnapshot(env),
-            targets,
+            targets: entry.targets,
           })
           sendResponse(res, 200, "application/json; charset=utf-8", req.method === "HEAD" ? "" : payload)
         })

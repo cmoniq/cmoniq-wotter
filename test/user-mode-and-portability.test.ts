@@ -169,7 +169,7 @@ describe("SRQ-WOT-007: zero-config User Mode, npm-package targets, bundled token
       assert.equal(res.status, 200)
       const html = await res.text()
       assert.match(html, /--wot-bg:/)
-      assert.match(html, /Service Cockpit/)
+      assert.match(html, /Workspace Launchers/)
     } finally {
       await server.close()
     }

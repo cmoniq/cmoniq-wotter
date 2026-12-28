@@ -1,6 +1,7 @@
-import type { TargetStatus, WotterTarget } from "./types.js"
+import type { TargetKind, TargetStatus, WotterTarget } from "./types.js"
+import { EXTERNAL_SERVICE_ICONS, resolveUiBrand } from "./ui-brands.js"
 
-/** One UI service surfaced in wotter's read-only Service Cockpit. */
+/** One UI service surfaced in wotter's read-only Workspace Launchers strip. */
 export interface CockpitUiEntry {
   readonly name: string
   readonly scope: "local" | "online"
@@ -14,13 +15,91 @@ export interface CockpitUiEntry {
 export const OPEN_EXTERNAL_SVG =
   '<svg class="cockpit-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5H3.5v9h9v-3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5L7.5 8.5"/></svg>'
 
-/** Map wotter target status onto canonical Ligne Claire `data-tone` values. */
-export function statusToTone(status: string): string {
-  if (status === "current") return "good"
-  if (status === "outdated" || status === "stale") return "warn"
-  if (status === "failed") return "bad"
-  if (status === "deferred") return "open"
-  return "other"
+/** Canonical quiet empty-state icon (`.lc-empty-icon` inside `.lc-empty-state`). */
+export const EMPTY_ICON_SVG =
+  '<span class="lc-empty-icon" aria-hidden="true"><svg class="lc-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M7 10.2l2 2 4-4.4"/></svg></span>'
+
+/** Custom 16x16 close icon for slide-over detail drawer. */
+export const CLOSE_ICON_SVG =
+  '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>'
+
+/** Canonical Ligne Claire sun/moon theme switch markup (core.css `.lc-theme-toggle`). */
+export const THEME_TOGGLE_HTML =
+  '<button id="theme-btn" class="lc-theme-toggle" type="button" role="switch" aria-checked="true" aria-label="Dark mode">' +
+  '<svg class="lc-theme-ico lc-ico-sun" viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><circle cx="9" cy="9" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 1.8v2M9 14.2v2M1.8 9h2M14.2 9h2M3.9 3.9l1.4 1.4M12.7 12.7l1.4 1.4M14.1 3.9l-1.4 1.4M5.3 12.7l-1.4 1.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' +
+  '<span class="lc-theme-track" aria-hidden="true"><span class="lc-theme-thumb"></span></span>' +
+  '<svg class="lc-theme-ico lc-ico-moon" viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><path d="M13.8 11.4A5.8 5.8 0 0 1 6.6 4.2a5.8 5.8 0 1 0 7.2 7.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>' +
+  "</button>"
+
+/** Ordered inventory category titles for wotter's collapsed Healthy Inventory section. */
+export const INVENTORY_GROUPS: readonly (readonly [TargetKind, string, string])[] = [
+  ["service", "Local Services", "Service"],
+  ["mcp-server", "MCP Servers", "MCP server"],
+  ["health-check", "Health Checks", "Health check"],
+  ["package-build", "DevOps Package Builds", "Package build"],
+  ["npm-package", "Installed Cmoniq CLIs", "CLI"],
+  ["ide-plugin-slot", "IDE Plugin Slots", "IDE slot"],
+  ["skills-rizzplay", "Skills & Rizzplays", "Skill deck"],
+]
+
+/** Attention-first status priority (SRQ-WOT-006): broken and drifted targets precede healthy ones. */
+export const STATUS_PRIORITY: Readonly<Record<string, number>> = {
+  failed: 0,
+  outdated: 1,
+  stale: 2,
+  deferred: 3,
+  unknown: 4,
+  current: 5,
+}
+
+/** Return a copy of items sorted attention-first (failed -> outdated -> stale -> deferred -> unknown -> current). */
+export function sortAttentionFirst<T extends { readonly name: string; readonly status?: string; readonly uiLabel?: string }>(
+  items: readonly T[],
+): T[] {
+  return [...items].sort((a, b) => {
+    const rankDiff = (STATUS_PRIORITY[a.status ?? "unknown"] ?? 4) - (STATUS_PRIORITY[b.status ?? "unknown"] ?? 4)
+    if (rankDiff !== 0) return rankDiff
+    return (a.uiLabel ?? a.name).localeCompare(b.uiLabel ?? b.name)
+  })
+}
+
+/** Map wotter target status onto canonical Ligne Claire `st-*` telemetry classes. */
+export function statusToTelemetryClass(status: string): string {
+  if (status === "current") return "st-aligned"
+  if (status === "outdated" || status === "stale") return "st-stale"
+  if (status === "failed") return "st-drifted"
+  if (status === "deferred") return "st-unimplemented"
+  return "st-orphan"
+}
+
+/** Classify a UI target as local (loopback host or local service) vs online/board. */
+export function isLocalUiTarget(kind: string, uiUrl: string): boolean {
+  if (kind === "service") return true
+  try {
+    const host = new URL(uiUrl).hostname.toLowerCase()
+    return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]"
+  } catch {
+    return false
+  }
+}
+
+/** Derive a safe, copyable CLI remediation or inspection command for a target (strictly read-only UI). */
+export function remediationCommandForTarget(target: {
+  readonly name: string
+  readonly kind: string
+  readonly status?: string
+  readonly reason?: string
+}): string {
+  const reason = target.reason ?? ""
+  const runMatch = /\brun:\s*([a-zA-Z0-9._/:@ -]+?)(?:\)|;|$)/.exec(reason)
+  if (runMatch?.[1]) {
+    const extracted = runMatch[1].trim()
+    if (extracted.length > 0) return extracted
+  }
+  if (target.kind === "health-check") {
+    return `wotter status ${target.name}`
+  }
+  return `wotter update ${target.name}`
 }
 
 function escapeHtml(value: string): string {
@@ -32,11 +111,11 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;")
 }
 
-/** Format an HTTP(S) URL cleanly as host[:port][/path] for compact card display. */
+/** Format an HTTP(S) URL cleanly as host[:port][/path] for compact launcher display. */
 export function displayUiAddress(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl)
-    const path = parsed.pathname === "/" ? "" : parsed.pathname
+    const path = parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/+$/, "")
     return `${parsed.host}${path}`
   } catch {
     return rawUrl
@@ -50,7 +129,7 @@ export function extractCockpitEntries(targets: readonly WotterTarget[]): readonl
     if ((target.kind !== "service" && target.kind !== "health-check") || !target.uiUrl) continue
     entries.push({
       name: target.name,
-      scope: target.kind === "service" ? "local" : "online",
+      scope: isLocalUiTarget(target.kind, target.uiUrl) ? "local" : "online",
       uiUrl: target.uiUrl,
       uiLabel: target.uiLabel ?? target.name,
     })
@@ -58,51 +137,76 @@ export function extractCockpitEntries(targets: readonly WotterTarget[]): readonl
   return entries
 }
 
-function renderCardHtml(entry: CockpitUiEntry): string {
+function renderBrandHtml(name: string, uiLabel: string): string {
+  const brand = resolveUiBrand(name, uiLabel)
+  if (brand.kind === "lockup" && brand.slug) {
+    const sub = brand.subLabel ? `<span class="lc-bar-sub">${escapeHtml(brand.subLabel)}</span>` : ""
+    return (
+      `<span class="lc-brand-lockup wot-launch-lockup">` +
+      `<img class="lc-brand-lockup-img is-dark" src="/assets/brands/lockup-${escapeHtml(brand.slug)}-dark.svg" alt="${escapeHtml(uiLabel)}" height="26">` +
+      `<img class="lc-brand-lockup-img is-light" src="/assets/brands/lockup-${escapeHtml(brand.slug)}-light.svg" alt="${escapeHtml(uiLabel)}" height="26">` +
+      `</span>${sub}<span class="sr-only">${escapeHtml(uiLabel)}</span>`
+    )
+  }
+  if (brand.kind === "cmoniq") {
+    const sub = brand.subLabel ? `<span class="lc-bar-sub">${escapeHtml(brand.subLabel)}</span>` : ""
+    return (
+      `<img class="wot-cmoniq-mark" src="/assets/brands/cmoniq-wordmark.svg" alt="${escapeHtml(uiLabel)}" height="20">` +
+      `${sub}<span class="sr-only">${escapeHtml(uiLabel)}</span>`
+    )
+  }
+  const iconSvg = EXTERNAL_SERVICE_ICONS[brand.iconKey ?? "globe"] ?? EXTERNAL_SERVICE_ICONS.globe
+  return `${iconSvg}<h4>${escapeHtml(uiLabel)}</h4>`
+}
+
+function renderLauncherCellHtml(entry: CockpitUiEntry): string {
   const status = entry.status ?? "unknown"
-  const tone = statusToTone(status)
-  const badgeText = entry.status ?? "checking"
+  const tone = status === "current" ? "good" : status === "outdated" || status === "stale" ? "warn" : status === "failed" ? "bad" : status === "deferred" ? "open" : "other"
+  const stClass = statusToTelemetryClass(status)
   const address = displayUiAddress(entry.uiUrl)
-  const scopeText = entry.scope === "local" ? "Local" : "Online"
-  const detail =
-    entry.status && entry.status !== "current" && entry.reason
-      ? `<p class="lc-small-print lc-mono wot-reason">${escapeHtml(entry.reason)}</p>`
-      : ""
-  return `<article class="lc-card is-compact cockpit-card-inner" data-target="${escapeHtml(entry.name)}">` +
-    `<div class="lc-card-head">` +
-    `<div class="cockpit-card-meta">` +
-    `<h4>${escapeHtml(entry.uiLabel)}</h4>` +
-    `<span class="lc-small-print lc-mono">${escapeHtml(entry.name)} &middot; ${escapeHtml(address)}</span>` +
+  const showTag = Boolean(entry.status && entry.status !== "current")
+  const cellToneAttr = showTag ? ` data-tone="${escapeHtml(tone)}"` : ""
+  const tagHtml = showTag
+    ? `<span class="lc-telemetry-tag ${stClass}"><span class="lc-telemetry-led" aria-hidden="true"></span>${escapeHtml(entry.status ?? "")}</span>`
+    : ""
+  return `<article class="lc-flat-cell wot-launch-cell" data-target="${escapeHtml(entry.name)}"${cellToneAttr}>` +
+    `<div class="wot-launch-main">` +
+    `<div class="wot-launch-title">` +
+    `<span class="lc-dot" data-tone="${escapeHtml(tone)}" aria-hidden="true"></span>` +
+    renderBrandHtml(entry.name, entry.uiLabel) +
+    tagHtml +
     `</div>` +
-    `<span class="lc-telemetry-tag" data-tone="${escapeHtml(tone)}">${escapeHtml(badgeText)}</span>` +
+    `<p class="lc-small-print lc-mono wot-launch-addr">${escapeHtml(address)}</p>` +
     `</div>` +
-    detail +
-    `<div class="lc-card-foot">` +
-    `<span class="lc-kind-badge is-quiet">${scopeText}</span>` +
     `<a class="lc-docs-link" href="${escapeHtml(entry.uiUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(entry.uiLabel)} in new tab"><span>Open</span>${OPEN_EXTERNAL_SVG}</a>` +
-    `</div>` +
     `</article>`
 }
 
-function renderScopeSection(heading: string, entries: readonly CockpitUiEntry[]): string {
-  if (entries.length === 0) return ""
-  return `<div class="cockpit-group">` +
-    `<h3 class="lc-group-label">${escapeHtml(heading)} (${entries.length})</h3>` +
-    `<div class="cockpit-grid">${entries.map(renderCardHtml).join("")}</div>` +
-    `</div>`
-}
-
-/** Render initial server-side HTML for the read-only Service Cockpit so links are clickable immediately. */
+/** Render initial server-side HTML for Layout A Workspace Launchers (Local strip + folded Board strip). */
 export function renderCockpitInnerHtml(entries: readonly CockpitUiEntry[]): string {
+  const local = sortAttentionFirst(entries.filter((e) => e.scope === "local"))
+  const online = sortAttentionFirst(entries.filter((e) => e.scope === "online"))
+  const summaryParts: string[] = []
+  if (local.length > 0) summaryParts.push(`${local.length} local`)
+  if (online.length > 0) summaryParts.push(`${online.length} online`)
   const head =
     `<header class="lc-panel-head">` +
-    `<h2 id="cockpit-heading">Service Cockpit</h2>` +
-    `<span class="lc-small-print lc-mono">${entries.length} UI service(s)</span>` +
+    `<h2 id="cockpit-heading">Workspace Launchers</h2>` +
+    `<span class="lc-small-print lc-mono">${summaryParts.join(" · ") || "0 UIs"}</span>` +
     `</header>`
   if (entries.length === 0) {
-    return `${head}<div class="lc-panel-body"><div class="lc-empty-state"><p class="lc-small-print">No targets declare a uiUrl in this wotter configuration.</p></div></div>`
+    return `${head}<div class="lc-panel-body"><div class="lc-empty-state">${EMPTY_ICON_SVG}<p class="lc-small-print">No targets declare a uiUrl in this wotter configuration.</p></div></div>`
   }
-  const local = entries.filter((entry) => entry.scope === "local")
-  const online = entries.filter((entry) => entry.scope === "online")
-  return `${head}<div class="lc-panel-body cockpit-body">${renderScopeSection("Local UIs", local)}${renderScopeSection("Online UIs", online)}</div>`
+  const localHtml =
+    local.length > 0
+      ? `<div class="lc-flat-grid wot-local-grid" aria-label="Local dev cockpits">${local.map(renderLauncherCellHtml).join("")}</div>`
+      : ""
+  const onlineHtml =
+    online.length > 0
+      ? `<div class="wot-board-wrap"><details class="lc-disclosure wot-board-fold">` +
+        `<summary>Board &amp; online services · ${online.length}</summary>` +
+        `<div class="lc-disclosure-body"><div class="lc-flat-grid wot-online-grid">${online.map(renderLauncherCellHtml).join("")}</div></div>` +
+        `</details></div>`
+      : ""
+  return `${head}${localHtml}${onlineHtml}`
 }

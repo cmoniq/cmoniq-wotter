@@ -76,7 +76,7 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 
 1. **User Mode (default when `~/.config/wotter/config.json` is absent or sets `"mode": "user"` with `"targets": []`):**
    - Requires no `repoRoot` and no `systemd`; works on Linux, macOS, and Windows.
-   - Derives `npm-package`, `skills-rizzplay`, `ide-plugin-slot`, and daemon `service` targets directly from `~/.config/cmoniq/cmoniq-tools.json` (overridable via `$CMONIQ_TOOLS_FILE`) and the build-time bundled catalog (`dist/assets/catalog.json`).
+   - Derives `npm-package`, `skills-rizzplay`, `ide-plugin-slot`, daemon `service`, and `mcp-server` targets directly from `~/.config/cmoniq/cmoniq-tools.json` (overridable via `$CMONIQ_TOOLS_FILE`) and the build-time bundled catalog (`dist/assets/catalog.json`).
 2. **Workstation Mode (declarative `config.json` with `repoRoot` and explicit `targets`):**
    - Monitors and updates all seven target kinds: `package-build`, `npm-package`, `ide-plugin-slot`, `skills-rizzplay`, `service`, `mcp-server`, and `health-check`.
    - Unknown keys, unreadable `repoRoot`, incomplete health/busy checks, or cyclic `dependsOn` graphs are refused before mutating any target.
@@ -122,10 +122,10 @@ Destructive `--purge` and `--force` operations are never exposed over MCP, and `
 
 When `uiPort > 0`, `wotter serve` binds strictly to `127.0.0.1:<uiPort>` (failing open without aborting scheduled updates if the port is occupied) and registers its UI entry (`uiUrl`, `uiLabel`, `uiHealthPath: "/healthz"`, with `ephemeral: true` on non-default ports) in `cmoniq-tools.json` on startup:
 
-- `GET /` — Single-page HTML Service Cockpit styled from build-time bundled design tokens with launch cards for targets declaring `uiUrl`/`uiLabel`, live sibling cockpit switcher, live target tables, and `taskybara` pause status (zero forms or mutating controls).
+- `GET /` — Single-page HTML Service Cockpit styled from build-time bundled design tokens featuring the attention-first `Needs Attention` panel (with copyable CLI fix commands), compact `Workspace Launchers` (local dev cockpits + folded board/online apps), live sibling cockpit switcher, collapsed `Healthy Inventory` fold-cards, slide-over target detail drawer, and `taskybara` pause status (zero forms or mutating controls).
 - `GET /healthz` — Lightweight JSON liveness check (`{ "ok": true, "service": "wotter" }`) without running target probes.
 - `GET /api/cockpits` — Live read-only discovery of running sibling Cmoniq cockpits registered in `cmoniq-tools.json` (pass `?refresh=1` to bypass the discovery cache).
-- `GET /api/status` — JSON status across all targets and `taskybara` tools-registry pause state.
+- `GET /api/status` — JSON status across all targets and `taskybara` tools-registry pause state (pass `?refresh=1` to bypass any short snapshot cache and force a live probe).
 - Any method other than `GET` or `HEAD` returns HTTP `405` with `Allow: GET, HEAD`.
 
 ---

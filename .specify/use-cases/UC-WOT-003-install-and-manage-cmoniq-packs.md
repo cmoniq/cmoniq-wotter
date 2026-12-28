@@ -8,7 +8,7 @@ ai_reason: "Updated from the requirements that Simon approved on 2026-12-27 (dra
 
 # UC-WOT-003 — Discover, install, update, and manage Cmoniq packs
 
-> **Status:** Open.
+> **Status:** Implemented.
 >
 > **Required by:** [PRQ-WOT-001](../intent/PRQ-WOT-001-local-workstation-builds-plugins-skills-and-services-stay-current.md)
 

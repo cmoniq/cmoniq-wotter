@@ -1,7 +1,7 @@
 {
   "name": "@cmoniq/cmoniq-wotter",
   "mcpName": "io.github.cmoniq/wotter",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Local control plane, installer, and version updater for Cmoniq packs and services",
   "keywords": [
     "cmoniq",
@@ -72,9 +72,9 @@
   ],
   "dependencies": {
     "@cmoniq/cmoniq-config": "^0.8.0",
-    "@cmoniq/cmoniq-ide-adapter": "^0.13.0",
+    "@cmoniq/cmoniq-ide-adapter": "^0.14.0",
     "@cmoniq/cmoniq-logging": "^0.7.0",
-    "@cmoniq/cmoniq-rizzler": "^0.4.0"
+    "@cmoniq/cmoniq-rizzler": "^0.5.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

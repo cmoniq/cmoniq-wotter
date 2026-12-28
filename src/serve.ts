@@ -68,7 +68,7 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
   const triggerSelfRestart = options.triggerSelfRestart ?? (() => defaultTriggerSelfRestart(logger))
   const startUi = options.startUi ?? startStatusUiServer
   const intervalMs = config.pollIntervalSeconds * 1000
-  const uiServer = await startUi({ config, logger })
+  const uiServer = await startUi({ config, logger, snapshotCacheTtlMs: 12_000 })
 
   logger.info("wotter serve started", {
     event: "wotter.serve.started",

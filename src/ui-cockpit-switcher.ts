@@ -40,11 +40,23 @@ export const COCKPIT_SWITCHER_SCRIPT = `
     const dot = el("span", "lc-dot");
     dot.setAttribute("data-tone", "good");
     dot.setAttribute("aria-hidden", "true");
+    const brand = typeof resolveBrandSpec === "function" ? resolveBrandSpec(item.tool, item.label) : null;
+    if (brand && brand.kind === "lockup" && brand.slug) {
+      const mark = document.createElement("img");
+      mark.className = "wot-cockpit-mark";
+      mark.src = "/assets/brands/mark-" + brand.slug + ".svg";
+      mark.alt = "";
+      mark.width = 22;
+      mark.height = 22;
+      link.appendChild(mark);
+    } else {
+      link.appendChild(dot);
+    }
     const main = el("span", "lc-row-main");
     main.appendChild(el("span", "lc-row-name", item.label || item.tool));
     main.appendChild(el("span", "lc-row-detail", displayAddress(item.url)));
-    link.appendChild(dot);
     link.appendChild(main);
+    if (brand && brand.kind === "lockup" && brand.slug) link.appendChild(dot);
     return link;
   }
 

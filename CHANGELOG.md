@@ -2,6 +2,17 @@
 
 All notable changes to `@cmoniq/cmoniq-wotter` are documented in this file.
 
+## 0.2.1 - 2026-12-28
+
+### Changed
+
+- Rework the Service Cockpit UI into an attention-first cockpit with a Quick Overview summary strip, compact launchers with brandmarks/icons, a quiet inventory, a target detail drawer, chip counts, a leaner top bar, flattened cards, folded current SHA hashes, and stacked narrow-viewport (`375px`) tables.
+- Standardize lowercase tool labels across UI and configuration docs, document cross-platform lockfile behavior in the bundled skill, and require `@cmoniq/cmoniq-ide-adapter` `^0.14.0` and `@cmoniq/cmoniq-rizzler` `^0.5.0`.
+
+### Documentation
+
+- Align the technical reference with live Service Cockpit routes, the MCP schema, and workstation service management.
+
 ## 0.2.0 - 2026-12-27
 
 ### Added
