@@ -25,7 +25,7 @@ import {
   type PlanStepKind,
 } from "./control-plane-types.js"
 import { buildNextSteps, buildRemovalNextSteps } from "./plan-next-steps.js"
-import { defaultIsToolConfigured, readGovernedTools } from "./read-machine-state.js"
+import { defaultIsToolConfigured, readGovernedTools, readSupervisorCommand } from "./read-machine-state.js"
 import { formatRefusal } from "./refusal.js"
 import { resolvePackageVersions, rollbackCommandFor, type PlannedPackageVersion } from "./resolve-package-versions.js"
 import {
@@ -124,13 +124,16 @@ function buildStepsForAction(
     for (const t of daemonTools) {
       if (options.unconfigured.has(t.tool)) continue
       const { previousVersion, targetVersion } = versions[tools.indexOf(t)]!
-      const cmd = parseSimpleCommandArgv(t.daemonCommand!)
+      const supervisor = readSupervisorCommand(t.tool, "start", options.env)
+      const cmd = supervisor ?? parseSimpleCommandArgv(t.daemonCommand!)
       if (!cmd) continue
       steps.push({
         kind: "start-daemon",
         tool: t.tool,
         command: cmd,
-        summary: `Start ${cmd.join(" ")} detached in the background`,
+        summary: supervisor
+          ? `Ask the supervisor of ${t.tool} to start its service: ${cmd.join(" ")}`
+          : `Start ${cmd.join(" ")} detached in the background`,
         ...(previousVersion !== null && previousVersion !== targetVersion ? { replacesVersion: previousVersion } : {}),
       })
     }
@@ -342,7 +345,7 @@ export function createControlPlanePlan(input: CreatePlanInput, deps: PlanDeps = 
     requiresReload: built.requiresReload,
     expectedSettingsChanges: resolved.tools.some((t) => t.modifiesHomeProxySettings) ? homeProxySettingsPaths(env) : [],
     nextSteps:
-      input.action === "uninstall" ? buildRemovalNextSteps(resolved.tools) : buildNextSteps(resolved.tools, unconfigured),
+      input.action === "uninstall" ? buildRemovalNextSteps(resolved.tools, env) : buildNextSteps(resolved.tools, unconfigured, env),
   }
 
   const stateDir = deps.stateDir ?? defaultStateDir(env)

@@ -25,7 +25,8 @@ export const COCKPIT_SWITCHER_SCRIPT = `
     try {
       const parsed = new URL(String(rawUrl || "").trim());
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-      return parsed.href.replace(/\\/+$/, "") + "/";
+      const normalized = parsed.href.replace(/\\/+$/, "") + "/";
+      return typeof decorateCockpitUrl === "function" ? decorateCockpitUrl(normalized) : normalized;
     } catch {
       return null;
     }

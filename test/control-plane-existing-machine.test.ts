@@ -2,6 +2,7 @@
  * Plans on machines that already hold Cmoniq tools, and packs whose tools need more than `npm install` (SRQ-WOT-008).
  */
 import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -10,6 +11,7 @@ import { upsertCmoniqToolEntry } from "@cmoniq/cmoniq-config"
 import { applyControlPlanePlan, type ApplyDeps } from "../src/control-plane-apply.js"
 import { createControlPlanePlan, type ControlPlanePlan, type PlanDeps } from "../src/control-plane-plan.js"
 import type { CommandRunner } from "../src/exec.js"
+import { buildUserModeConfig } from "../src/user-config.js"
 
 const PREVIOUS_VERSION = "1.3.0"
 const PLANNED_VERSION = "1.4.0"
@@ -171,5 +173,69 @@ describe("the start of a service", () => {
     assert.equal(applied.ok, true)
     assert.deepEqual(started, [])
     assert.ok(applied.nextSteps.some((line) => line.includes("squirrelevant serve") && line.includes(PREVIOUS_VERSION)), applied.nextSteps.join("\n"))
+  })
+})
+
+describe("a service that a supervisor owns (SRQ-RZL-015)", () => {
+  const serviceOwner = { kind: "systemd-user", unit: "squirrelevant.service" } as const
+  const start = "systemctl --user start squirrelevant.service"
+
+  function makeSupervisedMachine() {
+    const machine = makeMachine()
+    upsertCmoniqToolEntry(machine.env.CMONIQ_TOOLS_FILE!, "squirrelevant", { package: "@cmoniq/cmoniq-squirrelevant", enabled: true, serviceOwner })
+    return machine
+  }
+
+  it("is started through its unit by the plan and by the user mode, and needs no start after a reboot", async () => {
+    const { env, stateDir, planDeps } = makeSupervisedMachine()
+    const planned = plan("install", ["squirrelevant"], planDeps)
+    assert.deepEqual(commandsOf(planned, "start-daemon"), [start])
+    assert.ok(!planned.nextSteps.join("\n").includes("squirrelevant serve"), planned.nextSteps.join("\n"))
+    const started: string[] = []
+    const applied = await apply(planned, {
+      env, stateDir, runner: okRunner,
+      serviceHealthCheck: () => null,
+      startDetached: async (command) => { started.push(command.join(" ")); return { ok: true, detail: "started" } },
+    })
+    assert.ok(!applied.refused)
+    assert.deepEqual(started, [start])
+
+    const service = buildUserModeConfig({ env }).targets.find((t) => t.name === "svc-squirrelevant")
+    assert.ok(service?.kind === "service")
+    assert.equal(service.refreshCommand?.join(" "), start)
+  })
+
+  it("names the restart and the stop of its unit when an old version or a removal leaves it running", async () => {
+    const { env, stateDir, planDeps } = makeSupervisedMachine()
+    const update = plan("update", ["squirrelevant"], { ...planDeps, readInstalledVersion: () => PREVIOUS_VERSION })
+    const applied = await apply(update, { env, stateDir, runner: okRunner, serviceHealthCheck: () => ({ command: ["probe-health"] }) })
+    assert.ok(!applied.refused)
+    assert.ok(applied.nextSteps.some((line) => line.includes("systemctl --user restart squirrelevant.service")), applied.nextSteps.join("\n"))
+    assert.ok(plan("uninstall", ["squirrelevant"], planDeps).nextSteps.some((line) => line.includes("systemctl --user stop squirrelevant.service")))
+  })
+
+  it("restarts an old service through its unit and never stops the process itself", async () => {
+    const { env, stateDir, planDeps } = makeMachine()
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "rizzstructions", { package: "@cmoniq/cmoniq-rizzstructions", enabled: true, serviceOwner: { kind: "systemd-user", unit: "rizz.service" } })
+    const oldService = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" })
+    try {
+      const addressFile = join(stateDir, "service.json")
+      mkdirSync(stateDir, { recursive: true })
+      writeFileSync(addressFile, JSON.stringify({ url: "http://127.0.0.1:9", pid: oldService.pid }))
+      const commands: string[] = []
+      const runner: CommandRunner = { run: async (command) => { commands.push(command.join(" ")); return { exitCode: 0, stdout: "", stderr: "" } } }
+      const update = plan("update", ["rizzstructions"], { ...planDeps, readInstalledVersion: () => PREVIOUS_VERSION })
+      const applied = await apply(update, {
+        env, stateDir, runner,
+        serviceHealthCheck: () => ({ command: ["probe-health"], serviceAddressFile: addressFile }),
+        startDetached: async () => assert.fail("wotter started a second process"),
+      })
+      assert.ok(!applied.refused)
+      assert.ok(commands.includes("systemctl --user restart rizz.service"), commands.join("\n"))
+      assert.equal(oldService.exitCode ?? oldService.signalCode, null)
+      assert.ok(!applied.nextSteps.some((line) => line.includes("still runs version")), applied.nextSteps.join("\n"))
+    } finally {
+      oldService.kill("SIGKILL")
+    }
   })
 })

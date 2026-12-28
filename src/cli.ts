@@ -33,6 +33,7 @@ import { DEFAULT_LOCK_WAIT_SECONDS } from "./state-lock.js"
 import type { TargetSnapshot, TargetUpdateResult } from "./types.js"
 import { resolveWotterConfig } from "./user-config.js"
 import { withVersions, versionText } from "./versions.js"
+import { attachWotterTargetUiLinks } from "./ui-link.js"
 import { updateTargets } from "./update-targets.js"
 
 /** Output streams for testable CLI execution. */
@@ -310,7 +311,7 @@ export async function runCli(
     const probed = await probeHealthTargets(config, local)
     const snapshots = parsed.versions ? await withVersions(config, probed, env) : probed
     if (parsed.json) {
-      io.out(`${JSON.stringify({ command: "status", mode: config.mode ?? "workstation", targets: snapshots }, null, 2)}\n`)
+      io.out(`${JSON.stringify({ command: "status", mode: config.mode ?? "workstation", targets: attachWotterTargetUiLinks(snapshots, env) }, null, 2)}\n`)
     } else {
       io.out(formatStatusText(snapshots))
     }
@@ -336,7 +337,7 @@ export async function runCli(
       return 1
     }
     if (parsed.json) {
-      io.out(`${JSON.stringify({ command: "update", ok: summary.ok, results: summary.results }, null, 2)}\n`)
+      io.out(`${JSON.stringify({ command: "update", ok: summary.ok, results: attachWotterTargetUiLinks(summary.results, env) }, null, 2)}\n`)
     } else {
       io.out(formatUpdateText(summary.results))
     }

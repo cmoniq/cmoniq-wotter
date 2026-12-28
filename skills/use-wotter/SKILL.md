@@ -46,7 +46,7 @@ license: "Apache-2.0"
 2. **Single-flight lock** — Linux `flock` (and an atomic exclusive lockfile with stale-PID recovery on macOS and Windows) protects the state directory. A concurrent update exits `1` unless `--wait` is passed to wait for the active updater to finish.
 3. **Failure handling** — A failed local prerequisite blocks dependent targets while independent targets still update; remote `health-check` failures never block local updates. A matching PID stamp alone cannot clear a failed health check. In `wotter serve`, unchanged build/optional failures stay suppressed until sources change or `wotter update --force <target>` runs, while `required: true` services retry automatically on bounded exponential backoff (`2`m to `30`m cap) without duplicating identical failure logs.
 4. **Busy deferral** — If a running service reports active work, `wotter` records it in `pending-refresh.json` and reports `deferred` without forcing a restart.
-5. **Self-restart** — When `wotter.service` updates `pkg-wotter` on disk, `wotter serve` releases its lock and schedules an external `systemd-run --user --on-active=1s systemctl --user restart wotter.service` restart.
+5. **Self-restart** — When `wotter.service` updates `pkg-wotter` on disk, `wotter serve` releases its lock and schedules an external `systemd-run --user --on-active=1s systemctl --user restart wotter.service` restart (or the unit that `tools.wotter.serviceOwner` names).
 
 > [!IMPORTANT]
 >

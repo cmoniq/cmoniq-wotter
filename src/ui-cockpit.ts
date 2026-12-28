@@ -163,17 +163,32 @@ function renderBrandHtml(name: string, uiLabel: string): string {
   return `${iconSvg}<span class="wot-launch-label">${escapeHtml(uiLabel)}</span>`
 }
 
-function renderLauncherCellHtml(entry: CockpitUiEntry): string {
+/** Propagate `?embed=pane` onto an HTTP(S) cockpit URL when rendered in embedded pane mode. */
+export function appendEmbedPaneParam(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return rawUrl
+    if (!parsed.searchParams.has("embed")) parsed.searchParams.set("embed", "pane")
+    return parsed.toString()
+  } catch {
+    return rawUrl
+  }
+}
+
+function renderLauncherCellHtml(entry: CockpitUiEntry, embedPane = false): string {
   const status = entry.status ?? "unknown"
   const tone = status === "current" ? "good" : status === "outdated" || status === "stale" ? "warn" : status === "failed" ? "bad" : status === "deferred" ? "open" : "other"
   const stClass = statusToTelemetryClass(status)
   const address = displayUiAddress(entry.uiUrl)
+  const href = embedPane ? appendEmbedPaneParam(entry.uiUrl) : entry.uiUrl
+  const targetAttrs = embedPane ? ' target="_self"' : ' target="_blank" rel="noopener noreferrer"'
+  const ariaLabel = embedPane ? `Open ${entry.uiLabel}` : `Open ${entry.uiLabel} in new tab`
   const showTag = Boolean(entry.status && entry.status !== "current")
   const cellToneAttr = showTag ? ` data-tone="${escapeHtml(tone)}"` : ""
   const tagHtml = showTag
     ? `<span class="lc-telemetry-tag ${stClass}"><span class="lc-telemetry-led" aria-hidden="true"></span>${escapeHtml(entry.status ?? "")}</span>`
     : ""
-  return `<a class="lc-button wot-launch-btn" href="${escapeHtml(entry.uiUrl)}" target="_blank" rel="noopener noreferrer" data-target="${escapeHtml(entry.name)}"${cellToneAttr} aria-label="Open ${escapeHtml(entry.uiLabel)} in new tab">` +
+  return `<a class="lc-button wot-launch-btn" href="${escapeHtml(href)}"${targetAttrs} data-target="${escapeHtml(entry.name)}"${cellToneAttr} aria-label="${escapeHtml(ariaLabel)}">` +
     `<span class="wot-launch-main">` +
     `<span class="wot-launch-title">` +
     `<span class="lc-dot" data-tone="${escapeHtml(tone)}" aria-hidden="true"></span>` +
@@ -187,7 +202,11 @@ function renderLauncherCellHtml(entry: CockpitUiEntry): string {
 }
 
 /** Render initial server-side HTML for Layout A Workspace Launchers (tactile local strip + folded Board strip). */
-export function renderCockpitInnerHtml(entries: readonly CockpitUiEntry[]): string {
+export function renderCockpitInnerHtml(
+  entries: readonly CockpitUiEntry[],
+  options: { readonly embedPane?: boolean } = {},
+): string {
+  const embedPane = Boolean(options.embedPane)
   const local = sortAttentionFirst(entries.filter((e) => e.scope === "local"))
   const online = sortAttentionFirst(entries.filter((e) => e.scope === "online"))
   const summaryParts: string[] = []
@@ -203,13 +222,13 @@ export function renderCockpitInnerHtml(entries: readonly CockpitUiEntry[]): stri
   }
   const localHtml =
     local.length > 0
-      ? `<div class="wot-local-grid" aria-label="Local dev cockpits">${local.map(renderLauncherCellHtml).join("")}</div>`
+      ? `<div class="wot-local-grid" aria-label="Local dev cockpits">${local.map((e) => renderLauncherCellHtml(e, embedPane)).join("")}</div>`
       : ""
   const onlineHtml =
     online.length > 0
       ? `<details class="lc-disclosure wot-board-fold">` +
         `<summary>Board &amp; online services · ${online.length}</summary>` +
-        `<div class="lc-disclosure-body"><div class="wot-online-grid">${online.map(renderLauncherCellHtml).join("")}</div></div>` +
+        `<div class="lc-disclosure-body"><div class="wot-online-grid">${online.map((e) => renderLauncherCellHtml(e, embedPane)).join("")}</div></div>` +
         `</details>`
       : ""
   return `${head}<div class="lc-panel-body wot-launcher-body">${localHtml}${onlineHtml}</div>`

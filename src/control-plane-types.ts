@@ -4,9 +4,9 @@
 import { createHash } from "node:crypto"
 import { accessSync, constants, existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { spawnSync } from "node:child_process"
 import { homeDir, xdgConfigHome } from "@cmoniq/cmoniq-config"
 import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
+import { spawnSyncCommand } from "./spawn-command.js"
 import type { BundledCatalog } from "./user-catalog.js"
 
 /** Allowed control-plane lifecycle actions. */
@@ -141,7 +141,7 @@ export function captureEditorBaselines(
 
 function defaultProbeNpmPrefix(env: NodeJS.ProcessEnv): { readonly prefix: string | null; readonly writable: boolean } {
   try {
-    const res = spawnSync("npm", ["prefix", "-g"], { encoding: "utf8", timeout: 5000, env })
+    const res = spawnSyncCommand("npm", ["prefix", "-g"], { encoding: "utf8", timeout: 5000, env })
     if (res.error || res.status !== 0) return { prefix: null, writable: false }
     const prefix = (res.stdout ?? "").trim()
     if (!prefix) return { prefix: null, writable: false }

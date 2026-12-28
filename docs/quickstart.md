@@ -21,7 +21,7 @@ Installing several coding-agent CLIs by hand leaves you tracking separate npm up
 - **Zero-config User Mode** — works out of the box on Linux, macOS, and Windows with no hand-written config file.
 - **Auditable plan-and-apply** — `wotter plan` verifies Node.js, npm prefix writability, and pre-existing editor settings SHA-256 hashes before `wotter apply` executes a single allowlisted command.
 - **Additive and reversible** — names in the plan every settings file a tool changes by design, checks that all others stay unchanged, and records the undo command of every tool.
-- **Optional 5-tool MCP server** — connect `wotter mcp` once in your IDE so your coding agent can discover packs, check status, and propose plans for your approval.
+- **Optional 5-tool MCP server** — connect `wotter mcp` once in your IDE so your coding agent can discover packs, check status, and plan and apply changes under the [approval you gave when you installed `wotter`](#what-an-install-may-do).
 
 ---
 
@@ -61,11 +61,28 @@ wotter status --check-updates --json
 `wotter apply` ends with the steps that are left for you. Two tools of the `capacity` pack have one:
 
 - `quotapus` is installed without its service until you add a provider key to `~/.config/quotapus/config.json`. Check it with `quotapus check`, then run `quotapus serve`.
-- `squirrelevant` sends the model traffic of your IDE through its local service. After a restart of the computer, run `squirrelevant serve` before you open the IDE. `squirrelevant uninstall` restores the direct connection.
+- `squirrelevant` sends the model traffic of your IDE through its local service. After a restart of the computer, a new Claude Code session starts that service. For any other IDE, run `squirrelevant serve` first. `squirrelevant uninstall` restores the direct connection.
 
 If a step fails, `wotter apply` stops, keeps the earlier steps and prints the commands that undo them. You can run the same install again on a machine that is already set up.
 
 Pass `--wire-mcp` to `wotter plan install` if you also want `wotter` to wire tool MCP entries (such as `rattorney` or `reqcoon`) for your IDE, or run `wotter install core --yes` from a terminal when you want to plan and apply in one step.
+
+---
+
+## What an Install May Do
+
+You decide once, when you install `wotter`. From then on it installs, updates and starts Cmoniq tools for you, with the rights of your user account. An agent that you connect to `wotter mcp` acts on the same approval: it can plan and apply a change without asking you again, unless your IDE asks before a tool call.
+
+What that approval covers:
+
+- **Packages:** only the published Cmoniq packages in the list that ships with `wotter`, installed with `npm install -g`.
+- **Files:** the tools registry `~/.config/cmoniq/cmoniq-tools.json`, one configuration folder per tool, and the skills and plugins of the tools in the IDEs on your computer.
+- **Services:** some tools run a background service. It listens on `127.0.0.1` unless you configure another address.
+- **Model traffic:** only `squirrelevant` (pack `capacity`) changes where your IDE sends its model requests. They go through its local service, and `squirrelevant uninstall` restores the earlier address.
+- **MCP servers and IDE permissions:** changed only by a plan with `--wire-mcp` or `--approve-settings`.
+- **Usage data:** none is sent until you turn it on.
+
+`wotter plan` shows the steps before anything changes. If you want to decide on every change yourself, leave `wotter mcp` out of your IDE and run `wotter plan` and `wotter apply` in a terminal.
 
 ---
 

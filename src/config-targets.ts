@@ -22,7 +22,7 @@ const NPM_PACKAGE_KEYS = ["name", "kind", "dependsOn", ...HOST_KEYS, "tool", "pa
 const PLUGIN_KEYS = ["name", "kind", "dependsOn", ...HOST_KEYS, "ide", "modulePath"] as const
 const SKILLS_KEYS = ["name", "kind", "dependsOn", ...HOST_KEYS, "mode", "deckDir", "tool", "deckFolder"] as const
 const SERVICE_KEYS = [
-  "name", "kind", "dependsOn", ...HOST_KEYS, "unit", "refreshCommand", "detached",
+  "name", "kind", "dependsOn", ...HOST_KEYS, "unit", "tool", "ownerField", "refreshCommand", "detached",
   "fallbackRestartCommand", "preCheckCommand", "packageDir", "pidAddressFile",
   "watchPaths", "busyCheck", "healthCheck", "required", "postRestartDelayMs", "uiUrl", "uiLabel",
 ] as const
@@ -321,6 +321,8 @@ export function parseTarget(raw: unknown, index: number, configPath: string): Pa
   }
   const unit = hasUnit ? readNonEmptyString(raw, "unit", namedContext, configPath) : null
   if (unit && !unit.ok) return unit
+  const tool = raw.tool !== undefined ? readNonEmptyString(raw, "tool", namedContext, configPath) : null
+  if (tool && !tool.ok) return tool
   const refreshCommand = readOptionalStringArray(raw, "refreshCommand", namedContext, configPath)
   if (!refreshCommand.ok) return refreshCommand
   const fallbackRestartCommand = readOptionalStringArray(raw, "fallbackRestartCommand", namedContext, configPath)
@@ -368,6 +370,8 @@ export function parseTarget(raw: unknown, index: number, configPath: string): Pa
     dependsOn,
     ...hostFilter,
     unit: unit?.ok ? unit.value : undefined,
+    ...(tool?.ok ? { tool: tool.value } : {}),
+    ...(raw.ownerField !== undefined ? { ownerField: raw.ownerField as ServiceTarget["ownerField"] } : {}),
     refreshCommand: refreshCommand.value,
     ...(typeof raw.detached === "boolean" ? { detached: raw.detached } : {}),
     ...(fallbackRestartCommand.value ? { fallbackRestartCommand: fallbackRestartCommand.value } : {}),

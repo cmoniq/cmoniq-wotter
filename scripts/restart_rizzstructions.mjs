@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// Restart the self-managed rizzstructions background process cleanly under service.start.lock
-// so concurrent clients cannot race in and spawn an older build, then verify the new PID and /healthz.
-import { spawn } from "node:child_process"
+// Restart the rizzstructions service through its owner in the tools registry: its supervisor when the
+// registry names one, else a stop and a start of the process. Either way it holds service.start.lock,
+// so concurrent clients cannot race in and spawn an older build, then verifies the new PID and /healthz.
+import { spawn, spawnSync } from "node:child_process"
 import { existsSync, readFileSync, realpathSync, utimesSync } from "node:fs"
 import { homedir } from "node:os"
 import { resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { pathToFileURL } from "node:url"
+import { cmoniqToolsPath, readCmoniqServiceOwner, supervisorCommand } from "@cmoniq/cmoniq-config"
 
 const LOCK_ACQUIRE_TIMEOUT_MS = 6_000
 const STOP_TIMEOUT_MS = 10_000
@@ -69,7 +71,8 @@ export async function restartRizzstructions(options = {}) {
 
   try {
     const existing = readServiceAddress(env)
-    if (existing && addressIsAlive(existing)) {
+    const restartCommand = supervisorCommand(readCmoniqServiceOwner(cmoniqToolsPath(env), "rizzstructions"), "restart")
+    if (!restartCommand && existing && addressIsAlive(existing)) {
       let cmdline = null
       try {
         cmdline = readFileSync(`/proc/${existing.pid}/cmdline`, "utf8").split("\0")
@@ -102,25 +105,36 @@ export async function restartRizzstructions(options = {}) {
 
     touchLock(lockPath)
     let exitInfo = null
-    const child = spawn(process.execPath, [cliPath, "serve"], {
-      detached: true,
-      stdio: "ignore",
-      env,
-    })
-    child.once("error", (err) => {
-      exitInfo = `spawn error: ${err.message}`
-    })
-    child.once("exit", (code, signal) => {
-      exitInfo = `exited early (code=${code ?? "null"}, signal=${signal ?? "null"})`
-    })
-    child.unref()
+    let isNewService
+    if (restartCommand) {
+      const [command, ...args] = restartCommand
+      const restarted = spawnSync(command, args, { env, encoding: "utf8" })
+      if (restarted.status !== 0) {
+        throw new Error(`${restartCommand.join(" ")} failed: ${restarted.error?.message ?? restarted.stderr.trim()}`)
+      }
+      isNewService = (pid) => pid !== existing?.pid
+    } else {
+      const child = spawn(process.execPath, [cliPath, "serve"], {
+        detached: true,
+        stdio: "ignore",
+        env,
+      })
+      child.once("error", (err) => {
+        exitInfo = `spawn error: ${err.message}`
+      })
+      child.once("exit", (code, signal) => {
+        exitInfo = `exited early (code=${code ?? "null"}, signal=${signal ?? "null"})`
+      })
+      child.unref()
+      isNewService = (pid) => pid === child.pid
+    }
 
     const startDeadline = Date.now() + (options.startTimeoutMs ?? START_TIMEOUT_MS)
     let announced = null
     while (Date.now() < startDeadline) {
       await sleep(POLL_INTERVAL_MS)
       const addr = readServiceAddress(env)
-      if (addr && addr.pid === child.pid && addressIsAlive(addr)) {
+      if (addr && isNewService(addr.pid) && addressIsAlive(addr)) {
         announced = addr
         break
       }
@@ -138,7 +152,7 @@ export async function restartRizzstructions(options = {}) {
     if (!response.ok || !(await response.json()).ok) {
       throw new Error(`rizzstructions /healthz failed at ${announced.url}`)
     }
-    return { url: announced.url, pid: child.pid }
+    return { url: announced.url, pid: announced.pid }
   } finally {
     releaseStartLock(lockPath)
   }

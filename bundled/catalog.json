@@ -289,7 +289,7 @@
         "rattorney",
         "rizzstructions"
       ],
-      "gain": "Every request becomes a verified checklist before the first edit, and the matching project rules are injected exactly when the active step needs them — no wall of rules at turn one.",
+      "gain": "Every request becomes a checklist before the first edit, and the matching project rules arrive when the open step needs them.",
       "promptSlug": "bundle-core"
     },
     {

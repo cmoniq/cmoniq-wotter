@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process"
 import { resolve } from "node:path"
 import { promisify } from "node:util"
+import { prepareCommandInvocation } from "./spawn-command.js"
 import type { TargetSnapshot, WotterConfig } from "./types.js"
 
 export interface SystemVersion {
@@ -11,8 +12,15 @@ export interface SystemVersion {
 }
 
 async function report(root: string, env: NodeJS.ProcessEnv): Promise<string> {
-  const result = await promisify(execFile)("reqcoon", ["report", "--root", root, "--json"], {
-    cwd: root, env, timeout: 8000, maxBuffer: 64 * 1024 * 1024, encoding: "utf8",
+  const prepared = prepareCommandInvocation("reqcoon", ["report", "--root", root, "--json"], { env, cwd: root })
+  const result = await promisify(execFile)(prepared.command, prepared.args, {
+    cwd: root,
+    env,
+    timeout: 8000,
+    maxBuffer: 64 * 1024 * 1024,
+    encoding: "utf8",
+    windowsVerbatimArguments: prepared.windowsVerbatimArguments,
+    windowsHide: prepared.windowsHide,
   })
   return result.stdout
 }

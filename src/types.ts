@@ -1,3 +1,4 @@
+import type { CmoniqServiceOwnerField } from "@cmoniq/cmoniq-config"
 import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 
 /** The seven wotter target kinds wotter manages or observes. */
@@ -122,10 +123,16 @@ export interface ServiceTarget extends TargetBase {
   readonly kind: "service"
   /** Systemd user unit name (mutually exclusive with refreshCommand). */
   readonly unit?: string
+  /** Cmoniq tool whose recorded unit in the tools registry takes precedence over `unit`. */
+  readonly tool?: string
+  /** Field of the tool entry that names the owner (default `serviceOwner`). */
+  readonly ownerField?: CmoniqServiceOwnerField
   /** Reload or restart command for non-systemd services (mutually exclusive with unit). */
   readonly refreshCommand?: readonly string[]
   /** When true, spawn `refreshCommand` detached in the background (for User Mode daemons). */
   readonly detached?: boolean
+  /** Command that asks the supervisor of a detached service to restart it; without one, wotter stops and starts the process. */
+  readonly restartCommand?: readonly string[]
   /** Optional one-shot restart command run when post-refresh healthCheck fails while idle. */
   readonly fallbackRestartCommand?: readonly string[]
   /** Optional pre-check command validated before restart/reload. */

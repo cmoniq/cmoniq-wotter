@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { isIP } from "node:net"
 import { setTimeout as delay } from "node:timers/promises"
 import { systemdUserEnv } from "./config-env.js"
+import { prepareCommandInvocation } from "./spawn-command.js"
 import { isProcessAlive } from "./state-lock.js"
 import { runSystemdUnitHealthCheck } from "./systemd-health.js"
 import type { ServiceHealthCheck } from "./types.js"
@@ -77,7 +78,14 @@ export async function startDetachedProcess(
       resolveStart(res)
     }
     try {
-      const child = spawn(exe, args, { detached: true, stdio: "ignore", env })
+      const prepared = prepareCommandInvocation(exe, args, { env })
+      const child = spawn(prepared.command, prepared.args, {
+        detached: true,
+        stdio: "ignore",
+        env,
+        windowsVerbatimArguments: prepared.windowsVerbatimArguments,
+        windowsHide: prepared.windowsHide,
+      })
       child.once("error", (err) => finish({ ok: false, detail: err.message }))
       child.once("exit", (code, signal) => {
         if (code !== 0) finish({ ok: false, detail: `exited early (code=${code ?? "null"}, signal=${signal ?? "null"})` })
@@ -127,15 +135,29 @@ export const defaultCommandRunner: CommandRunner = {
     }
     return new Promise((resolvePromise) => {
       const baseEnv = options.env ?? process.env
+      const effectiveEnv = file === "systemctl" ? systemdUserEnv(baseEnv) : baseEnv
+      let prepared
+      try {
+        prepared = prepareCommandInvocation(file, args, { env: effectiveEnv, cwd: options.cwd })
+      } catch (err) {
+        resolvePromise({
+          exitCode: 1,
+          stdout: "",
+          stderr: err instanceof Error ? err.message : String(err),
+        })
+        return
+      }
       execFile(
-        file,
-        args,
+        prepared.command,
+        prepared.args,
         {
           cwd: options.cwd,
-          env: file === "systemctl" ? systemdUserEnv(baseEnv) : baseEnv,
+          env: effectiveEnv,
           timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
           encoding: "utf8",
           maxBuffer: 10 * 1024 * 1024,
+          windowsVerbatimArguments: prepared.windowsVerbatimArguments,
+          windowsHide: prepared.windowsHide,
         },
         (error, stdout, stderr) => {
           if (!error) {

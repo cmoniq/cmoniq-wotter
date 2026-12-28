@@ -11,10 +11,13 @@ import {
   readSystemdUnitPid,
   type LoadedBuild,
 } from "./build-identity.js"
+import { resolveRecordedUnit } from "./resolve-recorded-unit.js"
 import type { DeferredServiceInfo, ServiceTarget, TargetSnapshot, TargetStatus, WotterState } from "./types.js"
 
 /** Injectable runtime probes for service inspection. */
 export interface ServiceInspectDeps {
+  /** Environment that locates the tools registry (default `process.env`). */
+  readonly env?: NodeJS.ProcessEnv
   readonly readUnitPid?: (unit: string) => { active: boolean; pid: number }
   readonly readLoadedBuild?: (pid: number) => LoadedBuild | null
 }
@@ -66,7 +69,7 @@ function formatDeferredReason(detail: DeferredServiceInfo, fallbackReason: strin
 
 /** Inspect a service target without mutating anything. */
 export function inspectServiceTarget(
-  target: ServiceTarget,
+  configured: ServiceTarget,
   repoRoot: string,
   state: WotterState,
   deferredServices: readonly string[],
@@ -75,6 +78,7 @@ export function inspectServiceTarget(
   packageTarget?: string,
   deferredDetails: Readonly<Record<string, DeferredServiceInfo>> = {},
 ): TargetSnapshot {
+  const { target, refusal } = resolveRecordedUnit(configured, deps.env ?? process.env)
   const readUnitPid = deps.readUnitPid ?? readSystemdUnitPid
   const readLoadedBuild = deps.readLoadedBuild ?? loadedBuildOf
 
@@ -108,6 +112,7 @@ export function inspectServiceTarget(
     }, state)
   }
 
+  if (refusal) return snapshot("failed", null, refusal)
   if (!desired || (target.packageDir && !build)) {
     return snapshot("unknown", null, `no source identity available for service "${target.name}"`)
   }

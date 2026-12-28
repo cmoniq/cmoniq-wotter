@@ -4,8 +4,8 @@
  * Keeps User Mode offline-capable by default: checks local CLI version via `<bin> --version`
  * without hitting the network unless `desiredVersion` is configured or `checkUpdates` is requested.
  */
-import { spawnSync } from "node:child_process"
 import type { CommandRunner } from "./exec.js"
+import { spawnSyncCommand } from "./spawn-command.js"
 import type { NpmPackageTarget, TargetSnapshot, TargetStatus, TargetUpdateResult, WotterState } from "./types.js"
 import { overlayFailure } from "./inspect-service.js"
 
@@ -31,7 +31,7 @@ export function defaultReadInstalledVersion(
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
   try {
-    const res = spawnSync(binName, ["--version"], { encoding: "utf8", timeout: 4000, env })
+    const res = spawnSyncCommand(binName, ["--version"], { encoding: "utf8", timeout: 4000, env })
     if (res.error || res.status !== 0) return null
     return parseSemver(`${res.stdout ?? ""}\n${res.stderr ?? ""}`)
   } catch {
@@ -45,7 +45,7 @@ export function defaultReadLatestVersion(
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
   try {
-    const res = spawnSync("npm", ["view", packageName, "version"], { encoding: "utf8", timeout: 6000, env })
+    const res = spawnSyncCommand("npm", ["view", packageName, "version"], { encoding: "utf8", timeout: 6000, env })
     if (res.error || res.status !== 0) return null
     return parseSemver(res.stdout ?? "")
   } catch {

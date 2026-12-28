@@ -1,5 +1,6 @@
 import { CLIENT_BRAND_SCRIPT } from "./ui-brands.js"
 import { CLIENT_ATTENTION_SCRIPT } from "./ui-client-attention.js"
+import { CLIENT_EMBED_SCRIPT } from "./ui-client-embed.js"
 import { CLIENT_SECTIONS_SCRIPT } from "./ui-client-sections.js"
 import {
   COPY_ICON_SVG,
@@ -24,6 +25,8 @@ export function buildClientScript(): string {
   const KIND_LABEL = Object.fromEntries(GROUPS.map(([k, , singular]) => [k, singular]));
 
   let lastPayload = null;
+  let lastStatusDigest = "";
+  let statusLoadSeq = 0;
   let lastCheckedMs = 0;
   let lastPollSeconds = 60;
   let lastFetchFailed = false;
@@ -42,7 +45,10 @@ export function buildClientScript(): string {
   const themeBtn = document.getElementById("theme-btn");
   const refreshBtn = document.getElementById("refresh-btn");
   const metaEl = document.getElementById("meta");
+  const overviewBandEl = document.getElementById("overview-band");
   const overviewStripEl = document.getElementById("overview-strip");
+  const loadingStateEl = document.getElementById("loading-state");
+  const loadingLabelEl = document.getElementById("loading-label");
   const errorBoxEl = document.getElementById("error-box");
   const errorDetailEl = document.getElementById("error-detail");
   const retryBtn = document.getElementById("retry-btn");
@@ -156,10 +162,8 @@ export function buildClientScript(): string {
 
   function makeOpenLink(url, label, text) {
     const link = el("a", "lc-docs-link");
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.setAttribute("aria-label", "Open " + label + " in new tab");
+    link.href = decorateCockpitUrl(url);
+    applyPaneLinkAttrs(link, label);
     link.appendChild(el("span", "", text || "Open"));
     link.insertAdjacentHTML("beforeend", OPEN_SVG);
     return link;
@@ -208,6 +212,7 @@ export function buildClientScript(): string {
     return details;
   }
 
+  ${CLIENT_EMBED_SCRIPT}
   function syncThemeSwitch() {
     const isLight = document.documentElement.getAttribute("data-theme") === "light";
     themeBtn.setAttribute("aria-checked", isLight ? "false" : "true");
@@ -229,11 +234,9 @@ export function buildClientScript(): string {
     const tone = statusTone(item.status);
     const nonCurrent = item.status !== "current";
     const cell = el("a", "lc-button wot-launch-btn");
-    cell.href = item.uiUrl;
-    cell.target = "_blank";
-    cell.rel = "noopener noreferrer";
+    cell.href = decorateCockpitUrl(item.uiUrl);
+    applyPaneLinkAttrs(cell, label);
     cell.setAttribute("data-target", item.name);
-    cell.setAttribute("aria-label", "Open " + label + " in new tab");
     if (nonCurrent) cell.setAttribute("data-tone", tone);
 
     const main = el("span", "wot-launch-main");
@@ -333,54 +336,63 @@ export function buildClientScript(): string {
     if (activeDrawerTargetName) {
       const updated = targets.find((t) => t.name === activeDrawerTargetName);
       if (updated) renderDetailDrawerContent(updated);
+    } else {
+      applyTargetDeepLink(false);
     }
   }
 
+  function computeStatusDigest(p) {
+    return p ? JSON.stringify({ pause: p.taskybaraPause || null, targets: (p.targets || []).map((t) => [t.name, t.status, t.installedSha, t.sourceSha, t.reason || "", t.running]) }) : "";
+  }
+  function setReadyVisible(v) { if (overviewBandEl) overviewBandEl.hidden = !v; if (cockpitEl) cockpitEl.hidden = !v; }
+  function showLoadingState(label) {
+    if (errorBoxEl) errorBoxEl.hidden = true;
+    setReadyVisible(false);
+    if (overviewStripEl) overviewStripEl.hidden = true;
+    if (attentionSectionEl) { attentionSectionEl.hidden = true; attentionSectionEl.replaceChildren(); }
+    if (inventorySectionEl) { inventorySectionEl.hidden = true; inventorySectionEl.replaceChildren(); }
+    if (loadingLabelEl) loadingLabelEl.textContent = label || "Loading live target status…";
+    if (loadingStateEl) loadingStateEl.hidden = false;
+  }
   async function loadStatus(forceRefresh) {
-    refreshBtn.disabled = true;
-    refreshBtn.textContent = "Checking…";
+    const seq = ++statusLoadSeq;
+    const clearAndLoad = Boolean(forceRefresh) || !lastPayload;
+    refreshBtn.disabled = true; refreshBtn.textContent = "Checking…";
+    if (clearAndLoad) showLoadingState(forceRefresh ? "Refreshing live target status…" : "Loading live target status…");
     try {
-      const endpoint = forceRefresh ? "/api/status?refresh=1" : "/api/status";
-      const res = await fetch(endpoint, { cache: "no-store" });
+      const res = await fetch(forceRefresh ? "/api/status?refresh=1" : "/api/status", { cache: "no-store" });
+      if (seq !== statusLoadSeq) return;
       if (!res.ok) throw new Error("HTTP " + res.status);
-      lastPayload = await res.json();
+      const nextPayload = await res.json();
+      if (seq !== statusLoadSeq) return;
+      const nextDigest = computeStatusDigest(nextPayload);
+      lastPayload = nextPayload;
       lastCheckedMs = Date.parse(lastPayload.checkedAt) || Date.now();
       lastPollSeconds = lastPayload.pollIntervalSeconds || 60;
       lastFetchFailed = false;
       if (errorBoxEl) errorBoxEl.hidden = true;
+      if (loadingStateEl) loadingStateEl.hidden = true;
+      setReadyVisible(true);
+      if (inventorySectionEl) inventorySectionEl.hidden = false;
       updateMetaReadout();
-      render();
+      if (clearAndLoad || nextDigest !== lastStatusDigest) { lastStatusDigest = nextDigest; render(); }
     } catch (err) {
-      const msg = err && err.message ? err.message : String(err);
+      if (seq !== statusLoadSeq) return;
       lastFetchFailed = true;
+      if (loadingStateEl) loadingStateEl.hidden = true;
+      setReadyVisible(true);
       updateMetaReadout();
-      if (errorBoxEl && errorDetailEl) {
-        errorDetailEl.textContent = "Could not load status from wotter (" + msg + ").";
-        errorBoxEl.hidden = false;
-      }
-    } finally {
-      refreshBtn.disabled = false;
-      refreshBtn.textContent = "Refresh";
-    }
+      if (errorBoxEl && errorDetailEl) { errorDetailEl.textContent = "Could not load status from wotter (" + (err && err.message ? err.message : String(err)) + ")."; errorBoxEl.hidden = false; }
+    } finally { if (seq === statusLoadSeq) { refreshBtn.disabled = false; refreshBtn.textContent = "Refresh"; } }
   }
-
   if (retryBtn) retryBtn.addEventListener("click", () => { void loadStatus(true); });
-  refreshBtn.addEventListener("click", () => {
-    void loadStatus(true);
-    if (typeof refreshAvailableCockpits === "function") void refreshAvailableCockpits(true);
-  });
+  refreshBtn.addEventListener("click", () => { void loadStatus(true); if (typeof refreshAvailableCockpits === "function") void refreshAvailableCockpits(true); });
   window.addEventListener("keydown", (evt) => {
     if (evt.ctrlKey || evt.metaKey || evt.altKey || isEditableTarget(evt.target)) return;
     const palette = document.getElementById("cockpits-palette");
-    if (palette && palette.open) return;
-    if (evt.key === "r") {
-      evt.preventDefault();
-      void loadStatus(true);
-      if (typeof refreshAvailableCockpits === "function") void refreshAvailableCockpits(true);
-    }
+    if ((palette && palette.open) || evt.key !== "r") return;
+    evt.preventDefault(); void loadStatus(true); if (typeof refreshAvailableCockpits === "function") void refreshAvailableCockpits(true);
   });
-  void loadStatus(false);
-  setInterval(updateMetaReadout, 1000);
-  setInterval(() => { void loadStatus(false); }, ${UI_AUTO_REFRESH_MS});
+  void loadStatus(false); setInterval(updateMetaReadout, 1000); setInterval(() => { void loadStatus(false); }, ${UI_AUTO_REFRESH_MS});
 `
 }

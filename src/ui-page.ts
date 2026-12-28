@@ -22,13 +22,15 @@ export function renderStatusPage(
   tokenCss: string,
   initialPause?: TaskybaraPauseSnapshot,
   initialCockpitEntries: readonly CockpitUiEntry[] = [],
+  options: { readonly embedPane?: boolean } = {},
 ): string {
+  const embedPane = Boolean(options.embedPane)
   const pauseState = initialPause?.state ?? "running"
   const pauseClass = pauseState === "running" ? "wot-pause-compact" : "lc-panel wot-pause-expanded"
   const initialPauseHtml = initialPause ? renderTaskybaraPauseInnerHtml(initialPause) : ""
-  const initialCockpitHtml = renderCockpitInnerHtml(initialCockpitEntries)
+  const initialCockpitHtml = renderCockpitInnerHtml(initialCockpitEntries, { embedPane })
   return `<!doctype html>
-<html lang="en">
+<html lang="en"${embedPane ? ' data-embed="pane"' : ""}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -49,7 +51,7 @@ ${PAGE_STYLES}
         </span>
         <span class="sr-only">wotter</span>
       </h1>
-      <span id="meta" class="lc-small-print lc-mono wot-meta" aria-live="polite">Loading status...</span>
+      <span id="meta" class="lc-small-print lc-mono wot-meta lc-pane-hide" aria-live="polite">Loading status...</span>
     </div>
     <div class="controls">
       <div class="cockpit-switch-anchor">
@@ -65,6 +67,7 @@ ${PAGE_STYLES}
           <nav id="cockpit-links" class="lc-row-list cockpit-switch-list" aria-label="Live Cmoniq cockpits"></nav>
         </div>
       </div>
+      <a id="open-full-link" class="lc-button lc-button-small lc-pane-only" href="/" target="_blank" rel="noopener noreferrer">Open full</a>
       <button id="refresh-btn" class="lc-button" type="button" title="Refresh live status (r)">Refresh</button>
       ${THEME_TOGGLE_HTML}
     </div>
@@ -79,16 +82,21 @@ ${PAGE_STYLES}
       <button id="retry-btn" class="lc-button lc-button-small" type="button">Retry</button>
     </section>
 
-    <div class="wot-overview-band">
+    <section id="loading-state" class="lc-loading" role="status" aria-live="polite">
+      <span class="lc-loading-icon" aria-hidden="true"></span>
+      <span id="loading-label" class="lc-loading-label">Loading live target status…</span>
+    </section>
+
+    <div id="overview-band" class="wot-overview-band" hidden>
       <section id="overview-strip" class="lc-summary-strip" aria-label="Quick overview" hidden></section>
       <section id="taskybara-pause" class="${pauseClass}" data-state="${pauseState}" aria-label="taskybara batch pause">${initialPauseHtml}</section>
     </div>
 
     <section id="attention-section" class="wot-attention-section" aria-label="Targets needing attention" hidden></section>
 
-    <section id="cockpit" class="lc-panel wot-launcher" aria-labelledby="cockpit-heading">${initialCockpitHtml}</section>
+    <section id="cockpit" class="lc-panel wot-launcher" aria-labelledby="cockpit-heading" hidden>${initialCockpitHtml}</section>
 
-    <section id="inventory-section" class="wot-inventory" aria-label="Healthy inventory"></section>
+    <section id="inventory-section" class="wot-inventory" aria-label="Healthy inventory" hidden></section>
   </main>
 
   <div id="detail-backdrop" class="lc-drawer-backdrop" hidden></div>

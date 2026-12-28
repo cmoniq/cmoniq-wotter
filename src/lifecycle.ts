@@ -170,6 +170,7 @@ export function runWotterInit(options: WotterInitOptions): WotterInitResult {
 
   const deckFolder = options.deckFolder ?? wotterDeckFolder()
   upsertCmoniqToolEntry(registryPath, WOTTER_TOOL, {
+    ...{ serviceOwner: { kind: "tool" }, ...readCmoniqToolsRegistry(registryPath).tools[WOTTER_TOOL] },
     package: WOTTER_PACKAGE,
     ...(deckFolder ? { rizzdeck: deckFolder } : {}),
     configFiles: [options.configPath],

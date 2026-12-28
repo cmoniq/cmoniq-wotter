@@ -7,8 +7,7 @@
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { homeDir } from "@cmoniq/cmoniq-config"
-import { defaultPendingRefreshPath, defaultStateDir } from "./config.js"
+import { defaultStateDir } from "./config.js"
 import {
   computePlanHash,
   hashFileOrNull,
@@ -18,12 +17,11 @@ import {
   type PlanAction,
   type PlanStepKind,
 } from "./control-plane-types.js"
-import { defaultCommandRunner, startDetachedProcess, type CommandRunner, type DetachedStarter } from "./exec.js"
+import { defaultCommandRunner, type CommandRunner, type DetachedStarter } from "./exec.js"
 import { formatRefusal } from "./refusal.js"
+import { startPlannedService } from "./start-planned-service.js"
 import { acquireSingleFlightLock } from "./state-lock.js"
 import type { ServiceHealthCheck } from "./types.js"
-import { updateServiceTarget } from "./update-service.js"
-import { defaultDaemonHealthCheck } from "./user-config.js"
 
 export { runControlPlaneToggle, type ToggleResult } from "./control-plane-toggle.js"
 
@@ -87,63 +85,6 @@ export interface ApplyDeps {
   readonly startDetached?: DetachedStarter
   /** Where a tool's service answers; `null` when it has no health address. */
   readonly serviceHealthCheck?: (tool: string, env: NodeJS.ProcessEnv) => ServiceHealthCheck | null
-}
-
-/** A service loads its playbook or its rules before it answers, so its first answer may take some seconds. */
-const SERVICE_START_TIMEOUT_MS = 10_000
-
-/** Bring the service of one `start-daemon` step up and wait until it answers at its health address. */
-async function startPlannedService(
-  step: ControlPlaneStep,
-  deps: ApplyDeps,
-  runner: CommandRunner,
-  env: NodeJS.ProcessEnv,
-): Promise<{ readonly result: StepExecutionResult; readonly nextSteps: readonly string[] }> {
-  const healthCheck = (deps.serviceHealthCheck ?? defaultDaemonHealthCheck)(step.tool, env)
-  const startDetached = deps.startDetached ?? startDetachedProcess
-  let started: string | null = null
-  const outcome = await updateServiceTarget(
-    {
-      name: step.tool,
-      kind: "service",
-      detached: true,
-      refreshCommand: step.command,
-      dependsOn: [],
-      ...(healthCheck ? { healthCheck: { ...healthCheck, timeoutMs: SERVICE_START_TIMEOUT_MS } } : {}),
-    },
-    null,
-    { repoRoot: homeDir(env), pendingRefreshFile: defaultPendingRefreshPath(env), pollIntervalSeconds: 0, uiPort: 0, stateDir: defaultStateDir(env), targets: [] },
-    runner,
-    { env },
-    undefined,
-    null,
-    {
-      // Only a service that still holds the replaced version is restarted.
-      alreadyApplied: step.replacesVersion !== undefined,
-      startDetached: async (command, startEnv) => {
-        const res = await startDetached(command, startEnv)
-        if (res.ok) started = res.detail
-        return res
-      },
-    },
-  )
-  const ok = outcome.status === "updated"
-  const keepsOldVersion = ok && started === null && step.replacesVersion !== undefined
-  return {
-    result: {
-      kind: step.kind,
-      tool: step.tool,
-      command: step.command,
-      ok,
-      exitCode: ok ? 0 : 1,
-      detail: ok ? (started ?? "already running") : outcome.reason,
-    },
-    nextSteps: keepsOldVersion
-      ? [
-          `${step.tool} still runs version ${step.replacesVersion}, because a stop would cut off the sessions that use it now. Stop "${step.command.join(" ")}" and start it again when no session needs it.`,
-        ]
-      : [],
-  }
 }
 
 function validateSafePlanId(planId: string): boolean {

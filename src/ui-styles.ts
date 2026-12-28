@@ -10,6 +10,7 @@ body { margin: 0; min-height: 100vh; }
 .wot-brand-title { margin: 0; }
 .wot-meta { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .controls { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+#refresh-btn { min-width: 96px; justify-content: center; }
 
 .wot-overview-band { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2) var(--space-3); }
 .wot-overview-band > .lc-summary-strip { flex: 1 1 680px; }
@@ -79,12 +80,13 @@ body { margin: 0; min-height: 100vh; }
   .wot-local-grid,
   .wot-online-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 880px) {
+@media (pointer: coarse) {
   .controls .lc-button, .wot-launch-btn, .lc-decision-answers .lc-button, .lc-decision-answers .lc-docs-link, .lc-disclosure summary, .wot-inv-row { min-height: 44px; min-width: 44px; }
 }
 @media (max-width: 720px) {
   .shell { padding: var(--space-3) var(--space-3) var(--space-6); }
   .wot-topbar { flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+  .wot-brand { flex: 1 0 100%; flex-direction: column; align-items: flex-start; gap: 4px; }
   .wot-meta { white-space: normal; }
   .controls { flex-wrap: wrap; }
 }

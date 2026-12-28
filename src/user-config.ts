@@ -12,6 +12,7 @@ import {
   cmoniqToolsPath,
   homeDir,
   readCmoniqToolsRegistry,
+  supervisorCommand,
   type CmoniqToolEntry,
   type CmoniqToolsRegistry,
 } from "@cmoniq/cmoniq-config"
@@ -196,6 +197,8 @@ function buildUserModeConfigFromRegistry(
 
     if (spec.hasDaemon && spec.daemonCommand) {
       const healthCheck = defaultDaemonHealthCheck(toolName, env)
+      const owner = entry.serviceOwner ?? { kind: "tool" as const }
+      const restartCommand = supervisorCommand(owner, "restart")
       const uiUrl = typeof entry.uiUrl === "string" && entry.uiUrl.length > 0 ? entry.uiUrl : undefined
       const uiLabel = typeof entry.uiLabel === "string" && entry.uiLabel.length > 0 ? entry.uiLabel : undefined
       targets.push({
@@ -203,7 +206,8 @@ function buildUserModeConfigFromRegistry(
         kind: "service",
         required: true,
         detached: true,
-        refreshCommand: spec.daemonCommand.trim().split(/\s+/),
+        refreshCommand: supervisorCommand(owner, "start") ?? spec.daemonCommand.trim().split(/\s+/),
+        ...(restartCommand ? { restartCommand } : {}),
         ...(healthCheck ? { healthCheck } : {}),
         ...(uiUrl ? { uiUrl } : {}),
         ...(uiLabel ? { uiLabel } : {}),

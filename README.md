@@ -34,7 +34,7 @@
 
 <!-- generated: public-kit.readme-glance -->
 - **Why** — Zero-config User Mode · Explicit plan-and-apply safety · 5-tool stdio MCP control plane · Workstation Mode & read-only Service Cockpit → [more](#why-wotter)
-- **Better with** — <img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" /> rattorney · <img src="./assets/companions/rizzstructions.svg" alt="" width="20" height="20" align="absmiddle" /> rizzstructions · <img src="./assets/companions/reqcoon.svg" alt="" width="20" height="20" align="absmiddle" /> reqcoon → [gains](#better-with-cmoniq)
+- **Better with** — <img src="./assets/companions/reqcoon.svg" alt="" width="20" height="20" align="absmiddle" /> reqcoon → [gains](#better-with-cmoniq)
 - **Start** — `npm install -g @cmoniq/cmoniq-wotter` then `wotter init --yes` → [Get Started](#get-started)
 - **Surface** — `wotter discover` · `wotter plan` · `wotter apply` · `wotter install` · `wotter toggle` · `wotter mcp` · `wotter status` · `wotter update` · `wotter serve` · `wotter init` / `doctor` / `check` / `uninstall` → [Interface Surface](#interface-surface)
 <!-- /generated -->
@@ -56,46 +56,31 @@ WITH wotter (or cmoniq) — one auditable control plane for every Cmoniq pack an
 
 - **Zero-config User Mode** — run `wotter` (or `cmoniq`) on Linux, macOS, or Windows without writing a config file; targets are derived automatically from `~/.config/cmoniq/cmoniq-tools.json` and the bundled Cmoniq pack catalog.
 - **Explicit plan-and-apply safety** — `wotter plan` validates every target against the bundled `@cmoniq/cmoniq-*` allowlist, records a SHA-256 baseline of pre-existing editor settings, and persists a 15-minute TTL plan with a checksum (`planHash`) before `wotter apply` touches disk. The plan names every package version, every settings file a tool changes by design, and the commands that undo it.
-- **5-tool stdio MCP control plane** — `wotter mcp` (`io.github.cmoniq/wotter`) gives Claude Code, OpenCode, Antigravity, and Codex read-only discovery/status plus explicit two-step `wotter_plan` -> `wotter_apply` approval without exposing destructive `--purge` or `--force` flags.
+- **5-tool stdio MCP control plane** — `wotter mcp` (`io.github.cmoniq/wotter`) gives Claude Code, OpenCode, Antigravity, and Codex read-only discovery/status plus a two-step `wotter_plan` -> `wotter_apply` flow under the approval you gave when you installed `wotter`, without exposing destructive `--purge` or `--force` flags.
 - **Workstation Mode & read-only Service Cockpit** — add a declarative `~/.config/wotter/config.json` to build local repositories, sync IDE plugin slots, supervise services with busy-work deferral, inspect stale MCP servers, and view every status in the strictly read-only loopback Web UI (`wotter serve`).
+
+## Do You Need wotter?
+
+No. `wotter` installs, updates and removes Cmoniq tools together and shows you what is out of step. Every tool also installs and runs without it, and no tool needs `wotter` afterwards.
+
+| Step | With `wotter` | Without `wotter` |
+|---|---|---|
+| Install | `wotter plan install core`, then `wotter apply` | `npm install -g` and `<tool> init --yes` for each tool, or a [setup prompt](https://cmoniq.eu/install/) for your agent |
+| Update | `wotter plan update`, then `wotter apply` | `npm install -g <package>@latest`, `<tool> update` where the tool has it, and a restart of its service |
+| See what is out of date | `wotter status --check-updates` | `npm outdated -g` |
+| Remove | `wotter uninstall <tool> --yes` | `<tool> uninstall`, then `npm uninstall -g <package>` |
+
+[What an install may do](docs/quickstart.md#what-an-install-may-do) lists what you approve when you install `wotter`.
 
 <!-- generated: public-kit.readme-companions -->
 ## Better with Cmoniq
 
-wotter runs on its own. Each tool below adds a gain when it runs next to it.
+wotter works alone. Each tool below adds a gain when used together with wotter.
 
 <details>
-<summary><img src="./assets/companions/rattorney.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ rattorney</strong> — Install, update, toggle, and verify rattorney alongside its pack companions through one auditable plan-and-apply flow.</summary>
+<summary><img src="./assets/companions/reqcoon.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ reqcoon</strong> — See which recorded version each of your builds belongs to, and whether each build matches your code.</summary>
 
-wotter installs and updates @cmoniq/cmoniq-rattorney via allowlisted pack plans, runs rattorney init --yes and doctor verification, wires optional MCP config on demand, and tracks stale rattorney MCP processes in Workstation Mode.
-
-```bash
-wotter plan install core
-wotter apply <planId> --hash <planHash>
-```
-
-→ [github.com/cmoniq/cmoniq-rattorney](https://github.com/cmoniq/cmoniq-rattorney)
-
-</details>
-
-<details>
-<summary><img src="./assets/companions/rizzstructions.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ rizzstructions</strong> — Adopt installed Cmoniq tools under rizzstructions automatically and serve the use-wotter skill as a compiled rizzplay.</summary>
-
-When installing a pack that includes rizzstructions, wotter runs rizzstructions adopt for each companion rizzdeck tool, keeps its daemon healthy, and forwards stale MCP-server notifications so agents are nudged to restart outdated IDE servers.
-
-```bash
-wotter plan install core
-wotter apply <planId> --hash <planHash>
-```
-
-→ [github.com/cmoniq/cmoniq-rizzstructions](https://github.com/cmoniq/cmoniq-rizzstructions)
-
-</details>
-
-<details>
-<summary><img src="./assets/companions/reqcoon.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ reqcoon</strong> — Inspect recorded reqcoon system version IDs and checkout alignment directly in wotter status --versions.</summary>
-
-Passing --versions to wotter status reads reqcoon report --json under an 8-second timeout and annotates matching package builds, package-backed services, and standalone decks with their system version ID, optional name, and HEAD alignment without affecting update decisions.
+With `--versions`, wotter asks reqcoon for the recorded versions and shows the matching version next to each build. The answer never changes what wotter updates.
 
 ```bash
 wotter plan install alignment
@@ -105,6 +90,11 @@ wotter apply <planId> --hash <planHash>
 → [github.com/cmoniq/cmoniq-reqcoon](https://github.com/cmoniq/cmoniq-reqcoon)
 
 </details>
+
+**Shared with other Cmoniq tools:**
+
+- **A guide for your agent** (rizzstructions): Your agent gets the guide to the tool when the work calls for the tool. You install no extra skill.
+- **Details of a run** (tracehound): Hunt down the details of a run of the tool: logged steps, warnings and refusals, in order.
 
 <sub>All Cmoniq tools: <a href="https://cmoniq.eu">cmoniq.eu</a></sub>
 <!-- /generated -->

@@ -225,10 +225,11 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
       return
     }
     if (urlPath === "/") {
+      const embedPane = parsedUrl.searchParams.get("embed") === "pane"
       const htmlPage =
         req.method === "HEAD"
           ? ""
-          : renderStatusPage(tokenCss, readTaskybaraPauseSnapshot(env), formatSsrEntries())
+          : renderStatusPage(tokenCss, readTaskybaraPauseSnapshot(env), formatSsrEntries(), { embedPane })
       sendResponse(res, 200, "text/html; charset=utf-8", htmlPage)
       return
     }

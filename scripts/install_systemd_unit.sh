@@ -3,10 +3,11 @@
 #
 # Usage:
 #   install_systemd_unit.sh [--config <path>] [--unit <name>] [--entry <path>]
-#                            [--node <path>] [--no-start] [--print-unit] [--help]
+#                            [--node <path>] [--no-start] [--print-unit] [--remove] [--help]
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${script_dir}/../../lib/service_unit_owner.sh"
 repo_root="$(cd "${script_dir}/../../.." && pwd)"
 tool_root="${repo_root}/08_devOps_projects/wotter"
 
@@ -16,16 +17,17 @@ entry_path="${tool_root}/dist/src/cli.js"
 node_path="$(command -v node)"
 start_it="yes"
 print_it="no"
+remove_it="no"
 
 usage() {
 	printf 'Usage:\n'
 	printf '  install_systemd_unit.sh [--config <path>] [--unit <name>] [--entry <path>]\n'
-	printf '                           [--node <path>] [--no-start] [--print-unit] [--help]\n'
+	printf '                           [--node <path>] [--no-start] [--print-unit] [--remove] [--help]\n'
 }
 
 refuse_unknown_argument() {
 	printf 'REFUSED: install_systemd_unit.sh does not know the argument "%s".\n' "$1" >&2
-	printf 'The known arguments are: --config <path>, --unit <name>, --entry <path>, --node <path>, --no-start, --print-unit, --help\n' >&2
+	printf 'The known arguments are: --config <path>, --unit <name>, --entry <path>, --node <path>, --no-start, --print-unit, --remove, --help\n' >&2
 	printf 'The way out:\n' >&2
 	printf '  install_systemd_unit.sh --help\n' >&2
 	exit 2
@@ -46,6 +48,7 @@ while [[ $# -gt 0 ]]; do
 	--node) [[ $# -ge 2 ]] || refuse_missing_value "$1"; node_path="$2"; shift 2 ;;
 	--no-start) start_it="no"; shift ;;
 	--print-unit) print_it="yes"; shift ;;
+	--remove) remove_it="yes"; shift ;;
 	--help) usage; exit 0 ;;
 	*) refuse_unknown_argument "$1" ;;
 	esac
@@ -56,6 +59,11 @@ if [[ ! -f "${entry_path}" ]]; then
 	printf 'The way out:\n' >&2
 	printf '  cd %s && npm run build\n' "${tool_root}" >&2
 	exit 1
+fi
+
+if [[ "${remove_it}" == "yes" ]]; then
+	remove_service_unit "${node_path}" wotter "${unit_name}"
+	exit 0
 fi
 
 unit_text="$(
@@ -96,6 +104,7 @@ if [[ -f "${ui_server_entry}" ]]; then
 fi
 
 systemctl --user daemon-reload
+record_unit_as_owner "${node_path}" wotter "${unit_name}"
 
 if [[ "${start_it}" == "yes" ]]; then
 	systemctl --user enable --now "${unit_name}.service"

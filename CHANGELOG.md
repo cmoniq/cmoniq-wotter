@@ -2,6 +2,30 @@
 
 All notable changes to `@cmoniq/cmoniq-wotter` are documented in this file.
 
+## 0.4.0 - 2026-12-28
+
+### Added
+
+- MCP and command line results carry a link (`uiLink`) to each target that needs attention. The web page opens that target from its address and has a compact view for IDE panes (`?embed=pane`).
+
+### Changed
+
+- `wotter` starts a service through the owner that the tools registry names. A service that a systemd user unit runs is started with `systemctl`, and the plan shows that command.
+- `wotter init` keeps the recorded owner and page address of wotter, and `wotter serve` restarts itself through the recorded unit.
+- A service target with a `unit` can name its `tool`. The unit in the tools registry then takes precedence.
+- The open steps after an install of squirrelevant say that a new Claude Code session starts its service after a restart, and that every other IDE needs `squirrelevant serve` first.
+- The description of the `wotter_apply` tool says that the approval was given when wotter was installed and its MCP server connected, and asks the agent to report every change and open step.
+- The web page clears old content as soon as it loads something new, and the layout no longer jumps.
+
+### Fixed
+
+- On Windows, `wotter` starts `npm` and the tools, which are `.cmd` files there. Before, it could not plan an install or an update, could not uninstall, and reported installed tools as missing.
+
+### Documentation
+
+- List what an install may do, so that you can decide before you install.
+- Say that wotter is optional, and show each step with and without it.
+
 ## 0.3.0 - 2026-12-28
 
 ### Fixed

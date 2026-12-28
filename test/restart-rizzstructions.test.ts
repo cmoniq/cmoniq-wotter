@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { delimiter, join, resolve } from "node:path"
 import { afterEach, describe, it } from "node:test"
 import { pathToFileURL } from "node:url"
 
@@ -201,6 +201,35 @@ describe("restart_rizzstructions.mjs lock-first restart", () => {
     const health = (await (await fetch(`${started.url}/healthz`)).json()) as { ok: boolean; build: string }
     assert.equal(health.ok, true)
     assert.equal(health.build, "333333333333")
+  })
+
+  it("TST-RZL-015: asks the recorded unit to restart and starts no process of its own", async () => {
+    const dir = makeTempDir()
+    const repoRoot = join(dir, "repo")
+    const distDir = join(repoRoot, "08_devOps_projects", "rizzstructions", "dist")
+    const stateDir = join(dir, "state")
+    const calls = join(dir, "systemctl.log")
+    const cliFile = writeMockBuild(distDir, "555555555555")
+    writeFileSync(join(distDir, "current"), "555555555555\n")
+    // The stand-in for systemd starts the service itself, as the unit would.
+    writeFileSync(join(dir, "systemctl"), `#!/bin/sh\necho "$*" >>"${calls}"\n"${process.execPath}" "${cliFile}" serve >/dev/null 2>&1 &\n`)
+    chmodSync(join(dir, "systemctl"), 0o755)
+    const toolsFile = join(dir, "cmoniq-tools.json")
+    writeFileSync(toolsFile, JSON.stringify({ version: 1, tools: { rizzstructions: { package: "p", serviceOwner: { kind: "systemd-user", unit: "rizz.service" } } } }))
+    const env = {
+      ...process.env,
+      PATH: `${dir}${delimiter}${process.env.PATH ?? ""}`,
+      CMONIQ_TOOLS_FILE: toolsFile,
+      RIZZSTRUCTIONS_STATE_DIR: stateDir,
+      SQUIRRELEVANT_ENDPOINT: "http://127.0.0.1:8792",
+    }
+    const scriptPath = resolve(import.meta.dirname, "../../scripts/restart_rizzstructions.mjs")
+    const mod = (await import(pathToFileURL(scriptPath).href)) as {
+      restartRizzstructions: (opts: { repoRoot: string; env: NodeJS.ProcessEnv }) => Promise<{ url: string; pid: number }>
+    }
+    const restarted = await mod.restartRizzstructions({ repoRoot, env })
+    spawnedPids.push(restarted.pid)
+    assert.equal(readFileSync(calls, "utf8"), "--user restart rizz.service\n")
   })
 
   it("fails promptly and releases service.start.lock when the spawned CLI exits early", async () => {

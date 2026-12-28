@@ -277,15 +277,17 @@ export const CLIENT_SECTIONS_SCRIPT = `
     detailBackdrop.hidden = false;
     detailDrawer.setAttribute("data-open", "true");
     detailDrawer.setAttribute("aria-hidden", "false");
+    if (typeof syncTargetHash === "function") syncTargetHash(item.name);
     if (detailCloseBtn) detailCloseBtn.focus();
   }
 
-  function closeDetailDrawer() {
+  function closeDetailDrawer(fromHash) {
     if (!detailDrawer || !detailBackdrop) return;
     activeDrawerTargetName = null;
     detailBackdrop.hidden = true;
     detailDrawer.setAttribute("data-open", "false");
     detailDrawer.setAttribute("aria-hidden", "true");
+    if (!fromHash && typeof syncTargetHash === "function") syncTargetHash(null);
     if (lastDrawerTrigger && typeof lastDrawerTrigger.focus === "function") lastDrawerTrigger.focus();
     lastDrawerTrigger = null;
   }

@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs"
 import { setTimeout as delay } from "node:timers/promises"
+import { cmoniqToolsPath, readCmoniqServiceOwner } from "@cmoniq/cmoniq-config"
 import type { Logger } from "@cmoniq/cmoniq-logging"
 import { loadedBuildOf } from "./build-identity.js"
 import { defaultCommandRunner } from "./exec.js"
+import { WOTTER_TOOL } from "./lifecycle.js"
 import { updateTargets, type UpdateOptions, type UpdateSummary } from "./update-targets.js"
 import { DEFAULT_PROXY_PORT } from "./ui-proxy.js"
 import { startStatusUiServer, type StatusUiOptions, type StatusUiServer } from "./ui-server.js"
@@ -32,16 +34,30 @@ async function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
   }
 }
 
-function isRunningUnderWotterService(): boolean {
+/** The unit that runs wotter when the tools registry names no other one. */
+const DEFAULT_UNIT = "wotter.service"
+
+/** The unit that runs this service: the recorded service owner, else the default unit (SRQ-RZL-015). */
+export function readOwnUnit(env: NodeJS.ProcessEnv = process.env): string {
   try {
-    return /\/wotter\.service\b/.test(readFileSync("/proc/self/cgroup", "utf8"))
+    const owner = readCmoniqServiceOwner(cmoniqToolsPath(env), WOTTER_TOOL)
+    return owner.kind === "systemd-user" ? owner.unit : DEFAULT_UNIT
+  } catch {
+    // A registry that cannot be read must not stop the update loop.
+    return DEFAULT_UNIT
+  }
+}
+
+function isRunningUnderOwnUnit(): boolean {
+  try {
+    return readFileSync("/proc/self/cgroup", "utf8").split(/[/\n]/).includes(readOwnUnit())
   } catch {
     return false
   }
 }
 
 function defaultCheckSelfReplaced(): boolean {
-  if (!isRunningUnderWotterService()) return false
+  if (!isRunningUnderOwnUnit()) return false
   return loadedBuildOf(process.pid)?.replacedAfterStart === true
 }
 
@@ -53,7 +69,7 @@ async function defaultTriggerSelfRestart(logger: Logger): Promise<void> {
     "systemctl",
     "--user",
     "restart",
-    "wotter.service",
+    readOwnUnit(),
   ])
   if (res.exitCode !== 0) {
     logger.warn("failed to schedule wotter.service self-restart", {

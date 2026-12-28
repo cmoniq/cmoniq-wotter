@@ -25,6 +25,7 @@ import {
   WOTTER_MCP_TOOLS_BY_NAME,
 } from "./mcp-tools.js"
 import { discoverCmoniq, loadBundledCatalog, type BundledCatalog } from "./user-catalog.js"
+import { attachWotterTargetUiLinks } from "./ui-link.js"
 import { resolveWotterConfig } from "./user-config.js"
 
 export const JSONRPC_VERSION = "2.0"
@@ -152,7 +153,7 @@ async function dispatchToolCall(
     return toolOk({
       mode: resolved.config.mode ?? "user",
       uiUrl: resolved.config.uiPort > 0 ? `http://127.0.0.1:${resolved.config.uiPort}/` : null,
-      targets,
+      targets: attachWotterTargetUiLinks(targets, env),
       ...(doctor ? { doctor } : {}),
     })
   }

@@ -1,4 +1,4 @@
-import { isPlainObject } from "@cmoniq/cmoniq-config"
+import { CMONIQ_SERVICE_OWNER_FIELDS, isPlainObject } from "@cmoniq/cmoniq-config"
 import { formatRefusal } from "./refusal.js"
 import type { ServiceBusyCheck, ServiceHealthCheck, ServiceTarget } from "./types.js"
 
@@ -239,6 +239,12 @@ export function invalidServiceProbe(target: ServiceTarget, path: string): string
     received,
     wayOut,
   })
+  if (target.tool && !target.unit) {
+    return refuse(target.tool, 'Use "tool" only with "unit".')
+  }
+  if (target.ownerField !== undefined && (!target.tool || !CMONIQ_SERVICE_OWNER_FIELDS.includes(target.ownerField))) {
+    return refuse(target.ownerField, `Set "ownerField" together with "tool" to ${CMONIQ_SERVICE_OWNER_FIELDS.join(" or ")}.`)
+  }
   const busy = target.busyCheck
   if (busy) {
     const jsonFieldCount = Number(Boolean(busy.jsonEmptyArrayField)) + Number(Boolean(busy.jsonEmptyObjectField))

@@ -10,6 +10,7 @@ import {
 } from "./exec.js"
 import { servicePid } from "./inspect-service.js"
 import type { InspectDeps } from "./inspect-targets.js"
+import { resolveRecordedUnit } from "./resolve-recorded-unit.js"
 import { clearDeferredService, isProcessAlive, recordDeferredService } from "./state-lock.js"
 import type { ServiceTarget, WotterConfig } from "./types.js"
 
@@ -22,6 +23,8 @@ export interface ServiceUpdateOutcome {
   readonly reason: string
   /** True when the one-shot fallback restart command ran during this update attempt. */
   readonly fallbackRestarted?: boolean
+  /** True when the supervisor of the service restarted it. */
+  readonly restartedBySupervisor?: boolean
 }
 
 /** Optional runtime controls for updating a single service target. */
@@ -162,7 +165,7 @@ async function checkServiceBusy(
 
 /** Refresh a service target (systemd restart or command reload), verify health and loaded build identity. */
 export async function updateServiceTarget(
-  target: ServiceTarget,
+  configured: ServiceTarget,
   desiredIdentity: string | null,
   config: WotterConfig,
   runner: CommandRunner,
@@ -171,6 +174,8 @@ export async function updateServiceTarget(
   expectedBuild: string | null = desiredIdentity,
   options: ServiceUpdateOptions = {},
 ): Promise<ServiceUpdateOutcome> {
+  const { target, refusal } = resolveRecordedUnit(configured, inspectDeps.env ?? process.env)
+  if (refusal) return { status: "failed", observed: null, reason: refusal }
   const readUnitPid = inspectDeps.readUnitPid ?? readSystemdUnitPid
   const readLoadedBuild = inspectDeps.readLoadedBuild ?? loadedBuildOf
 
@@ -200,6 +205,7 @@ export async function updateServiceTarget(
     }
   }
 
+  let restartedBySupervisor = false
   let pidBefore = 0
   if (target.unit) {
     pidBefore = unitBefore?.active ? unitBefore.pid : 0
@@ -226,13 +232,23 @@ export async function updateServiceTarget(
         try {
           const parsed = JSON.parse(readFileSync(target.healthCheck.serviceAddressFile, "utf8")) as { pid?: unknown }
           if (typeof parsed.pid === "number" && parsed.pid > 0 && parsed.pid !== process.pid && isProcessAlive(parsed.pid)) {
-            try { process.kill(parsed.pid, "SIGTERM") } catch { /* exited */ }
-            const stopDeadline = Date.now() + 3000
-            while (isProcessAlive(parsed.pid) && Date.now() < stopDeadline) await delay(50)
-            shouldStart = !isProcessAlive(parsed.pid)
+            restartedBySupervisor = target.restartCommand !== undefined
+            if (!restartedBySupervisor) {
+              try { process.kill(parsed.pid, "SIGTERM") } catch { /* exited */ }
+              const stopDeadline = Date.now() + 3000
+              while (isProcessAlive(parsed.pid) && Date.now() < stopDeadline) await delay(50)
+              shouldStart = !isProcessAlive(parsed.pid)
+            }
           }
         } catch {
           /* ignore unreadable address file */
+        }
+      }
+      if (restartedBySupervisor && target.restartCommand) {
+        const restartRes = await runner.run(target.restartCommand, { cwd: config.repoRoot })
+        if (restartRes.exitCode !== 0) {
+          const detail = (restartRes.stderr || restartRes.stdout).trim().slice(0, 300)
+          return { status: "failed", observed: null, reason: `${target.restartCommand.join(" ")} failed: ${detail}` }
         }
       }
       if (shouldStart) {
@@ -331,6 +347,7 @@ export async function updateServiceTarget(
   return {
     status: "updated",
     observed: desiredIdentity,
+    ...(restartedBySupervisor ? { restartedBySupervisor } : {}),
     reason: recoveredViaFallbackRestart
       ? `restarted idle service "${target.name}" after post-refresh health check failure`
       : `refreshed service "${target.name}"`,
