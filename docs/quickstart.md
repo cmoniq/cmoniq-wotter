@@ -95,9 +95,16 @@ wotter apply <planId> --hash <planHash>
 wotter toggle disable --ide codex rattorney
 wotter toggle enable --ide codex rattorney
 
-# Run the read-only loopback Service Cockpit Web UI on http://127.0.0.1:4176/
+# Run the read-only loopback Service Cockpit Web UI and built-in *.localhost pretty-URL router
+# Serves http://wotter.localhost/ (plus http://<tool>.localhost/) on port 80 when permitted,
+# or http://<tool>.localhost:4176/ with zero sudo or /etc/hosts edits
 wotter serve
 ```
+
+> **Tip (Linux zero-port `http://<tool>.localhost/`):** `wotter` routes `*.localhost` on port `4176` out of the box with no admin privileges. To unlock port-free `http://wotter.localhost/`, `http://reqcoon.localhost/`, and `http://rattorney.localhost/` permanently across Node upgrades, allow unprivileged processes to bind port 80 once:
+> ```bash
+> echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/99-cmoniq-localhost-port80.conf && sudo sysctl --system
+> ```
 
 ---
 

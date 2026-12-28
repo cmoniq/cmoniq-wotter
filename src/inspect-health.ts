@@ -132,25 +132,51 @@ export function recordHealthCheckObservation(
   probed: TargetSnapshot,
   lastLogged: Record<string, TargetLogState>,
   logger?: Logger,
+  options: { readonly degradeThreshold?: number } = {},
 ): { readonly result: TargetUpdateResult; readonly loggableChange: number } {
-  const prevStatus = lastLogged[probed.name]?.status
+  const prev = lastLogged[probed.name]
+  const prevStatus = prev?.status
+  const threshold = Math.max(1, Math.trunc(options.degradeThreshold ?? 1))
   let loggableChange = 0
-  if (probed.status === "failed" && prevStatus !== "failed") {
-    loggableChange = 1
-    logger?.error("wotter health-check target became unhealthy", {
-      event: "wotter.health.degraded",
-      target: probed.name,
-      reason: probed.reason,
-    })
-  } else if (probed.status === "current" && prevStatus === "failed") {
-    loggableChange = 1
-    logger?.info("wotter health-check target recovered", {
-      event: "wotter.health.recovered",
-      target: probed.name,
-      reason: probed.reason,
-    })
+  if (probed.status === "failed") {
+    const consecutiveFailures = (prev?.consecutiveFailures ?? 0) + 1
+    if (prevStatus === "failed") {
+      lastLogged[probed.name] = {
+        status: "failed",
+        desiredIdentity: probed.desiredIdentity,
+        consecutiveFailures,
+      }
+    } else if (consecutiveFailures >= threshold) {
+      loggableChange = 1
+      logger?.error("wotter health-check target became unhealthy", {
+        event: "wotter.health.degraded",
+        target: probed.name,
+        reason: probed.reason,
+      })
+      lastLogged[probed.name] = {
+        status: "failed",
+        desiredIdentity: probed.desiredIdentity,
+        consecutiveFailures,
+      }
+    } else {
+      // Hysteresis: suppress one-shot transient blips until consecutive failures reach threshold.
+      lastLogged[probed.name] = {
+        status: prevStatus ?? "current",
+        desiredIdentity: probed.desiredIdentity,
+        consecutiveFailures,
+      }
+    }
+  } else {
+    if (probed.status === "current" && prevStatus === "failed") {
+      loggableChange = 1
+      logger?.info("wotter health-check target recovered", {
+        event: "wotter.health.recovered",
+        target: probed.name,
+        reason: probed.reason,
+      })
+    }
+    lastLogged[probed.name] = { status: probed.status, desiredIdentity: probed.desiredIdentity }
   }
-  lastLogged[probed.name] = { status: probed.status, desiredIdentity: probed.desiredIdentity }
   return {
     loggableChange,
     result: {

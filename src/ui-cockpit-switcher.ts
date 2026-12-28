@@ -197,6 +197,11 @@ export const COCKPIT_SWITCHER_SCRIPT = `
       else openCockpitsPalette();
       return;
     }
+    if (!evt.ctrlKey && !evt.metaKey && !evt.altKey && evt.key === "/" && !isEditableTarget(evt.target) && !(cockpitsDialogEl && cockpitsDialogEl.open)) {
+      evt.preventDefault();
+      openCockpitsPalette();
+      return;
+    }
     if (evt.key === "Escape" && cockpitsPopoverEl && !cockpitsPopoverEl.hidden) {
       evt.preventDefault();
       closeCockpitsPopover();

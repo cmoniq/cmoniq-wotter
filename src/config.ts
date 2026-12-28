@@ -25,6 +25,7 @@ export const CONFIG_KEYS = [
   "repoRoot",
   "pollIntervalSeconds",
   "uiPort",
+  "proxyPort",
   "stateDir",
   "pendingRefreshFile",
   "targets",
@@ -292,50 +293,54 @@ export function loadConfig(
     pollIntervalSeconds = raw.pollIntervalSeconds as number
   }
 
+  const parsePort = (field: "uiPort" | "proxyPort", rawVal: unknown, hint: string): ParseResult<number> => {
+    if (!Number.isInteger(rawVal) || (rawVal as number) < 0 || (rawVal as number) > 65535) {
+      return {
+        ok: false,
+        reason: formatRefusal({
+          verdict: `REFUSED: "${field}" must be an integer between 0 and 65535.`,
+          received: rawVal,
+          wayOut: `Set "${field}" to ${hint} in ${configPath}.`,
+        }),
+      }
+    }
+    return { ok: true, value: rawVal as number }
+  }
+
   let uiPort = DEFAULT_UI_PORT
   if (raw.uiPort !== undefined) {
-    if (!Number.isInteger(raw.uiPort) || (raw.uiPort as number) < 0 || (raw.uiPort as number) > 65535) {
-      return {
-        ok: false,
-        reason: formatRefusal({
-          verdict: `REFUSED: "uiPort" must be an integer between 0 and 65535 (0 disables the Web UI).`,
-          received: raw.uiPort,
-          wayOut: `Set "uiPort" to a valid loopback port such as ${DEFAULT_UI_PORT} (or 0 to disable) in ${configPath}.`,
-        }),
-      }
-    }
-    uiPort = raw.uiPort as number
+    const parsedUiPort = parsePort("uiPort", raw.uiPort, `a valid loopback port such as ${DEFAULT_UI_PORT} (or 0 to disable)`)
+    if (!parsedUiPort.ok) return parsedUiPort
+    uiPort = parsedUiPort.value
   }
 
-  let stateDir = defaultStateDir(env)
-  if (raw.stateDir !== undefined) {
-    if (typeof raw.stateDir !== "string" || raw.stateDir.trim().length === 0) {
-      return {
-        ok: false,
-        reason: formatRefusal({
-          verdict: `REFUSED: "stateDir" must be a non-empty string.`,
-          received: raw.stateDir,
-          wayOut: `Set "stateDir" to a writable directory path (or omit it) in ${configPath}.`,
-        }),
-      }
-    }
-    stateDir = resolve(expandConfigString(raw.stateDir.trim(), vars))
+  let proxyPort: number | undefined
+  if (raw.proxyPort !== undefined) {
+    const parsedProxyPort = parsePort("proxyPort", raw.proxyPort, `80 (default), another loopback port, or 0 to disable`)
+    if (!parsedProxyPort.ok) return parsedProxyPort
+    proxyPort = parsedProxyPort.value
   }
 
-  let pendingRefreshFile = defaultPendingRefreshPath(env)
-  if (raw.pendingRefreshFile !== undefined) {
-    if (typeof raw.pendingRefreshFile !== "string" || raw.pendingRefreshFile.trim().length === 0) {
+  const parsePathField = (field: "stateDir" | "pendingRefreshFile", rawVal: unknown, fallback: string): ParseResult<string> => {
+    if (rawVal === undefined) return { ok: true, value: fallback }
+    if (typeof rawVal !== "string" || rawVal.trim().length === 0) {
       return {
         ok: false,
         reason: formatRefusal({
-          verdict: `REFUSED: "pendingRefreshFile" must be a non-empty string.`,
-          received: raw.pendingRefreshFile,
-          wayOut: `Set "pendingRefreshFile" to a file path (or omit it) in ${configPath}.`,
+          verdict: `REFUSED: "${field}" must be a non-empty string.`,
+          received: rawVal,
+          wayOut: `Set "${field}" to a valid path (or omit it) in ${configPath}.`,
         }),
       }
     }
-    pendingRefreshFile = resolve(expandConfigString(raw.pendingRefreshFile.trim(), vars))
+    return { ok: true, value: resolve(expandConfigString(rawVal.trim(), vars)) }
   }
+  const stateDirRes = parsePathField("stateDir", raw.stateDir, defaultStateDir(env))
+  if (!stateDirRes.ok) return stateDirRes
+  const stateDir = stateDirRes.value
+  const pendingRes = parsePathField("pendingRefreshFile", raw.pendingRefreshFile, defaultPendingRefreshPath(env))
+  if (!pendingRes.ok) return pendingRes
+  const pendingRefreshFile = pendingRes.value
 
   const rawTargetList = raw.targets === undefined && mode === "user" ? [] : raw.targets
   if (!Array.isArray(rawTargetList) || (rawTargetList.length === 0 && mode !== "user")) {
@@ -381,6 +386,7 @@ export function loadConfig(
       repoRoot: resolvedRepoRoot,
       pollIntervalSeconds,
       uiPort,
+      ...(proxyPort !== undefined ? { proxyPort } : {}),
       stateDir,
       pendingRefreshFile,
       targets: sorted.value,

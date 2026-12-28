@@ -65,7 +65,7 @@ ${PAGE_STYLES}
           <nav id="cockpit-links" class="lc-row-list cockpit-switch-list" aria-label="Live Cmoniq cockpits"></nav>
         </div>
       </div>
-      <button id="refresh-btn" class="lc-button" type="button">Refresh</button>
+      <button id="refresh-btn" class="lc-button" type="button" title="Refresh live status (r)">Refresh</button>
       ${THEME_TOGGLE_HTML}
     </div>
   </header>
@@ -79,14 +79,12 @@ ${PAGE_STYLES}
       <button id="retry-btn" class="lc-button lc-button-small" type="button">Retry</button>
     </section>
 
-    <section id="attention-bar" class="wot-attention-bar" aria-live="polite">
-      <p id="attention-text" class="lc-small-print wot-attention-text">Checking managed targets…</p>
+    <div class="wot-overview-band">
+      <section id="overview-strip" class="lc-summary-strip" aria-label="Quick overview" hidden></section>
       <section id="taskybara-pause" class="${pauseClass}" data-state="${pauseState}" aria-label="taskybara batch pause">${initialPauseHtml}</section>
-    </section>
+    </div>
 
-    <section id="overview-strip" class="lc-summary-strip" aria-label="Quick overview" hidden></section>
-
-    <section id="attention-section" class="lc-panel lc-attn-primary wot-attention-panel" aria-label="Targets needing attention" hidden></section>
+    <section id="attention-section" class="wot-attention-section" aria-label="Targets needing attention" hidden></section>
 
     <section id="cockpit" class="lc-panel wot-launcher" aria-labelledby="cockpit-heading">${initialCockpitHtml}</section>
 
@@ -127,7 +125,7 @@ ${PAGE_STYLES}
       <p id="cockpits-palette-empty" class="lc-small-print" hidden></p>
     </div>
     <div class="lc-dialog-foot">
-      <span class="lc-small-print"><kbd class="lc-kbd">↑↓</kbd> select · <kbd class="lc-kbd">↵</kbd> open in tab · <kbd class="lc-kbd">Esc</kbd> close</span>
+      <span class="lc-small-print"><kbd class="lc-kbd">↑↓</kbd> select · <kbd class="lc-kbd">↵</kbd> open · <kbd class="lc-kbd">/</kbd> jump · <kbd class="lc-kbd">r</kbd> refresh · <kbd class="lc-kbd">Esc</kbd> close</span>
     </div>
   </dialog>
 

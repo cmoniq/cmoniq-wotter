@@ -5,21 +5,12 @@ import { installIdePlugin } from "@cmoniq/cmoniq-ide-adapter"
 import { runRizzler, syncToolSkills } from "@cmoniq/cmoniq-rizzler"
 import { computeWorkspaceDepsIdentity, dependencyEntries, stampPackageBuild } from "./build-identity.js"
 import { defaultCommandRunner, type CommandRunner, type DetachedStarter } from "./exec.js"
-import {
-  probeHealthCheckTarget,
-  probeRequiredServiceSnapshot,
-  recordHealthCheckObservation,
-} from "./inspect-health.js"
+import { probeHealthCheckTarget, probeRequiredServiceSnapshot, recordHealthCheckObservation } from "./inspect-health.js"
 import { inspectSingleTarget, type InspectDeps } from "./inspect-targets.js"
 import { updateNpmPackageTarget } from "./inspect-npm.js"
 import { clearRenewedApprovals, registeredCopyMatchesSlot, registerPluginInIde } from "./plugin-registration.js"
 import { publishStaleMcpServers, recordMcpServerObservation } from "./publish-mcp-servers.js"
-import {
-  acquireSingleFlightLock,
-  readPendingRefresh,
-  readWotterState,
-  writeWotterState,
-} from "./state-lock.js"
+import { acquireSingleFlightLock, readPendingRefresh, readWotterState, writeWotterState } from "./state-lock.js"
 import { buildTargetFailureRecord, checkUnchangedFailureSuppression } from "./retry-backoff.js"
 import type {
   IdePluginSlotTarget, PackageBuildTarget, SkillsRizzplayTarget,
@@ -33,6 +24,8 @@ export interface UpdateOptions {
   readonly waitSeconds?: number
   readonly filterNames?: readonly string[]
   readonly skipUnchangedFailures?: boolean
+  /** Consecutive failed probe cycles required before emitting `wotter.health.degraded` (default 1). */
+  readonly healthDegradeThreshold?: number
   readonly logger?: Logger
   readonly runner?: CommandRunner
   readonly startDetached?: DetachedStarter
@@ -206,7 +199,9 @@ export async function updateTargets(
       if (target.kind === "health-check") {
         const probed = await probeHealthCheckTarget(target, config.repoRoot, { runner, fetchImpl: options.fetchImpl })
         desiredByName.set(target.name, probed.desiredIdentity)
-        const observed = recordHealthCheckObservation(probed, lastLogged, options.logger)
+        const observed = recordHealthCheckObservation(probed, lastLogged, options.logger, {
+          degradeThreshold: options.healthDegradeThreshold,
+        })
         loggableChanges += observed.loggableChange
         results.push(observed.result)
         continue

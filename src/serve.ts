@@ -4,8 +4,12 @@ import type { Logger } from "@cmoniq/cmoniq-logging"
 import { loadedBuildOf } from "./build-identity.js"
 import { defaultCommandRunner } from "./exec.js"
 import { updateTargets, type UpdateOptions, type UpdateSummary } from "./update-targets.js"
+import { DEFAULT_PROXY_PORT } from "./ui-proxy.js"
 import { startStatusUiServer, type StatusUiOptions, type StatusUiServer } from "./ui-server.js"
 import type { WotterConfig } from "./types.js"
+
+/** Consecutive failed poll cycles required in `wotter serve` before logging `wotter.health.degraded`. */
+const SERVE_HEALTH_DEGRADE_THRESHOLD = 2
 
 /** Options for the background serve loop. */
 export interface ServeOptions {
@@ -68,7 +72,14 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
   const triggerSelfRestart = options.triggerSelfRestart ?? (() => defaultTriggerSelfRestart(logger))
   const startUi = options.startUi ?? startStatusUiServer
   const intervalMs = config.pollIntervalSeconds * 1000
-  const uiServer = await startUi({ config, logger, snapshotCacheTtlMs: 12_000 })
+  const proxyPort = config.proxyPort ?? DEFAULT_PROXY_PORT
+  const uiServer = await startUi({
+    config,
+    logger,
+    snapshotCacheTtlMs: 12_000,
+    proxyPort,
+    prettyUrls: proxyPort !== 0,
+  })
 
   logger.info("wotter serve started", {
     event: "wotter.serve.started",
@@ -84,6 +95,7 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
       try {
         const summary = await runUpdate(config, {
           skipUnchangedFailures: true,
+          healthDegradeThreshold: SERVE_HEALTH_DEGRADE_THRESHOLD,
           logger,
         })
         const updated = summary.results.filter((r) => r.action === "updated").length

@@ -360,6 +360,93 @@ describe("SRQ-WOT-001..005: required services, self-restart, health-check target
     assert.equal(events.filter((e) => e === "wotter.serve.self_restart").length, 1)
   })
 
+  it("requires 2 consecutive failed serve cycles before emitting wotter.health.degraded, staying silent on single-cycle blips", async () => {
+    const dir = makeTempDir()
+    const repo = join(dir, "repo")
+    const stateDir = join(dir, "state")
+    const logDir = join(dir, "logs")
+    mkdirSync(repo, { recursive: true })
+
+    const cfgPath = join(dir, "config.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        repoRoot: repo,
+        stateDir,
+        pollIntervalSeconds: 5,
+        uiPort: 0,
+        targets: [
+          {
+            name: "board-blip",
+            kind: "health-check",
+            healthCheck: { url: "https://blip.example/health", expectStatus: 200, timeoutMs: 200 },
+          },
+          {
+            name: "board-outage",
+            kind: "health-check",
+            healthCheck: { url: "https://outage.example/health", expectStatus: 200, timeoutMs: 200 },
+          },
+        ],
+      }),
+    )
+    const loaded = loadConfig(cfgPath)
+    assert.equal(loaded.ok, true)
+
+    let cycle = 0
+    const fetchCounts: Record<string, number> = {}
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input)
+      fetchCounts[url] = (fetchCounts[url] ?? 0) + 1
+      if (url.includes("blip.example")) {
+        // Fails only on cycle 1, recovers on cycle 2+: must never log degraded or recovered.
+        if (cycle === 1) throw new DOMException("The operation was aborted due to timeout", "TimeoutError")
+        return new Response("ok", { status: 200 })
+      }
+      // Outage fails on cycles 1 and 2, then recovers on cycle 3.
+      if (cycle <= 2) throw new DOMException("The operation was aborted due to timeout", "TimeoutError")
+      return new Response("ok", { status: 200 })
+    }
+
+    const transitions: Array<{ event: string; target: string }> = []
+    const logger = createLogger({
+      name: "wotter-hysteresis-test",
+      logDir,
+      console: false,
+      sinks: [
+        {
+          write: (e) => {
+            if (
+              (e.event === "wotter.health.degraded" || e.event === "wotter.health.recovered") &&
+              typeof e.fields?.target === "string"
+            ) {
+              transitions.push({ event: e.event, target: e.fields.target })
+            }
+          },
+        },
+      ],
+    })
+
+    const cycles = await serveLoop({
+      config: loaded.config,
+      logger,
+      maxCycles: 3,
+      runUpdate: (cfg, opts) => {
+        cycle += 1
+        return updateTargets(cfg, { ...opts, fetchImpl })
+      },
+      sleep: async () => {},
+      checkSelfReplaced: () => false,
+    })
+
+    assert.equal(cycles, 3)
+    assert.equal(fetchCounts["https://blip.example/health"], 3, "single-attempt per cycle (no blocking inline retries)")
+    assert.equal(fetchCounts["https://outage.example/health"], 3, "single-attempt per cycle (no blocking inline retries)")
+    assert.deepEqual(transitions, [
+      { event: "wotter.health.degraded", target: "board-outage" },
+      { event: "wotter.health.recovered", target: "board-outage" },
+    ])
+  })
+
   it("refuses health-check targets without a valid healthCheck block or non-boolean required flag", () => {
     const dir = makeTempDir()
     const repo = join(dir, "repo")

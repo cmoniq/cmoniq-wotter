@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
-/** Visual brand metadata for a UI target in wotter's launchers, switcher, and detail drawer. */
+/** Visual brand metadata for a UI target in wotter's launchers, switcher, rows, and detail drawer. */
 export interface UiBrandSpec {
   readonly kind: "lockup" | "cmoniq" | "icon"
   /** Brand slug matching `lockups/{dark,light}/<slug>.svg` and `boxed/<slug>.svg`. */
@@ -16,17 +16,52 @@ export interface UiBrandSpec {
 export const BUNDLED_BRAND_SLUGS: readonly string[] = [
   "benchhound",
   "board",
+  "cmon-logging",
   "converseal",
+  "ide-adapter",
+  "lockodile",
   "pigeonhold",
   "quotapus",
+  "quotapus-pro",
   "rattorney",
+  "readmeerkat",
+  "redactor",
   "reqcoon",
+  "reqflect",
+  "reqoncile",
+  "rizzler",
   "rizzstructions",
+  "simon-workbench",
   "squirrelevant",
   "taskybara",
   "tracehound",
   "tracehound-pro",
   "wotter",
+]
+
+/** Ordered Cmoniq brand match rules: longer/more-specific slugs first so `-pro` never matches base slug. */
+const TOOL_SLUG_RULES: readonly (readonly [string, string?])[] = [
+  ["tracehound-pro", undefined],
+  ["quotapus-pro", undefined],
+  ["rizzstructions", "Studio"],
+  ["squirrelevant", undefined],
+  ["cmon-logging", undefined],
+  ["ide-adapter", undefined],
+  ["readmeerkat", undefined],
+  ["benchhound", undefined],
+  ["converseal", undefined],
+  ["pigeonhold", "Outbox"],
+  ["tracehound", undefined],
+  ["rattorney", "Tasks"],
+  ["lockodile", undefined],
+  ["taskybara", undefined],
+  ["reqoncile", undefined],
+  ["quotapus", undefined],
+  ["redactor", undefined],
+  ["reqflect", undefined],
+  ["reqcoon", "Cockpit"],
+  ["rizzler", undefined],
+  ["wotter", undefined],
 ]
 
 /** Crisp 18x18 stroke-only Ligne Claire icons for non-Cmoniq board/external services (zero raw colours). */
@@ -48,56 +83,18 @@ export const EXTERNAL_SERVICE_ICONS: Readonly<Record<string, string>> = {
 /** Resolve the canonical brandmark lockup or service icon for any wotter target or sibling cockpit key. */
 export function resolveUiBrand(name: string, uiLabel?: string): UiBrandSpec {
   const key = `${name} ${uiLabel ?? ""}`.toLowerCase()
-  if (name === "reqcoon-ui" || name === "reqcoon" || key.includes("reqcoon")) {
-    return { kind: "lockup", slug: "reqcoon", subLabel: "Cockpit" }
-  }
-  if (name === "rizzstructions-ui" || name === "rizzstructions" || key.includes("rizzstructions")) {
-    return { kind: "lockup", slug: "rizzstructions", subLabel: "Studio" }
-  }
-  if (name === "rattorney-ui" || name === "rattorney" || key.includes("rattorney")) {
-    return { kind: "lockup", slug: "rattorney", subLabel: "Tasks" }
-  }
-  if (name === "tracehound-ui" || name === "tracehound-pro" || name === "tracehound" || key.includes("tracehound")) {
-    return { kind: "lockup", slug: "tracehound-pro" }
-  }
-  if (name === "board-outbox" || name === "pigeonhold" || key.includes("pigeonhold")) {
-    return { kind: "lockup", slug: "pigeonhold", subLabel: "Outbox" }
-  }
-  if (name === "benchhound" || key.includes("benchhound")) {
-    return { kind: "lockup", slug: "benchhound" }
-  }
-  if (name === "converseal" || key.includes("converseal")) {
-    return { kind: "lockup", slug: "converseal" }
-  }
-  if (name === "quotapus" || key.includes("quotapus")) {
-    return { kind: "lockup", slug: "quotapus" }
-  }
-  if (name === "squirrelevant" || key.includes("squirrelevant")) {
-    return { kind: "lockup", slug: "squirrelevant" }
-  }
-  if (name === "taskybara" || key.includes("taskybara")) {
-    return { kind: "lockup", slug: "taskybara" }
-  }
-  if (name === "wotter") {
-    return { kind: "lockup", slug: "wotter" }
-  }
-  if (name === "cmoniq-design-preview") {
-    return { kind: "cmoniq", subLabel: "Design Preview" }
-  }
-  if (name === "cmoniq-site-preview") {
-    return { kind: "cmoniq", subLabel: "Site Preview" }
-  }
-  if (name === "cmoniq-site") {
-    return { kind: "cmoniq", subLabel: "Site" }
-  }
-  if (name === "board-docs") {
-    return { kind: "lockup", slug: "board", subLabel: "Docs" }
-  }
-  if (name === "board-ai") {
-    return { kind: "lockup", slug: "board", subLabel: "OpenCode" }
-  }
-  if (name === "board-homepage") {
-    return { kind: "lockup", slug: "board", subLabel: "Homepage" }
+  if (name === "tracehound-ui") return { kind: "lockup", slug: "tracehound-pro" }
+  if (name === "board-outbox") return { kind: "lockup", slug: "pigeonhold", subLabel: "Outbox" }
+  if (name === "cmoniq-design-preview") return { kind: "cmoniq", subLabel: "Design Preview" }
+  if (name === "cmoniq-site-preview") return { kind: "cmoniq", subLabel: "Site Preview" }
+  if (name === "cmoniq-site") return { kind: "cmoniq", subLabel: "Site" }
+  if (name === "board-docs") return { kind: "lockup", slug: "board", subLabel: "Docs" }
+  if (name === "board-ai") return { kind: "lockup", slug: "board", subLabel: "OpenCode" }
+  if (name === "board-homepage") return { kind: "lockup", slug: "board", subLabel: "Homepage" }
+  for (const [slug, subLabel] of TOOL_SLUG_RULES) {
+    if (name === slug || key.includes(slug)) {
+      return subLabel ? { kind: "lockup", slug, subLabel } : { kind: "lockup", slug }
+    }
   }
   if (name === "board-forgejo" || key.includes("forgejo")) return { kind: "icon", iconKey: "forgejo" }
   if (name === "board-mail" || key.includes("webmail")) return { kind: "icon", iconKey: "mail" }
@@ -141,33 +138,43 @@ export function loadBrandAssetSvg(filename: string, repoRoot?: string | null): s
 /** Browser-side brandmark resolver & renderer fragment consumed by `ui-client-script.ts`. */
 export const CLIENT_BRAND_SCRIPT = `
   const SERVICE_ICONS = ${JSON.stringify(EXTERNAL_SERVICE_ICONS)};
+  const TOOL_SLUG_RULES = ${JSON.stringify(TOOL_SLUG_RULES)};
 
   function resolveBrandSpec(name, uiLabel) {
     const rawName = String(name || "");
     const key = (rawName + " " + String(uiLabel || "")).toLowerCase();
-    if (rawName === "reqcoon-ui" || rawName === "reqcoon" || key.includes("reqcoon")) return { kind: "lockup", slug: "reqcoon", subLabel: "Cockpit" };
-    if (rawName === "rizzstructions-ui" || rawName === "rizzstructions" || key.includes("rizzstructions")) return { kind: "lockup", slug: "rizzstructions", subLabel: "Studio" };
-    if (rawName === "rattorney-ui" || rawName === "rattorney" || key.includes("rattorney")) return { kind: "lockup", slug: "rattorney", subLabel: "Tasks" };
-    if (rawName === "tracehound-ui" || rawName === "tracehound-pro" || rawName === "tracehound" || key.includes("tracehound")) return { kind: "lockup", slug: "tracehound-pro" };
-    if (rawName === "board-outbox" || rawName === "pigeonhold" || key.includes("pigeonhold")) return { kind: "lockup", slug: "pigeonhold", subLabel: "Outbox" };
-    if (rawName === "benchhound" || key.includes("benchhound")) return { kind: "lockup", slug: "benchhound" };
-    if (rawName === "converseal" || key.includes("converseal")) return { kind: "lockup", slug: "converseal" };
-    if (rawName === "quotapus" || key.includes("quotapus")) return { kind: "lockup", slug: "quotapus" };
-    if (rawName === "squirrelevant" || key.includes("squirrelevant")) return { kind: "lockup", slug: "squirrelevant" };
-    if (rawName === "taskybara" || key.includes("taskybara")) return { kind: "lockup", slug: "taskybara" };
-    if (rawName === "wotter") return { kind: "lockup", slug: "wotter" };
+    if (rawName === "tracehound-ui") return { kind: "lockup", slug: "tracehound-pro" };
+    if (rawName === "board-outbox") return { kind: "lockup", slug: "pigeonhold", subLabel: "Outbox" };
     if (rawName === "cmoniq-design-preview") return { kind: "cmoniq", subLabel: "Design Preview" };
     if (rawName === "cmoniq-site-preview") return { kind: "cmoniq", subLabel: "Site Preview" };
     if (rawName === "cmoniq-site") return { kind: "cmoniq", subLabel: "Site" };
     if (rawName === "board-docs") return { kind: "lockup", slug: "board", subLabel: "Docs" };
     if (rawName === "board-ai") return { kind: "lockup", slug: "board", subLabel: "OpenCode" };
     if (rawName === "board-homepage") return { kind: "lockup", slug: "board", subLabel: "Homepage" };
+    for (const [slug, subLabel] of TOOL_SLUG_RULES) {
+      if (rawName === slug || key.includes(slug)) {
+        return subLabel ? { kind: "lockup", slug, subLabel } : { kind: "lockup", slug };
+      }
+    }
     if (rawName === "board-forgejo" || key.includes("forgejo")) return { kind: "icon", iconKey: "forgejo" };
     if (rawName === "board-mail" || key.includes("webmail")) return { kind: "icon", iconKey: "mail" };
     if (rawName === "board-photos" || key.includes("immich") || key.includes("photo")) return { kind: "icon", iconKey: "photos" };
     if (rawName === "board-vault" || key.includes("vault")) return { kind: "icon", iconKey: "vault" };
     if (rawName === "board-ntfy" || key.includes("ntfy")) return { kind: "icon", iconKey: "ntfy" };
     return { kind: "icon", iconKey: "globe" };
+  }
+
+  function makeRowBrandMark(item, size) {
+    const brand = resolveBrandSpec(item.name, item.uiLabel);
+    if (brand.kind !== "lockup" || !brand.slug) return null;
+    const px = size || 20;
+    const mark = document.createElement("img");
+    mark.className = px >= 24 ? "wot-drawer-mark" : "wot-row-mark";
+    mark.src = "/assets/brands/mark-" + brand.slug + ".svg";
+    mark.alt = "";
+    mark.width = px;
+    mark.height = px;
+    return mark;
   }
 
   function appendBrandIdentity(container, name, uiLabel) {
@@ -203,6 +210,6 @@ export const CLIENT_BRAND_SCRIPT = `
     }
     const svg = SERVICE_ICONS[brand.iconKey || "globe"] || SERVICE_ICONS.globe;
     container.insertAdjacentHTML("beforeend", svg);
-    container.appendChild(el("h4", "", uiLabel));
+    container.appendChild(el("span", "wot-launch-label", uiLabel));
   }
 `

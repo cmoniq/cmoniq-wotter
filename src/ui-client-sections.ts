@@ -1,166 +1,125 @@
 /**
- * Client-side browser script fragment for wotter Layout A's Needs Attention triage block,
- * collapsed Healthy Inventory fold-cards, and slide-over Target Detail Drawer.
- *
- * Consumed inside the IIFE produced by `ui-client-script.ts` (expects `el`, `makeTag`,
- * `makeOpenLink`, `makeCopyButton`, `makeDisclosure`, `sortAttention`, `statusTone`,
- * `displayAddress`, `remediationCommand`, `GROUPS`, `KIND_LABEL`, `EMPTY_SVG`, DOM refs,
- * and shared state `openInventoryKinds`, `activeDrawerTargetName`, `lastDrawerTrigger`).
+ * Per-category Healthy Inventory summary helper + inline browser script fragment for wotter's
+ * collapsed Healthy Inventory fold-cards and slide-over Target Detail Drawer.
  */
+
+export interface InventorySummaryItem {
+  readonly name: string
+  readonly kind: string
+  readonly status: string
+  readonly uiUrl?: string
+}
+
+export interface InventoryGroupSummary {
+  readonly healthyCount: number
+  readonly totalCount: number
+  readonly nonCurrentCounts: readonly (readonly [string, number, string])[]
+  readonly summaryNote: string
+}
+
+/** Build a concise per-category summary for a Healthy Inventory fold-card header (self-contained for browser reuse). */
+export function summarizeInventoryGroup(
+  kind: string,
+  healthyItems: readonly InventorySummaryItem[],
+  allKindItems: readonly InventorySummaryItem[],
+): InventoryGroupSummary {
+  const isLoopback = (item: InventorySummaryItem): boolean => {
+    if (!item.uiUrl) return false
+    if (item.kind === "service") return true
+    try {
+      const host = new URL(item.uiUrl).hostname.toLowerCase()
+      return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]" || host.endsWith(".localhost")
+    } catch {
+      return false
+    }
+  }
+  const nonCurrent = allKindItems.filter((t) => t.status !== "current")
+  const nonCurrentCounts: [string, number, string][] = []
+  for (const [key, tone] of [
+    ["failed", "bad"],
+    ["outdated", "warn"],
+    ["stale", "warn"],
+    ["deferred", "open"],
+    ["unknown", "other"],
+  ] as const) {
+    const n = nonCurrent.filter((t) => t.status === key).length
+    if (n > 0) nonCurrentCounts.push([key, n, tone])
+  }
+
+  const parts: string[] = []
+  if (kind === "service") {
+    const uiCount = healthyItems.filter((t) => typeof t.uiUrl === "string" && t.uiUrl.length > 0).length
+    const daemonCount = healthyItems.length - uiCount
+    if (uiCount > 0) parts.push(`${uiCount} local web UI${uiCount === 1 ? "" : "s"}`)
+    if (daemonCount > 0) parts.push(`${daemonCount} background daemon${daemonCount === 1 ? "" : "s"}`)
+    parts.push("all active")
+  } else if (kind === "mcp-server") {
+    const names = healthyItems.map((t) => t.name).slice(0, 4).join(", ")
+    const extra = healthyItems.length > 4 ? ` +${healthyItems.length - 4}` : ""
+    parts.push(`Active: ${names}${extra}`)
+  } else if (kind === "health-check") {
+    const onlineUrls = healthyItems.filter((t) => typeof t.uiUrl === "string" && t.uiUrl.length > 0 && !isLoopback(t)).length
+    const localChecks = healthyItems.length - onlineUrls
+    if (onlineUrls > 0) parts.push(`${onlineUrls} board & site endpoint${onlineUrls === 1 ? "" : "s"}`)
+    if (localChecks > 0) parts.push(`${localChecks} workstation probe${localChecks === 1 ? "" : "s"}`)
+    parts.push("healthy")
+  } else if (kind === "package-build") {
+    parts.push(
+      nonCurrent.length === 0
+        ? `All ${healthyItems.length} workspace builds match sources`
+        : `${healthyItems.length} of ${allKindItems.length} workspace builds match sources`,
+    )
+  } else if (kind === "ide-plugin-slot") {
+    parts.push(`Synced: ${healthyItems.map((t) => t.name.replace(/^slot-/, "")).join(", ")}`)
+  } else if (kind === "skills-rizzplay") {
+    const core = healthyItems.filter((t) =>
+      /^deck-(follow-simons-conventions|web-design|networking|documentation|communication|write-good-skills)$/.test(t.name),
+    ).length
+    const tool = healthyItems.length - core
+    if (core > 0 && tool > 0) parts.push(`${core} core · ${tool} tool decks compiled & synced`)
+    else parts.push(`${healthyItems.length} skill deck${healthyItems.length === 1 ? "" : "s"} compiled & synced`)
+  } else {
+    const sample = healthyItems.map((t) => t.name).slice(0, 4).join(", ")
+    const extra = healthyItems.length > 4 ? ` +${healthyItems.length - 4}` : ""
+    parts.push(`Current: ${sample}${extra}`)
+  }
+
+  if (nonCurrent.length > 0) {
+    const flagged = nonCurrent.map((t) => t.name).slice(0, 2).join(", ")
+    const more = nonCurrent.length > 2 ? ` +${nonCurrent.length - 2}` : ""
+    parts.push(`attention above: ${flagged}${more}`)
+  }
+
+  return {
+    healthyCount: healthyItems.length,
+    totalCount: allKindItems.length,
+    nonCurrentCounts,
+    summaryNote: parts.join(" · "),
+  }
+}
+
+/** Browser script fragment for Healthy Inventory fold-cards and slide-over Target Detail Drawer. */
 export const CLIENT_SECTIONS_SCRIPT = `
-  function scrollToElement(node) {
-    if (node && typeof node.scrollIntoView === "function") {
-      node.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }
-
-  function renderOverviewStrip(targets) {
-    if (!overviewStripEl) return;
-    overviewStripEl.replaceChildren();
-    if (targets.length === 0) {
-      overviewStripEl.hidden = true;
-      return;
-    }
-    overviewStripEl.hidden = false;
-
-    const attention = targets.filter((t) => t.status !== "current");
-    const failed = targets.filter((t) => t.status === "failed").length;
-    const healthy = targets.length - attention.length;
-    const uiTargets = targets.filter((t) => typeof t.uiUrl === "string" && t.uiUrl.length > 0);
-    const localUis = uiTargets.filter((t) => isLocalUi(t));
-    const onlineUis = uiTargets.filter((t) => !isLocalUi(t));
-    const serviceGroup = targets.filter((t) => t.kind === "service" || t.kind === "mcp-server");
-    const buildGroup = targets.filter((t) => t.kind === "package-build" || t.kind === "skills-rizzplay" || t.kind === "ide-plugin-slot" || t.kind === "npm-package");
-
-    function groupTone(list) {
-      if (list.some((t) => t.status === "failed")) return "bad";
-      if (list.some((t) => t.status !== "current")) return "warn";
-      return "";
-    }
-
-    function addCell(value, label, tone, onClick) {
-      const btn = el("button", "lc-summary-item");
-      btn.type = "button";
-      if (tone) btn.setAttribute("data-tone", tone);
-      btn.appendChild(el("span", "lc-summary-value", value));
-      btn.appendChild(el("span", "lc-summary-label", label));
-      btn.addEventListener("click", onClick);
-      overviewStripEl.appendChild(btn);
-    }
-
-    addCell(
-      String(attention.length),
-      attention.length === 1 ? "Needs attention" : "Need attention",
-      failed > 0 ? "bad" : attention.length > 0 ? "warn" : "good",
-      () => scrollToElement(attention.length > 0 ? attentionSectionEl : cockpitEl),
-    );
-    addCell(healthy + "/" + targets.length, "Healthy", "good", () => scrollToElement(inventorySectionEl));
-    if (localUis.length > 0) {
-      const localOk = localUis.filter((t) => t.status === "current").length;
-      addCell(localOk + "/" + localUis.length, "Local UIs", groupTone(localUis), () => scrollToElement(cockpitEl));
-    }
-    if (onlineUis.length > 0) {
-      const onlineOk = onlineUis.filter((t) => t.status === "current").length;
-      addCell(onlineOk + "/" + onlineUis.length, "Board & Online", groupTone(onlineUis), () => {
-        boardManuallyToggled = true;
-        boardOpenState = true;
-        renderLauncher(targets);
-        const fold = cockpitEl ? cockpitEl.querySelector(".wot-board-fold") : null;
-        scrollToElement(fold || cockpitEl);
-      });
-    }
-    if (serviceGroup.length > 0) {
-      const svcOk = serviceGroup.filter((t) => t.status === "current").length;
-      addCell(svcOk + "/" + serviceGroup.length, "Services & MCP", groupTone(serviceGroup), () => {
-        openInventoryKinds.add("service");
-        openInventoryKinds.add("mcp-server");
-        renderHealthyInventory(targets);
-        scrollToElement(inventorySectionEl);
-      });
-    }
-    if (buildGroup.length > 0) {
-      const bldOk = buildGroup.filter((t) => t.status === "current").length;
-      addCell(bldOk + "/" + buildGroup.length, "Builds & Decks", groupTone(buildGroup), () => {
-        openInventoryKinds.add("package-build");
-        openInventoryKinds.add("skills-rizzplay");
-        openInventoryKinds.add("ide-plugin-slot");
-        renderHealthyInventory(targets);
-        scrollToElement(inventorySectionEl);
-      });
-    }
-  }
-
-  function renderAttentionSection(targets) {
-    if (!attentionSectionEl) return;
-    const attention = sortAttention(targets.filter((t) => t.status !== "current"));
-    attentionSectionEl.replaceChildren();
-    if (attention.length === 0) {
-      attentionSectionEl.hidden = true;
-      return;
-    }
-    attentionSectionEl.hidden = false;
-    const hasFailed = attention.some((t) => t.status === "failed");
-
-    const head = el("header", "lc-panel-head");
-    const h2 = el("h2", "wot-head-inline");
-    h2.appendChild(el("span", "", "Needs Attention"));
-    const count = el("span", "lc-count", String(attention.length));
-    count.setAttribute("data-tone", hasFailed ? "bad" : "warn");
-    h2.appendChild(count);
-    head.appendChild(h2);
-    head.appendChild(el("span", "lc-small-print", "Read-only · copy CLI command to resolve"));
-    attentionSectionEl.appendChild(head);
-
-    const list = el("ul", "lc-row-list wot-attn-list");
-    for (const item of attention) {
-      const li = el("li", "wot-attn-item");
-      const top = el("div", "wot-attn-top");
-      const idGroup = el("div", "wot-attn-id");
-      idGroup.appendChild(el("strong", "lc-mono wot-attn-name", item.name));
-      idGroup.appendChild(el("span", "lc-kind-badge is-quiet", KIND_LABEL[item.kind] || item.kind));
-      idGroup.appendChild(makeTag(statusTone(item.status), item.status));
-      top.appendChild(idGroup);
-
-      const topActions = el("div", "wot-attn-actions");
-      if (typeof item.uiUrl === "string" && item.uiUrl.length > 0) {
-        topActions.appendChild(makeOpenLink(item.uiUrl, item.uiLabel || item.name, "Open"));
-      }
-      const inspectBtn = el("button", "lc-button lc-button-small", "Inspect");
-      inspectBtn.type = "button";
-      inspectBtn.addEventListener("click", () => openDetailDrawer(item, inspectBtn));
-      topActions.appendChild(inspectBtn);
-      top.appendChild(topActions);
-      li.appendChild(top);
-
-      if (item.reason) {
-        li.appendChild(el("p", "wot-attn-reason", item.reason));
-      }
-
-      const cmd = remediationCommand(item);
-      const fixRow = el("div", "wot-attn-fix");
-      fixRow.appendChild(el("code", "lc-text-well is-inline lc-mono wot-fix-cmd", cmd));
-      fixRow.appendChild(makeCopyButton(cmd, "Copy fix"));
-      li.appendChild(fixRow);
-      list.appendChild(li);
-    }
-    attentionSectionEl.appendChild(list);
-  }
+  ${summarizeInventoryGroup.toString()}
+  const summarizeGroup = summarizeInventoryGroup;
 
   function renderHealthyInventory(targets) {
     if (!inventorySectionEl) return;
     const healthy = targets.filter((t) => t.status === "current");
     inventorySectionEl.replaceChildren();
 
-    const populated = GROUPS.map(([kind, title]) => ({
-      kind,
-      title,
-      items: healthy.filter((t) => t.kind === kind).sort((a, b) => a.name.localeCompare(b.name)),
-    })).filter((g) => g.items.length > 0);
+    const populated = GROUPS.map(([kind, title]) => {
+      const allKind = targets.filter((t) => t.kind === kind);
+      const items = healthy.filter((t) => t.kind === kind).sort((a, b) => a.name.localeCompare(b.name));
+      return { kind, title, items, allKind, summary: summarizeGroup(kind, items, allKind) };
+    }).filter((g) => g.items.length > 0);
 
     const headRow = el("div", "wot-inv-head");
     const headingWrap = el("div", "lc-section-head");
     headingWrap.appendChild(el("h2", "lc-group-label", "Healthy Inventory"));
-    headingWrap.appendChild(el("span", "lc-small-print lc-mono", healthy.length + " current · collapsed by default"));
+    headingWrap.appendChild(
+      el("span", "lc-small-print lc-mono", healthy.length + "/" + targets.length + " current across " + populated.length + " groups"),
+    );
     headRow.appendChild(headingWrap);
 
     if (populated.length > 0) {
@@ -185,7 +144,7 @@ export const CLIENT_SECTIONS_SCRIPT = `
     }
 
     const stack = el("div", "wot-inv-stack");
-    for (const { kind, title, items } of populated) {
+    for (const { kind, title, items, summary } of populated) {
       const fold = el("details", "lc-fold-card lc-attn-quiet wot-inv-fold");
       fold.dataset.kind = kind;
       if (openInventoryKinds.has(kind)) fold.open = true;
@@ -194,23 +153,41 @@ export const CLIENT_SECTIONS_SCRIPT = `
         else openInventoryKinds.delete(kind);
       });
 
-      const summary = el("summary", "");
+      const summaryEl = el("summary", "");
       const summaryInner = el("span", "wot-inv-summary");
-      summaryInner.appendChild(el("span", "", title));
-      summaryInner.appendChild(el("span", "lc-small-print lc-mono", items.length + " current"));
-      summary.appendChild(summaryInner);
-      fold.appendChild(summary);
+      const summaryTop = el("span", "wot-inv-summary-top");
+      summaryTop.appendChild(el("span", "wot-inv-title", title));
+      const tally = el("span", "lc-tally");
+      const currentSpan = el("span", "", summary.healthyCount + "/" + summary.totalCount + " current");
+      currentSpan.setAttribute("data-tone", "good");
+      tally.appendChild(currentSpan);
+      for (const [statusKey, count, tone] of summary.nonCurrentCounts) {
+        const span = el("span", "", count + " " + statusKey);
+        span.setAttribute("data-tone", tone);
+        tally.appendChild(span);
+      }
+      summaryTop.appendChild(tally);
+      summaryInner.appendChild(summaryTop);
+      summaryInner.appendChild(el("span", "lc-small-print wot-inv-summary-note", summary.summaryNote));
+      summaryEl.appendChild(summaryInner);
+      fold.appendChild(summaryEl);
 
       const body = el("div", "lc-fold-card-body wot-inv-body");
       const list = el("ul", "lc-row-list");
-      for (const item of items) {
+      const rows = items.map((item) => ({ item, mark: makeRowBrandMark(item, 20) }));
+      const hasMarks = rows.some((r) => r.mark !== null);
+      for (const { item, mark } of rows) {
         const li = el("li", "");
         const rowBtn = el("button", "lc-row wot-inv-row");
         rowBtn.type = "button";
+        const lead = el("span", "wot-inv-lead");
+        if (mark) lead.appendChild(mark);
+        else if (hasMarks) lead.appendChild(el("span", "wot-row-mark"));
         const main = el("span", "lc-row-main");
         main.appendChild(el("span", "lc-row-name lc-mono", item.name));
         if (item.reason) main.appendChild(el("span", "lc-row-detail", item.reason));
-        rowBtn.appendChild(main);
+        lead.appendChild(main);
+        rowBtn.appendChild(lead);
         const right = el("span", "wot-inv-row-meta");
         if (item.observedIdentity && item.observedIdentity !== "-") {
           const shortId = item.observedIdentity.length > 14 ? item.observedIdentity.slice(0, 12) + "…" : item.observedIdentity;
@@ -231,17 +208,9 @@ export const CLIENT_SECTIONS_SCRIPT = `
 
   function renderDetailDrawerContent(item) {
     if (!detailTitle || !detailBadges || !detailBody) return;
-    const brand = resolveBrandSpec(item.name, item.uiLabel);
     detailTitle.replaceChildren();
-    if (brand.kind === "lockup" && brand.slug) {
-      const mark = document.createElement("img");
-      mark.className = "wot-drawer-mark";
-      mark.src = "/assets/brands/mark-" + brand.slug + ".svg";
-      mark.alt = "";
-      mark.width = 24;
-      mark.height = 24;
-      detailTitle.appendChild(mark);
-    }
+    const drawerMark = makeRowBrandMark(item, 24);
+    if (drawerMark) detailTitle.appendChild(drawerMark);
     detailTitle.appendChild(document.createTextNode(item.uiLabel && item.uiLabel !== item.name ? item.uiLabel : item.name));
     detailBadges.replaceChildren();
     detailBadges.appendChild(makeTag(statusTone(item.status), item.status));
@@ -261,14 +230,30 @@ export const CLIENT_SECTIONS_SCRIPT = `
     }
     detailBody.appendChild(facts);
 
+    const blocks = lastReverseDeps.get(item.name) || [];
+    if (item.status !== "current") {
+      const tone = statusTone(item.status);
+      const guide = remediationGuide(item, blocks);
+      const box = el("div", "lc-explain-box wot-attn-guide " + (tone === "bad" ? "bad" : tone === "open" ? "open" : "warn"));
+      const p = el("p", "");
+      p.appendChild(el("strong", "lc-explain-label", "What to do — " + guide.heading + ":"));
+      p.appendChild(document.createTextNode(" " + guide.instruction));
+      box.appendChild(p);
+      detailBody.appendChild(box);
+    }
+
     const cmd = remediationCommand(item);
     const cmdBlock = el("div", "wot-drawer-block");
     cmdBlock.appendChild(el("p", "lc-group-label", item.status === "current" ? "CLI command" : "CLI fix command"));
     cmdBlock.appendChild(el("pre", "lc-text-well is-wrapped lc-mono", cmd));
-    cmdBlock.appendChild(makeCopyButton(cmd, "Copy command"));
+    cmdBlock.appendChild(makeCopyButton(cmd, "Copy command", false));
     detailBody.appendChild(cmdBlock);
 
     const techFacts = el("dl", "lc-fact-list");
+    if (item.upstreamUrl && item.upstreamUrl !== item.uiUrl) {
+      techFacts.appendChild(el("dt", "", "Upstream"));
+      techFacts.appendChild(el("dd", "lc-mono", displayAddress(item.upstreamUrl)));
+    }
     techFacts.appendChild(el("dt", "", "Desired identity"));
     techFacts.appendChild(el("dd", "lc-mono", item.desiredIdentity || "-"));
     techFacts.appendChild(el("dt", "", "Observed identity"));
@@ -276,6 +261,10 @@ export const CLIENT_SECTIONS_SCRIPT = `
     if (Array.isArray(item.dependsOn) && item.dependsOn.length > 0) {
       techFacts.appendChild(el("dt", "", "Depends on"));
       techFacts.appendChild(el("dd", "lc-mono", item.dependsOn.join(", ")));
+    }
+    if (blocks.length > 0) {
+      techFacts.appendChild(el("dt", "", "Blocks"));
+      techFacts.appendChild(el("dd", "lc-mono", blocks.join(", ")));
     }
     detailBody.appendChild(makeDisclosure("Identities & dependencies", techFacts, item.status !== "current"));
   }

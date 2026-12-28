@@ -15,6 +15,10 @@ export interface CockpitUiEntry {
 export const OPEN_EXTERNAL_SVG =
   '<svg class="cockpit-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5H3.5v9h9v-3"/><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5L7.5 8.5"/></svg>'
 
+/** Custom 16x16 copy-to-clipboard icon for CLI remediation buttons (own flex slot). */
+export const COPY_ICON_SVG =
+  '<svg class="cockpit-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>'
+
 /** Canonical quiet empty-state icon (`.lc-empty-icon` inside `.lc-empty-state`). */
 export const EMPTY_ICON_SVG =
   '<span class="lc-empty-icon" aria-hidden="true"><svg class="lc-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M7 10.2l2 2 4-4.4"/></svg></span>'
@@ -72,12 +76,12 @@ export function statusToTelemetryClass(status: string): string {
   return "st-orphan"
 }
 
-/** Classify a UI target as local (loopback host or local service) vs online/board. */
+/** Classify a UI target as local (loopback host, `*.localhost`, or local service) vs online/board. */
 export function isLocalUiTarget(kind: string, uiUrl: string): boolean {
   if (kind === "service") return true
   try {
     const host = new URL(uiUrl).hostname.toLowerCase()
-    return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]"
+    return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]" || host.endsWith(".localhost")
   } catch {
     return false
   }
@@ -156,7 +160,7 @@ function renderBrandHtml(name: string, uiLabel: string): string {
     )
   }
   const iconSvg = EXTERNAL_SERVICE_ICONS[brand.iconKey ?? "globe"] ?? EXTERNAL_SERVICE_ICONS.globe
-  return `${iconSvg}<h4>${escapeHtml(uiLabel)}</h4>`
+  return `${iconSvg}<span class="wot-launch-label">${escapeHtml(uiLabel)}</span>`
 }
 
 function renderLauncherCellHtml(entry: CockpitUiEntry): string {
@@ -169,20 +173,20 @@ function renderLauncherCellHtml(entry: CockpitUiEntry): string {
   const tagHtml = showTag
     ? `<span class="lc-telemetry-tag ${stClass}"><span class="lc-telemetry-led" aria-hidden="true"></span>${escapeHtml(entry.status ?? "")}</span>`
     : ""
-  return `<article class="lc-flat-cell wot-launch-cell" data-target="${escapeHtml(entry.name)}"${cellToneAttr}>` +
-    `<div class="wot-launch-main">` +
-    `<div class="wot-launch-title">` +
+  return `<a class="lc-button wot-launch-btn" href="${escapeHtml(entry.uiUrl)}" target="_blank" rel="noopener noreferrer" data-target="${escapeHtml(entry.name)}"${cellToneAttr} aria-label="Open ${escapeHtml(entry.uiLabel)} in new tab">` +
+    `<span class="wot-launch-main">` +
+    `<span class="wot-launch-title">` +
     `<span class="lc-dot" data-tone="${escapeHtml(tone)}" aria-hidden="true"></span>` +
     renderBrandHtml(entry.name, entry.uiLabel) +
     tagHtml +
-    `</div>` +
-    `<p class="lc-small-print lc-mono wot-launch-addr">${escapeHtml(address)}</p>` +
-    `</div>` +
-    `<a class="lc-docs-link" href="${escapeHtml(entry.uiUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(entry.uiLabel)} in new tab"><span>Open</span>${OPEN_EXTERNAL_SVG}</a>` +
-    `</article>`
+    `</span>` +
+    `<span class="lc-small-print lc-mono wot-launch-addr">${escapeHtml(address)}</span>` +
+    `</span>` +
+    `<span class="lc-small-print wot-launch-open" aria-hidden="true">${OPEN_EXTERNAL_SVG}</span>` +
+    `</a>`
 }
 
-/** Render initial server-side HTML for Layout A Workspace Launchers (Local strip + folded Board strip). */
+/** Render initial server-side HTML for Layout A Workspace Launchers (tactile local strip + folded Board strip). */
 export function renderCockpitInnerHtml(entries: readonly CockpitUiEntry[]): string {
   const local = sortAttentionFirst(entries.filter((e) => e.scope === "local"))
   const online = sortAttentionFirst(entries.filter((e) => e.scope === "online"))
@@ -199,14 +203,14 @@ export function renderCockpitInnerHtml(entries: readonly CockpitUiEntry[]): stri
   }
   const localHtml =
     local.length > 0
-      ? `<div class="lc-flat-grid wot-local-grid" aria-label="Local dev cockpits">${local.map(renderLauncherCellHtml).join("")}</div>`
+      ? `<div class="wot-local-grid" aria-label="Local dev cockpits">${local.map(renderLauncherCellHtml).join("")}</div>`
       : ""
   const onlineHtml =
     online.length > 0
-      ? `<div class="wot-board-wrap"><details class="lc-disclosure wot-board-fold">` +
+      ? `<details class="lc-disclosure wot-board-fold">` +
         `<summary>Board &amp; online services · ${online.length}</summary>` +
-        `<div class="lc-disclosure-body"><div class="lc-flat-grid wot-online-grid">${online.map(renderLauncherCellHtml).join("")}</div></div>` +
-        `</details></div>`
+        `<div class="lc-disclosure-body"><div class="wot-online-grid">${online.map(renderLauncherCellHtml).join("")}</div></div>` +
+        `</details>`
       : ""
-  return `${head}${localHtml}${onlineHtml}`
+  return `${head}<div class="lc-panel-body wot-launcher-body">${localHtml}${onlineHtml}</div>`
 }

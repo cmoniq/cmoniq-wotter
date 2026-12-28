@@ -201,6 +201,8 @@ export interface WotterConfig {
   readonly pollIntervalSeconds: number
   /** Loopback HTTP port for the read-only status Web UI served by wotter serve (0 disables). */
   readonly uiPort: number
+  /** Optional loopback HTTP port for the built-in `*.localhost` pretty-URL proxy (default 80 in serve; 0 disables). */
+  readonly proxyPort?: number
   readonly stateDir: string
   readonly pendingRefreshFile: string
   readonly targets: readonly WotterTarget[]
@@ -221,6 +223,8 @@ export interface TargetSnapshot {
   readonly processes?: readonly McpServerProcessSnapshot[]
   /** Optional HTTP(S) Web UI URL for targets surfaced in wotter's Service Cockpit. */
   readonly uiUrl?: string
+  /** Underlying direct loopback URL preserved when `uiUrl` is rewritten to a pretty `*.localhost` address. */
+  readonly upstreamUrl?: string
   /** Optional human-readable label paired with `uiUrl`. */
   readonly uiLabel?: string
   readonly status: TargetStatus
@@ -269,6 +273,8 @@ export interface TargetFailureRecord {
 export interface TargetLogState {
   readonly status: TargetStatus
   readonly desiredIdentity: string | null
+  /** Consecutive failed probe observations while tracking health-check degradation hysteresis. */
+  readonly consecutiveFailures?: number
 }
 
 /** Persistent state file written by wotter in stateDir. */

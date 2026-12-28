@@ -87,6 +87,7 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 | `repoRoot` | required in Workstation Mode | Readable repository checkout path (`${REPO_ROOT}`, `${HOME}`, and `~` supported) |
 | `pollIntervalSeconds` | `60` | Positive integer interval between `wotter serve` cycles |
 | `uiPort` | `4176` | Loopback (`127.0.0.1`) port for the strictly read-only Service Cockpit Web UI (`0` disables) |
+| `proxyPort` | `80` in `serve` | Optional loopback port for the built-in `*.localhost` pretty-URL host router (`0` disables; fails open to `uiPort` if port 80 is privileged or occupied) |
 | `stateDir` | `$XDG_STATE_HOME/wotter` | Directory for `state.json`, `update.lock`, and persisted `plans/` |
 | `pendingRefreshFile` | `$XDG_STATE_HOME/taskybara/pending-refresh.json` | Marker file recording busy-deferred service refreshes |
 | `targets` | `[]` in User Mode; required non-empty in Workstation Mode | Managed target definitions (`name`, `kind`, optional `dependsOn`, optional `includedOnHosts` / `excludedOnHosts`, and kind-specific fields) |
@@ -126,7 +127,8 @@ When `uiPort > 0`, `wotter serve` binds strictly to `127.0.0.1:<uiPort>` (failin
 - `GET /healthz` — Lightweight JSON liveness check (`{ "ok": true, "service": "wotter" }`) without running target probes.
 - `GET /api/cockpits` — Live read-only discovery of running sibling Cmoniq cockpits registered in `cmoniq-tools.json` (pass `?refresh=1` to bypass the discovery cache).
 - `GET /api/status` — JSON status across all targets and `taskybara` tools-registry pause state (pass `?refresh=1` to bypass any short snapshot cache and force a live probe).
-- Any method other than `GET` or `HEAD` returns HTTP `405` with `Allow: GET, HEAD`.
+- Any method other than `GET` or `HEAD` on `wotter`'s own routes (`127.0.0.1:<uiPort>`, `localhost`, `wotter.localhost`) returns HTTP `405` with `Allow: GET, HEAD`.
+- **Built-in `*.localhost` pretty URLs:** `wotter serve` also routes RFC 6761 `<tool>.localhost` subdomains strictly to registered loopback Cmoniq UIs (from `config.targets` and `cmoniq-tools.json`) with zero external reverse proxy or `/etc/hosts` edits. It attempts loopback port `80` (`proxyPort`) fail-open for zero-port URLs (`http://wotter.localhost/`, `http://reqcoon.localhost/`, `http://rattorney.localhost/`, `http://rizzstructions.localhost/`, `http://tracehound.localhost/`) and falls back cleanly to `http://<tool>.localhost:<uiPort>/` when port `80` is privileged or occupied, advertising its active `uiProxyUrl` in `cmoniq-tools.json` so sibling `Cockpits` switchers use pretty URLs automatically.
 
 ---
 

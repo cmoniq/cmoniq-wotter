@@ -87,7 +87,7 @@ describe("wotter lifecycle commands (init, doctor, uninstall)", () => {
     }
     assert.equal(doctorPayload.command, "doctor")
     assert.equal(doctorPayload.ok, true)
-    assert.deepEqual(doctorPayload.checks.map((c) => c.name), ["config", "registry", "skills", "targets"])
+    assert.deepEqual(doctorPayload.checks.map((c) => c.name), ["config", "registry", "skills", "targets", "pretty-urls"])
 
     const uninstallKeep = await capture(["uninstall", "--json"], m.env)
     assert.equal(uninstallKeep.code, 0, uninstallKeep.stderr)

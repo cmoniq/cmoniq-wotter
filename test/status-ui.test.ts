@@ -244,8 +244,10 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       "src/ui-cockpit.ts",
       "src/ui-cockpit-switcher.ts",
       "src/ui-client-script.ts",
+      "src/ui-client-attention.ts",
       "src/ui-client-sections.ts",
       "src/ui-page.ts",
+      "src/ui-proxy.ts",
       "src/ui-server.ts",
       "src/taskybara-pause.ts",
     ]) {
@@ -667,7 +669,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       assert.equal(bodyHtml.includes("Light stock"), false, "legacy Light stock button text must be removed")
       assert.equal(bodyHtml.includes('id="summary"'), false, "redundant KPI strip container must be removed")
       assert.equal(bodyHtml.includes("lc-kpi"), false, "redundant KPI tiles must be removed")
-      assert.ok(bodyHtml.includes('id="attention-bar"'), "quiet attention summary line must be rendered")
+      assert.equal(bodyHtml.includes('id="attention-text"'), false, "duplicate attention summary sentence above overview strip must be removed")
       assert.ok(bodyHtml.includes('id="overview-strip"'), "Quick Overview lc-summary-strip must be rendered")
       assert.ok(bodyHtml.includes('class="lc-summary-strip"'), "Quick Overview must use canonical .lc-summary-strip")
       assert.ok(bodyHtml.includes('id="attention-section"'), "Focal #1 Needs Attention section must be present")
@@ -757,10 +759,12 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
     try {
       const html = await (await fetch(`http://127.0.0.1:${port}/`)).text()
       const bodyHtml = html.slice(html.indexOf("<body"))
-      assert.ok(bodyHtml.includes("lc-flat-grid"), "Workspace Launchers must use lc-flat-grid")
-      assert.ok(bodyHtml.includes("lc-flat-cell"), "Workspace Launchers must use hairline-divided lc-flat-cell")
+      assert.match(bodyHtml, /<a class="lc-button wot-launch-btn"[^>]*href="http:\/\/127\.0\.0\.1:4173\/"/, "Workspace Launchers must render as physical tactile <a class='lc-button'> links")
       assert.ok(bodyHtml.includes("wot-board-fold"), "Board & online services must fold inside lc-disclosure")
       assert.equal(bodyHtml.includes("lc-card"), false, "Layout A must nest zero lc-card inside lc-panel")
+      for (const token of ["lc-decision-card", "remediationGuide", "summarizeGroup", "Copy all fixes", "buildReverseDepsMap", "formatAge"]) {
+        assert.ok(html.includes(token), `UI script must include ${token}`)
+      }
       assert.match(bodyHtml, /<details class="lc-disclosure"[^>]*>[\s\S]*cmoniq-tools\.json[\s\S]*<\/details>/, "raw registry path must fold inside lc-disclosure")
       assert.ok(bodyHtml.includes("lc-fold-card lc-attn-quiet"), "Healthy inventory must use quiet collapsed lc-fold-card")
       assert.equal(html.includes("function statusTelemetryClass"), false, "dead statusTelemetryClass helper must stay removed")
@@ -776,24 +780,19 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       await fetch(`http://127.0.0.1:${port}/api/status?refresh=1`)
       assert.equal(probeCalls, callsAfterFirst + 1, "/api/status?refresh=1 must force a live probe")
 
-      // Verify brand resolution and /assets/brands/* SVG endpoints + path traversal refusal
-      assert.equal(resolveUiBrand("reqcoon-ui").slug, "reqcoon")
-      assert.equal(resolveUiBrand("board-outbox").slug, "pigeonhold")
+      // Verify brand resolution (UI targets + package/MCP prefixes), /assets/brands/* SVGs, and traversal refusal
+      for (const [target, slug] of [["reqcoon-ui", "reqcoon"], ["pkg-rattorney", "rattorney"], ["mcp-reqcoon", "reqcoon"], ["pkg-quotapus-pro", "quotapus-pro"], ["pkg-lockodile", "lockodile"], ["board-outbox", "pigeonhold"]]) {
+        assert.equal(resolveUiBrand(target).slug, slug)
+      }
       assert.equal(resolveUiBrand("cmoniq-design-preview").kind, "cmoniq")
       assert.equal(resolveUiBrand("board-forgejo").iconKey, "forgejo")
-      for (const brandPath of [
-        "/assets/brands/lockup-reqcoon-dark.svg",
-        "/assets/brands/lockup-reqcoon-light.svg",
-        "/assets/brands/mark-reqcoon.svg",
-        "/assets/brands/cmoniq-wordmark.svg",
-      ]) {
-        const res = await fetch(`http://127.0.0.1:${port}${brandPath}`)
-        assert.equal(res.status, 200, `${brandPath} must return HTTP 200`)
+      for (const p of ["/assets/brands/lockup-reqcoon-dark.svg", "/assets/brands/lockup-reqcoon-light.svg", "/assets/brands/mark-reqcoon.svg", "/assets/brands/mark-lockodile.svg", "/assets/brands/cmoniq-wordmark.svg"]) {
+        const res = await fetch(`http://127.0.0.1:${port}${p}`)
+        assert.equal(res.status, 200, `${p} must return HTTP 200`)
         assert.match(res.headers.get("content-type") ?? "", /image\/svg\+xml/)
         assert.match(await res.text(), /^<svg\b/)
       }
-      const badBrandRes = await fetch(`http://127.0.0.1:${port}/assets/brands/..%2Fpackage.json`)
-      assert.equal(badBrandRes.status, 404)
+      assert.equal((await fetch(`http://127.0.0.1:${port}/assets/brands/..%2Fpackage.json`)).status, 404)
     } finally {
       await ui.close()
     }

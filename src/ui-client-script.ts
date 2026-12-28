@@ -1,6 +1,8 @@
 import { CLIENT_BRAND_SCRIPT } from "./ui-brands.js"
+import { CLIENT_ATTENTION_SCRIPT } from "./ui-client-attention.js"
 import { CLIENT_SECTIONS_SCRIPT } from "./ui-client-sections.js"
 import {
+  COPY_ICON_SVG,
   EMPTY_ICON_SVG,
   INVENTORY_GROUPS,
   OPEN_EXTERNAL_SVG,
@@ -10,17 +12,22 @@ import {
 /** Client-side auto-refresh interval in milliseconds. */
 export const UI_AUTO_REFRESH_MS = 15_000
 
-/** Browser script for Layout A: Attention-First Operator Home, Compact Launchers, Quiet Inventory, Detail Drawer. */
+/** Browser script for Layout A: Attention-First Operator Home, Tactile Launchers, Summarized Inventory, Detail Drawer. */
 export function buildClientScript(): string {
   return `
 (() => {
   const OPEN_SVG = ${JSON.stringify(OPEN_EXTERNAL_SVG)};
+  const COPY_SVG = ${JSON.stringify(COPY_ICON_SVG)};
   const EMPTY_SVG = ${JSON.stringify(EMPTY_ICON_SVG)};
   const STATUS_RANK = ${JSON.stringify(STATUS_PRIORITY)};
   const GROUPS = ${JSON.stringify(INVENTORY_GROUPS)};
   const KIND_LABEL = Object.fromEntries(GROUPS.map(([k, , singular]) => [k, singular]));
 
   let lastPayload = null;
+  let lastCheckedMs = 0;
+  let lastPollSeconds = 60;
+  let lastFetchFailed = false;
+  let lastReverseDeps = new Map();
   let boardManuallyToggled = false;
   let boardOpenState = false;
   const openInventoryKinds = new Set();
@@ -35,7 +42,6 @@ export function buildClientScript(): string {
   const themeBtn = document.getElementById("theme-btn");
   const refreshBtn = document.getElementById("refresh-btn");
   const metaEl = document.getElementById("meta");
-  const attentionTextEl = document.getElementById("attention-text");
   const overviewStripEl = document.getElementById("overview-strip");
   const errorBoxEl = document.getElementById("error-box");
   const errorDetailEl = document.getElementById("error-detail");
@@ -50,6 +56,37 @@ export function buildClientScript(): string {
   const detailBadges = document.getElementById("detail-badges");
   const detailBody = document.getElementById("detail-body");
   const detailCloseBtn = document.getElementById("detail-close-btn");
+
+  function isEditableTarget(target) {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  }
+
+  function formatAge(ms) {
+    const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (sec < 5) return "just now";
+    if (sec < 60) return sec + "s ago";
+    const min = Math.floor(sec / 60);
+    if (min < 60) return min + "m ago";
+    return Math.floor(min / 60) + "h ago";
+  }
+
+  function updateMetaReadout() {
+    if (!metaEl) return;
+    if (lastFetchFailed) {
+      metaEl.replaceChildren();
+      const dot = el("span", "lc-dot");
+      dot.setAttribute("data-tone", "bad");
+      dot.setAttribute("aria-hidden", "true");
+      const msg = lastCheckedMs > 0 ? "Offline · last checked " + formatAge(lastCheckedMs) : "Status fetch failed";
+      metaEl.append(dot, el("span", "", msg));
+      return;
+    }
+    if (lastCheckedMs > 0) {
+      metaEl.textContent = "Read-only · Checked " + formatAge(lastCheckedMs) + " · Poll " + lastPollSeconds + "s";
+    }
+  }
 
   function statusRank(status) {
     return Object.prototype.hasOwnProperty.call(STATUS_RANK, status) ? STATUS_RANK[status] : 4;
@@ -75,7 +112,7 @@ export function buildClientScript(): string {
     if (item.kind === "service") return true;
     try {
       const host = new URL(item.uiUrl).hostname.toLowerCase();
-      return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+      return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]" || host.endsWith(".localhost");
     } catch {
       return false;
     }
@@ -128,9 +165,12 @@ export function buildClientScript(): string {
     return link;
   }
 
-  function makeCopyButton(command, label) {
-    const btn = el("button", "lc-button lc-button-small", label || "Copy fix");
+  function makeCopyButton(command, label, compact) {
+    const btn = el("button", compact ? "lc-button lc-button-small" : "lc-button");
     btn.type = "button";
+    btn.insertAdjacentHTML("beforeend", COPY_SVG);
+    const textSpan = el("span", "", label || "Copy fix");
+    btn.appendChild(textSpan);
     btn.addEventListener("click", async (ev) => {
       ev.stopPropagation();
       try {
@@ -147,12 +187,12 @@ export function buildClientScript(): string {
           document.execCommand("copy");
           ta.remove();
         }
-        const orig = btn.textContent;
-        btn.textContent = "Copied";
-        setTimeout(() => { btn.textContent = orig; }, 1800);
+        const orig = textSpan.textContent;
+        textSpan.textContent = "Copied!";
+        setTimeout(() => { textSpan.textContent = orig; }, 1800);
       } catch {
-        btn.textContent = "Copy failed";
-        setTimeout(() => { btn.textContent = label || "Copy fix"; }, 1800);
+        textSpan.textContent = "Copy failed";
+        setTimeout(() => { textSpan.textContent = label || "Copy fix"; }, 1800);
       }
     });
     return btn;
@@ -182,79 +222,22 @@ export function buildClientScript(): string {
     syncThemeSwitch();
   });
 
-  function renderAttentionSummary(targets) {
-    if (!attentionTextEl) return;
-    attentionTextEl.replaceChildren();
-    const attention = targets.filter((t) => t.status !== "current");
-    const failed = targets.filter((t) => t.status === "failed").length;
-    const dot = el("span", "lc-dot");
-    dot.setAttribute("aria-hidden", "true");
-    dot.setAttribute("data-tone", failed > 0 ? "bad" : attention.length > 0 ? "warn" : "good");
-    attentionTextEl.appendChild(dot);
-    if (targets.length === 0) {
-      attentionTextEl.appendChild(el("span", "", "No managed targets configured."));
-      return;
-    }
-    if (attention.length === 0) {
-      attentionTextEl.appendChild(el("span", "", "All " + targets.length + " managed targets current."));
-      return;
-    }
-    const parts = [];
-    for (const [key, label] of [["failed", "failed"], ["outdated", "outdated"], ["stale", "stale"], ["deferred", "deferred"], ["unknown", "unknown"]]) {
-      const n = targets.filter((t) => t.status === key).length;
-      if (n > 0) parts.push(n + " " + label);
-    }
-    const currentCount = targets.length - attention.length;
-    attentionTextEl.appendChild(
-      el("span", "", attention.length + " need attention (" + parts.join(", ") + ") · " + currentCount + " current"),
-    );
-  }
-
-  function renderTaskybaraPause(tp) {
-    if (!pauseEl || !tp) return;
-    pauseEl.replaceChildren();
-    pauseEl.setAttribute("data-state", tp.state);
-    if (tp.state === "running") {
-      pauseEl.className = "wot-pause-compact";
-      pauseEl.appendChild(makeTag("good", "taskybara pause: inactive", "st-quiet"));
-      return;
-    }
-    pauseEl.className = "lc-panel wot-pause-expanded";
-    const head = el("header", "lc-panel-head");
-    head.appendChild(el("h2", "", "taskybara batch pause"));
-    const body = el("div", "lc-panel-body wot-pause-body");
-    if (tp.state === "paused") {
-      head.appendChild(makeTag("warn", "paused"));
-      pauseEl.appendChild(head);
-      const list = el("dl", "lc-fact-list");
-      for (const [label, value, mono] of [["Reason", tp.reason, false], ["Since", tp.since, true], ["By", tp.by, true]]) {
-        list.appendChild(el("dt", "", label));
-        list.appendChild(el("dd", mono ? "lc-mono" : "", value));
-      }
-      body.appendChild(list);
-      body.appendChild(makeDisclosure("Registry path", el("span", "lc-mono", tp.registryPath), false));
-      pauseEl.appendChild(body);
-      return;
-    }
-    head.appendChild(makeTag("bad", "registry read error"));
-    pauseEl.appendChild(head);
-    body.appendChild(el("p", "lc-small-print pause-detail", "Could not read tools registry: " + tp.error));
-    body.appendChild(makeDisclosure("Registry path", el("span", "lc-mono", tp.registryPath), false));
-    pauseEl.appendChild(body);
-  }
-
   ${CLIENT_BRAND_SCRIPT}
 
   function makeLauncherCell(item) {
     const label = item.uiLabel || item.name;
     const tone = statusTone(item.status);
     const nonCurrent = item.status !== "current";
-    const cell = el("article", "lc-flat-cell wot-launch-cell");
+    const cell = el("a", "lc-button wot-launch-btn");
+    cell.href = item.uiUrl;
+    cell.target = "_blank";
+    cell.rel = "noopener noreferrer";
     cell.setAttribute("data-target", item.name);
+    cell.setAttribute("aria-label", "Open " + label + " in new tab");
     if (nonCurrent) cell.setAttribute("data-tone", tone);
 
-    const main = el("div", "wot-launch-main");
-    const titleRow = el("div", "wot-launch-title");
+    const main = el("span", "wot-launch-main");
+    const titleRow = el("span", "wot-launch-title");
     const dot = el("span", "lc-dot");
     dot.setAttribute("data-tone", tone);
     dot.setAttribute("aria-hidden", "true");
@@ -262,9 +245,13 @@ export function buildClientScript(): string {
     appendBrandIdentity(titleRow, item.name, label);
     if (nonCurrent) titleRow.appendChild(makeTag(tone, item.status));
     main.appendChild(titleRow);
-    main.appendChild(el("p", "lc-small-print lc-mono wot-launch-addr", displayAddress(item.uiUrl)));
+    main.appendChild(el("span", "lc-small-print lc-mono wot-launch-addr", displayAddress(item.uiUrl)));
     cell.appendChild(main);
-    cell.appendChild(makeOpenLink(item.uiUrl, label, "Open"));
+
+    const arrow = el("span", "lc-small-print wot-launch-open");
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.insertAdjacentHTML("beforeend", OPEN_SVG);
+    cell.appendChild(arrow);
     return cell;
   }
 
@@ -290,26 +277,25 @@ export function buildClientScript(): string {
     head.appendChild(el("span", "lc-small-print lc-mono", summaryBits.join(" · ")));
     cockpitEl.appendChild(head);
 
+    const panelBody = el("div", "lc-panel-body wot-launcher-body");
     if (uiTargets.length === 0) {
-      const body = el("div", "lc-panel-body");
       const empty = el("div", "lc-empty-state");
       empty.insertAdjacentHTML("beforeend", EMPTY_SVG);
       empty.appendChild(el("p", "lc-small-print", "No targets declare a uiUrl in this wotter configuration."));
-      body.appendChild(empty);
-      cockpitEl.appendChild(body);
+      panelBody.appendChild(empty);
+      cockpitEl.appendChild(panelBody);
       return;
     }
 
     if (local.length > 0) {
-      const grid = el("div", "lc-flat-grid wot-local-grid");
+      const grid = el("div", "wot-local-grid");
       grid.setAttribute("aria-label", "Local dev cockpits");
       for (const item of local) grid.appendChild(makeLauncherCell(item));
-      cockpitEl.appendChild(grid);
+      panelBody.appendChild(grid);
     }
 
     if (online.length > 0) {
       const onlineNonCurrent = online.filter((t) => t.status !== "current").length;
-      const wrap = el("div", "wot-board-wrap");
       const fold = el("details", "lc-disclosure wot-board-fold");
       const initialOpen = boardManuallyToggled ? boardOpenState : onlineNonCurrent > 0;
       fold.open = initialOpen;
@@ -323,21 +309,22 @@ export function buildClientScript(): string {
         boardOpenState = fold.open;
       });
       const body = el("div", "lc-disclosure-body");
-      const grid = el("div", "lc-flat-grid wot-online-grid");
+      const grid = el("div", "wot-online-grid");
       for (const item of online) grid.appendChild(makeLauncherCell(item));
       body.appendChild(grid);
       fold.appendChild(body);
-      wrap.appendChild(fold);
-      cockpitEl.appendChild(wrap);
+      panelBody.appendChild(fold);
     }
+    cockpitEl.appendChild(panelBody);
   }
 
+  ${CLIENT_ATTENTION_SCRIPT}
   ${CLIENT_SECTIONS_SCRIPT}
 
   function render() {
     if (!lastPayload) return;
     const targets = lastPayload.targets || [];
-    renderAttentionSummary(targets);
+    lastReverseDeps = buildReverseDepsMap(targets);
     renderOverviewStrip(targets);
     renderTaskybaraPause(lastPayload.taskybaraPause);
     renderLauncher(targets);
@@ -351,24 +338,29 @@ export function buildClientScript(): string {
 
   async function loadStatus(forceRefresh) {
     refreshBtn.disabled = true;
+    refreshBtn.textContent = "Checking…";
     try {
       const endpoint = forceRefresh ? "/api/status?refresh=1" : "/api/status";
       const res = await fetch(endpoint, { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
       lastPayload = await res.json();
+      lastCheckedMs = Date.parse(lastPayload.checkedAt) || Date.now();
+      lastPollSeconds = lastPayload.pollIntervalSeconds || 60;
+      lastFetchFailed = false;
       if (errorBoxEl) errorBoxEl.hidden = true;
-      const ts = new Date(lastPayload.checkedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      metaEl.textContent = "Read-only · Checked " + ts + " · Poll " + lastPayload.pollIntervalSeconds + "s";
+      updateMetaReadout();
       render();
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
-      metaEl.textContent = "Status fetch failed";
+      lastFetchFailed = true;
+      updateMetaReadout();
       if (errorBoxEl && errorDetailEl) {
         errorDetailEl.textContent = "Could not load status from wotter (" + msg + ").";
         errorBoxEl.hidden = false;
       }
     } finally {
       refreshBtn.disabled = false;
+      refreshBtn.textContent = "Refresh";
     }
   }
 
@@ -377,7 +369,18 @@ export function buildClientScript(): string {
     void loadStatus(true);
     if (typeof refreshAvailableCockpits === "function") void refreshAvailableCockpits(true);
   });
+  window.addEventListener("keydown", (evt) => {
+    if (evt.ctrlKey || evt.metaKey || evt.altKey || isEditableTarget(evt.target)) return;
+    const palette = document.getElementById("cockpits-palette");
+    if (palette && palette.open) return;
+    if (evt.key === "r") {
+      evt.preventDefault();
+      void loadStatus(true);
+      if (typeof refreshAvailableCockpits === "function") void refreshAvailableCockpits(true);
+    }
+  });
   void loadStatus(false);
+  setInterval(updateMetaReadout, 1000);
   setInterval(() => { void loadStatus(false); }, ${UI_AUTO_REFRESH_MS});
 `
 }

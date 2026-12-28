@@ -23,6 +23,7 @@ import {
 } from "@cmoniq/cmoniq-rizzler"
 import { inspectTargets, type InspectDeps } from "./inspect-targets.js"
 import type { WotterConfig } from "./types.js"
+import { describePrettyUrlsReadiness } from "./ui-proxy.js"
 import { resolveWotterConfig } from "./user-config.js"
 
 /** Tool key in the Cmoniq tools registry. */
@@ -327,6 +328,7 @@ export function runWotterDoctor(options: WotterDoctorOptions): WotterDoctorResul
             remediation: "wotter update",
           },
     )
+    checks.push(describePrettyUrlsReadiness(resolvedConfig.uiPort, resolvedConfig.proxyPort))
   }
 
   return {
