@@ -81,7 +81,7 @@ const stateDir = process.env.RIZZSTRUCTIONS_STATE_DIR
 const addrPath = join(stateDir, "service.json")
 const server = createServer((req, res) => {
   res.writeHead(200, { "content-type": "application/json" })
-  res.end(JSON.stringify({ ok: true, build: ${JSON.stringify(buildId)} }))
+  res.end(JSON.stringify({ ok: true, build: ${JSON.stringify(buildId)}, endpoint: process.env.SQUIRRELEVANT_ENDPOINT ?? null }))
 })
 server.listen(0, "127.0.0.1", () => {
   const { port } = server.address()
@@ -258,5 +258,78 @@ describe("restart_rizzstructions.mjs lock-first restart", () => {
     )
     assert.ok(Date.now() - startedAt < 2000, "early exit should fail promptly instead of waiting 5s")
     assert.throws(() => readFileSync(join(stateDir, "service.start.lock"), "utf8"), { code: "ENOENT" })
+  })
+
+  it("strips inherited SQUIRRELEVANT_ENDPOINT when local quotapus config is absent", async () => {
+    const dir = makeTempDir()
+    const repoRoot = join(dir, "repo")
+    const distDir = join(repoRoot, "08_devOps_projects", "rizzstructions", "dist")
+    const stateDir = join(dir, "state")
+    const configHome = join(dir, "config")
+    mkdirSync(join(configHome, "opencode"), { recursive: true })
+    writeFileSync(join(configHome, "opencode", ".env"), "SQUIRRELEVANT_ENDPOINT=http://127.0.0.1:8792\n")
+    writeMockBuild(distDir, "666666666666")
+    writeFileSync(join(distDir, "current"), "666666666666\n")
+
+    const env = {
+      ...process.env,
+      XDG_CONFIG_HOME: configHome,
+      RIZZSTRUCTIONS_STATE_DIR: stateDir,
+      SQUIRRELEVANT_ENDPOINT: "http://127.0.0.1:8792",
+    }
+    const scriptPath = resolve(import.meta.dirname, "../../scripts/restart_rizzstructions.mjs")
+    const mod = (await import(pathToFileURL(scriptPath).href)) as {
+      restartRizzstructions: (opts: { repoRoot: string; env: NodeJS.ProcessEnv }) => Promise<{ url: string; pid: number }>
+    }
+    const started = await mod.restartRizzstructions({ repoRoot, env })
+    spawnedPids.push(started.pid)
+
+    const health = (await (await fetch(`${started.url}/healthz`)).json()) as {
+      ok: boolean
+      build: string
+      endpoint: string | null
+    }
+    assert.equal(health.ok, true)
+    assert.equal(health.endpoint, null, "rizzstructions serve must not receive SQUIRRELEVANT_ENDPOINT without local quotapus")
+  })
+
+  it("forwards SQUIRRELEVANT_ENDPOINT from opencode/.env when local quotapus config exists and refuses if missing", async () => {
+    const dir = makeTempDir()
+    const repoRoot = join(dir, "repo")
+    const distDir = join(repoRoot, "08_devOps_projects", "rizzstructions", "dist")
+    const stateDir = join(dir, "state")
+    const configHome = join(dir, "config")
+    mkdirSync(join(configHome, "quotapus"), { recursive: true })
+    writeFileSync(join(configHome, "quotapus", "config.json"), JSON.stringify({ port: 8791 }))
+    writeMockBuild(distDir, "777777777777")
+    writeFileSync(join(distDir, "current"), "777777777777\n")
+
+    const scriptPath = resolve(import.meta.dirname, "../../scripts/restart_rizzstructions.mjs")
+    const mod = (await import(pathToFileURL(scriptPath).href)) as {
+      restartRizzstructions: (opts: { repoRoot: string; env: NodeJS.ProcessEnv }) => Promise<{ url: string; pid: number }>
+    }
+
+    const missingEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      XDG_CONFIG_HOME: configHome,
+      RIZZSTRUCTIONS_STATE_DIR: stateDir,
+    }
+    delete missingEnv.SQUIRRELEVANT_ENDPOINT
+    await assert.rejects(
+      () => mod.restartRizzstructions({ repoRoot, env: missingEnv }),
+      /Missing SQUIRRELEVANT_ENDPOINT/,
+    )
+
+    mkdirSync(join(configHome, "opencode"), { recursive: true })
+    writeFileSync(join(configHome, "opencode", ".env"), "SQUIRRELEVANT_ENDPOINT=http://127.0.0.1:8792\n")
+    const started = await mod.restartRizzstructions({ repoRoot, env: missingEnv })
+    spawnedPids.push(started.pid)
+
+    const health = (await (await fetch(`${started.url}/healthz`)).json()) as {
+      ok: boolean
+      endpoint: string | null
+    }
+    assert.equal(health.ok, true)
+    assert.equal(health.endpoint, "http://127.0.0.1:8792")
   })
 })

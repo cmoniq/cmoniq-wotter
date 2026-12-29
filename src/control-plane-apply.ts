@@ -9,6 +9,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { defaultStateDir } from "./config.js"
 import {
+  canonicalEditorPathKey,
   computePlanHash,
   hashFileOrNull,
   plansDirectory,
@@ -17,10 +18,14 @@ import {
   type PlanAction,
   type PlanStepKind,
 } from "./control-plane-types.js"
-import { defaultCommandRunner, type CommandRunner, type DetachedStarter } from "./exec.js"
+import { defaultCommandRunner, type CommandRunner, type DetachedStarter, type ExecResult } from "./exec.js"
+import { describeInitNextSteps, readInitNextSteps, type InitNextStep } from "./init-next-steps.js"
+import { userModeServiceIdentity, userModeServiceTargetName } from "./inspect-service.js"
+import { nameReloadSteps } from "./name-reload-steps.js"
+import { readWarnings } from "./read-warnings.js"
 import { formatRefusal } from "./refusal.js"
 import { startPlannedService } from "./start-planned-service.js"
-import { acquireSingleFlightLock } from "./state-lock.js"
+import { acquireSingleFlightLock, readWotterState, writeWotterState } from "./state-lock.js"
 import type { ServiceHealthCheck } from "./types.js"
 
 export { runControlPlaneToggle, type ToggleResult } from "./control-plane-toggle.js"
@@ -54,6 +59,12 @@ export interface VerifyCheckResult {
   readonly detail: string
 }
 
+/** One warning that a command of a Cmoniq tool wrote. */
+export interface ToolWarning {
+  readonly tool: string
+  readonly text: string
+}
+
 /** Result returned by `applyControlPlanePlan`. */
 export type ApplyPlanResult =
   | {
@@ -69,6 +80,8 @@ export type ApplyPlanResult =
       readonly smokeCheck: string
       readonly rollbackCommands: readonly string[]
       readonly nextSteps: readonly string[]
+      /** What the commands of the Cmoniq tools warned about, although they succeeded. */
+      readonly warnings: readonly ToolWarning[]
     }
   | {
       readonly ok: false
@@ -80,6 +93,8 @@ export type ApplyPlanResult =
 export interface ApplyDeps {
   readonly env?: NodeJS.ProcessEnv
   readonly stateDir?: string
+  /** The directory in which the operator runs `wotter apply`. */
+  readonly cwd?: string
   readonly nowMs?: () => number
   readonly runner?: CommandRunner
   readonly startDetached?: DetachedStarter
@@ -89,6 +104,35 @@ export interface ApplyDeps {
 
 function validateSafePlanId(planId: string): boolean {
   return /^[a-zA-Z0-9_-]{4,80}$/.test(planId)
+}
+
+function plannedVersionForTool(plan: ControlPlanePlan, tool: string): string | null {
+  const index = plan.tools.indexOf(tool)
+  if (index < 0) return null
+  const packageName = plan.packages[index]
+  if (!packageName) return null
+  const npmStep = plan.steps.find((s) => s.kind === "npm-install" || s.kind === "npm-update")
+  if (!npmStep) return null
+  const prefix = `${packageName}@`
+  const spec = npmStep.command.find((arg) => arg.startsWith(prefix))
+  if (!spec) return null
+  const version = spec.slice(prefix.length).trim()
+  return version.length > 0 ? version : null
+}
+
+function recordAppliedServices(stateDir: string, plan: ControlPlanePlan, tools: readonly string[]): void {
+  if (tools.length === 0) return
+  const state = readWotterState(stateDir)
+  let changed = false
+  for (const tool of tools) {
+    const version = plannedVersionForTool(plan, tool)
+    if (version === null) continue
+    const targetName = userModeServiceTargetName(tool)
+    state.appliedIdentity[targetName] = userModeServiceIdentity(tool, version)
+    delete state.failures[targetName]
+    changed = true
+  }
+  if (changed) writeWotterState(stateDir, state)
 }
 
 function loadValidatedPlan(
@@ -249,7 +293,16 @@ export async function applyControlPlanePlan(
 
   const runner = deps.runner ?? defaultCommandRunner
   const stepResults: StepExecutionResult[] = []
+  const initNextSteps: InitNextStep[] = []
   const serviceNextSteps: string[] = []
+  const warnings: ToolWarning[] = []
+  // The stderr of a command that failed is in the result of its step already.
+  const collectWarnings = (tool: string, command: readonly string[], { exitCode, stderr }: ExecResult): void => {
+    if (exitCode !== 0 || command[0] === "npm") return
+    for (const text of readWarnings(stderr)) {
+      if (!warnings.some((known) => known.tool === tool && known.text === text)) warnings.push({ tool, text })
+    }
+  }
 
   try {
     const loaded = loadValidatedPlan(input.planId, stateDir, input.expectedHash, Boolean(input.requireHash), nowMs)
@@ -262,32 +315,41 @@ export async function applyControlPlanePlan(
     renameSync(tmpPlanPath, planPath)
 
     let failed = false
+    const refreshedServices: string[] = []
     for (const step of plan.steps) {
       if (step.kind === "start-daemon") {
         const service = await startPlannedService(step, deps, runner, env)
         stepResults.push(service.result)
         serviceNextSteps.push(...service.nextSteps)
+        if (service.refreshed) refreshedServices.push(step.tool)
         if (!service.result.ok) { failed = true; break }
         continue
       }
       const res = await runner.run(step.command, { env })
+      collectWarnings(step.tool, step.command, res)
       const ok = res.exitCode === 0
+      const isInitialized = ok && step.kind === "tool-init"
+      if (isInitialized) initNextSteps.push(...readInitNextSteps(res.stdout))
+      // The JSON of an `init` is read above; the start of it would tell a reader nothing.
+      const output = isInitialized ? "" : ok ? res.stdout : res.stderr || res.stdout
       stepResults.push({
         kind: step.kind,
         tool: step.tool,
         command: step.command,
         ok,
         exitCode: res.exitCode,
-        detail: (ok ? res.stdout : res.stderr || res.stdout).trim().slice(0, 300) || (ok ? "ok" : `exit ${res.exitCode}`),
+        detail: output.trim().slice(0, 300) || (ok ? "ok" : `exit ${res.exitCode}`),
       })
       if (!ok) { failed = true; break }
     }
+    recordAppliedServices(stateDir, plan, refreshedServices)
 
     const executedSettingsApprove = stepResults.some((s) => s.kind === "ide-settings-approve")
     const verification: VerifyCheckResult[] = []
     if (!failed) {
       for (const check of plan.verifyCommands) {
         const res = await runner.run(check.command, { env })
+        collectWarnings(check.tool, check.command, res)
         verification.push({
           name: `${check.tool}: ${check.command.join(" ")}`,
           ok: res.exitCode === 0,
@@ -295,8 +357,11 @@ export async function applyControlPlanePlan(
         })
       }
       if (!executedSettingsApprove) {
+        const expectedSettingsKeys = new Set(
+          plan.expectedSettingsChanges.map((filePath) => canonicalEditorPathKey(filePath)),
+        )
         for (const base of plan.preflight.editorBaselines) {
-          if (plan.expectedSettingsChanges.includes(base.path)) continue
+          if (expectedSettingsKeys.has(canonicalEditorPathKey(base.path))) continue
           const currentHash = hashFileOrNull(base.path)
           const unchanged = currentHash === base.sha256
           verification.push({
@@ -309,14 +374,8 @@ export async function applyControlPlanePlan(
     }
 
     const allOk = !failed && verification.every((v) => v.ok)
-    const reloadInstructions = plan.requiresReload
-      ? [
-          "Claude Code / Antigravity / Codex: start a new session (or run /mcp) so new cmoniq-ide-adapter hooks and wired MCP servers load.",
-          "OpenCode: run `wotter update opencode` or reload OpenCode to pick up newly registered hooks.",
-        ]
-      : []
     const smokeCheck = plan.tools.includes("rattorney")
-      ? "In your next session, send a small coding prompt and verify Four-Ears Request Reading fires automatically (or run `wotter doctor --json`)."
+      ? "After the reload, send a small coding prompt and verify Four-Ears Request Reading fires automatically (or run `wotter doctor --json`)."
       : "Run `wotter status --json` or `wotter doctor --json` to verify installed tools and health."
 
     return {
@@ -327,10 +386,11 @@ export async function applyControlPlanePlan(
       tools: plan.tools,
       stepResults,
       verification,
-      reloadInstructions,
+      reloadInstructions: nameReloadSteps(plan, env),
       smokeCheck,
       rollbackCommands: plan.rollbackCommands,
-      nextSteps: [...plan.nextSteps, ...serviceNextSteps],
+      nextSteps: [...describeInitNextSteps(initNextSteps, deps.cwd ?? process.cwd(), env), ...plan.nextSteps, ...serviceNextSteps],
+      warnings,
     }
   } finally {
     lock.release()

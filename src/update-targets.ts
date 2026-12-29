@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import type { Logger } from "@cmoniq/cmoniq-logging"
 import { installIdePlugin } from "@cmoniq/cmoniq-ide-adapter"
-import { runRizzler, syncToolSkills } from "@cmoniq/cmoniq-rizzler"
 import { computeWorkspaceDepsIdentity, dependencyEntries, stampPackageBuild } from "./build-identity.js"
 import { defaultCommandRunner, type CommandRunner, type DetachedStarter } from "./exec.js"
+import type { HealthCheckCache } from "./health-cache.js"
 import { probeHealthCheckTarget, probeRequiredServiceSnapshot, recordHealthCheckObservation } from "./inspect-health.js"
 import { inspectSingleTarget, type InspectDeps } from "./inspect-targets.js"
 import { updateNpmPackageTarget } from "./inspect-npm.js"
@@ -12,8 +11,9 @@ import { clearRenewedApprovals, registeredCopyMatchesSlot, registerPluginInIde }
 import { publishStaleMcpServers, recordMcpServerObservation } from "./publish-mcp-servers.js"
 import { acquireSingleFlightLock, readPendingRefresh, readWotterState, writeWotterState } from "./state-lock.js"
 import { buildTargetFailureRecord, checkUnchangedFailureSuppression } from "./retry-backoff.js"
+import { updateSkillsRizzplay } from "./sync-skills-rizzplay.js"
 import type {
-  IdePluginSlotTarget, PackageBuildTarget, SkillsRizzplayTarget,
+  IdePluginSlotTarget, PackageBuildTarget,
   TargetSnapshot, TargetUpdateResult, WotterConfig, WotterState,
 } from "./types.js"
 import { updateServiceTarget } from "./update-service.js"
@@ -31,6 +31,8 @@ export interface UpdateOptions {
   readonly startDetached?: DetachedStarter
   readonly fetchImpl?: typeof fetch
   readonly inspectDeps?: InspectDeps
+  /** Shared health-check cache populated by serve cycles and reused by the status UI. */
+  readonly healthCache?: HealthCheckCache
   /** Clock function (epoch ms) for deterministic retry-backoff evaluation and testing. */
   readonly nowMs?: () => number
 }
@@ -98,44 +100,6 @@ async function updateIdePluginSlot(
   }
 }
 
-function updateSkillsRizzplay(
-  target: SkillsRizzplayTarget,
-  repoRoot: string,
-  env: NodeJS.ProcessEnv,
-): { readonly ok: boolean; readonly reason: string } {
-  try {
-    if (target.mode === "deck") {
-      const absDeckParent = resolve(repoRoot, target.deckDir!)
-      const deckPath = resolve(absDeckParent, "rizzdeck")
-      const deckManifest = JSON.parse(readFileSync(resolve(deckPath, "rizzdeck.json"), "utf8")) as { tool?: string }
-      const rizzlerArgs = [
-        "compile",
-        deckPath,
-        "--skills",
-        resolve(absDeckParent, "skills"),
-        ...(deckManifest.tool ? ["--rizzplay", resolve(absDeckParent, "rizzplay", `${deckManifest.tool}.json`)] : []),
-      ]
-      let stderr = ""
-      const code = runRizzler(rizzlerArgs, {
-        out: () => {},
-        err: (t) => { stderr += t },
-      })
-      if (code !== 0) {
-        return { ok: false, reason: stderr.trim() || `rizzler compile exited ${code}` }
-      }
-      return { ok: true, reason: `compiled deck ${target.deckDir}` }
-    }
-    const deckFolder = target.deckFolder ? resolve(repoRoot, target.deckFolder) : undefined
-    const report = syncToolSkills({ tool: target.tool!, deckFolder, env })
-    return {
-      ok: true,
-      reason: `synced ${target.tool}: ${report.written.length} skill(s) written, ${report.rizzplaysWritten.length} rizzplay(s) written`,
-    }
-  } catch (err) {
-    return { ok: false, reason: err instanceof Error ? err.message : String(err) }
-  }
-}
-
 /** Update outdated targets in dependency order under a single-flight lock. */
 export async function updateTargets(
   config: WotterConfig,
@@ -197,7 +161,12 @@ export async function updateTargets(
       }
 
       if (target.kind === "health-check") {
-        const probed = await probeHealthCheckTarget(target, config.repoRoot, { runner, fetchImpl: options.fetchImpl })
+        const probed = await probeHealthCheckTarget(target, config.repoRoot, {
+          runner,
+          fetchImpl: options.fetchImpl,
+          healthCache: options.healthCache,
+          healthCacheMode: force ? "force" : "refresh",
+        })
         desiredByName.set(target.name, probed.desiredIdentity)
         const observed = recordHealthCheckObservation(probed, lastLogged, options.logger, {
           degradeThreshold: options.healthDegradeThreshold,
@@ -212,6 +181,8 @@ export async function updateTargets(
         snapshot = await probeRequiredServiceSnapshot(target, snapshot, config.repoRoot, {
           runner,
           fetchImpl: options.fetchImpl,
+          healthCache: options.healthCache,
+          healthCacheMode: force ? "force" : "refresh",
         })
       }
       desiredByName.set(target.name, snapshot.desiredIdentity)
@@ -255,7 +226,8 @@ export async function updateTargets(
         continue
       }
 
-      if (!force && snapshot.status === "unknown" && target.kind === "service") {
+      if (target.kind === "service" && snapshot.status === "unknown" && (!force || target.requiresConfigBin !== undefined)) {
+        delete state.failures[target.name]
         results.push({
           name: target.name,
           kind: target.kind,
@@ -292,13 +264,16 @@ export async function updateTargets(
           : { name: target.name, kind: target.kind, action: "failed", desiredIdentity: snapshot.desiredIdentity, observedIdentity: snapshot.observedIdentity, status: "failed", reason: res.reason }
       } else if (target.kind === "npm-package") {
         outcome = await updateNpmPackageTarget(target, runner, env, inspectDeps)
+        if (outcome.action === "updated" && outcome.desiredIdentity !== null) {
+          desiredByName.set(target.name, outcome.desiredIdentity)
+        }
       } else if (target.kind === "ide-plugin-slot") {
         const res = await updateIdePluginSlot(target, config.repoRoot, state, runner, env)
         outcome = res.ok
           ? { name: target.name, kind: target.kind, action: "updated", desiredIdentity: snapshot.desiredIdentity, observedIdentity: snapshot.desiredIdentity, status: "current", reason: res.reason }
           : { name: target.name, kind: target.kind, action: "failed", desiredIdentity: snapshot.desiredIdentity, observedIdentity: snapshot.observedIdentity, status: "failed", reason: res.reason }
       } else if (target.kind === "skills-rizzplay") {
-        const res = updateSkillsRizzplay(target, config.repoRoot, env)
+        const res = await updateSkillsRizzplay(target, config.repoRoot, env, config.targets)
         outcome = res.ok
           ? { name: target.name, kind: target.kind, action: "updated", desiredIdentity: snapshot.desiredIdentity, observedIdentity: snapshot.desiredIdentity, status: "current", reason: res.reason }
           : { name: target.name, kind: target.kind, action: "failed", desiredIdentity: snapshot.desiredIdentity, observedIdentity: snapshot.observedIdentity, status: "failed", reason: res.reason }
@@ -312,6 +287,9 @@ export async function updateTargets(
         if (res.status === "updated") {
           if (snapshot.desiredIdentity) state.appliedIdentity[target.name] = snapshot.desiredIdentity
           if (state.fallbackRestartedIdentity) delete state.fallbackRestartedIdentity[target.name]
+          if (options.healthCache && target.required && target.healthCheck) {
+            options.healthCache.record(target.name, { ok: true, reason: res.reason })
+          }
           outcome = { name: target.name, kind: target.kind, action: "updated", desiredIdentity: snapshot.desiredIdentity, observedIdentity: res.observed, status: "current", reason: res.reason }
         } else if (res.status === "deferred") {
           delete state.failures[target.name]

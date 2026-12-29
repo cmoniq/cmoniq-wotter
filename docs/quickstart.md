@@ -69,6 +69,23 @@ Pass `--wire-mcp` to `wotter plan install` if you also want `wotter` to wire too
 
 ---
 
+## Onboard Your Projects
+
+`rizzstructions` guides an agent with one handbook per project. `wotter apply` names the command for the project you are in, so your agent can go on in the same session:
+
+```bash
+# 1. Get the guide for the project of the current directory (wotter apply prints this command with the path)
+rizzstructions onboard '<project directory>'
+
+# 2. Check that the onboarding is complete (exit code 0), or see what is still open
+rizzstructions onboard '<project directory>' --check
+
+# 3. See in which other projects your agent sessions ran, and choose the ones to onboard
+wotter projects
+```
+
+---
+
 ## What an Install May Do
 
 You decide once, when you install `wotter`. From then on it installs, updates and starts Cmoniq tools for you, with the rights of your user account. An agent that you connect to `wotter mcp` acts on the same approval: it can plan and apply a change without asking you again, unless your IDE asks before a tool call.
@@ -79,6 +96,7 @@ What that approval covers:
 - **Files:** the tools registry `~/.config/cmoniq/cmoniq-tools.json`, one configuration folder per tool, and the skills and plugins of the tools in the IDEs on your computer.
 - **Services:** some tools run a background service. It listens on `127.0.0.1` unless you configure another address.
 - **Model traffic:** only `squirrelevant` (pack `capacity`) changes where your IDE sends its model requests. They go through its local service, and `squirrelevant uninstall` restores the earlier address.
+- **Session stores of your IDEs:** `wotter projects` reads in which directory and at what time each agent session of Claude Code, Codex, OpenCode and Antigravity ran. It takes nothing else from the session stores: no prompt, no answer, no title. It prints the paths of your projects, so an agent that runs the command sees them, and so does its model provider. `wotter apply` reads no session store and names only the project you are in.
 - **MCP servers and IDE permissions:** changed only by a plan with `--wire-mcp` or `--approve-settings`.
 - **Usage data:** none is sent until you turn it on.
 
@@ -137,7 +155,8 @@ An update restarts a service only when that cuts off no session. When a service 
 ## Clean Uninstall
 
 ```bash
-# 1. Uninstall a managed Cmoniq pack (preview first without --yes); a service that still runs is named, not stopped
+# 1. Uninstall a managed Cmoniq pack (preview first without --yes); a service that still runs is named, not stopped,
+#    and tools of the pack that are not installed are left out and named
 wotter uninstall core --yes
 
 # 2. Remove wotter's bundled skills and tools-registry entry (preserves ~/.config/wotter/config.json; add --purge to delete it too)

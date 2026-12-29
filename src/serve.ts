@@ -3,7 +3,8 @@ import { setTimeout as delay } from "node:timers/promises"
 import { cmoniqToolsPath, readCmoniqServiceOwner } from "@cmoniq/cmoniq-config"
 import type { Logger } from "@cmoniq/cmoniq-logging"
 import { loadedBuildOf } from "./build-identity.js"
-import { defaultCommandRunner } from "./exec.js"
+import { defaultCommandRunner, type CommandRunner } from "./exec.js"
+import { createHealthCheckCache, HEALTH_CACHE_MAX_AGE_MULTIPLIER } from "./health-cache.js"
 import { WOTTER_TOOL } from "./lifecycle.js"
 import { updateTargets, type UpdateOptions, type UpdateSummary } from "./update-targets.js"
 import { DEFAULT_PROXY_PORT } from "./ui-proxy.js"
@@ -24,6 +25,8 @@ export interface ServeOptions {
   readonly checkSelfReplaced?: () => boolean
   readonly triggerSelfRestart?: () => Promise<void>
   readonly startUi?: (options: StatusUiOptions) => Promise<StatusUiServer | null>
+  /** Clock function (epoch ms) shared across the update cycle and status UI cache. */
+  readonly nowMs?: () => number
 }
 
 async function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -36,6 +39,26 @@ async function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 /** The unit that runs wotter when the tools registry names no other one. */
 const DEFAULT_UNIT = "wotter.service"
+
+/** Delay before the transient self-restart systemd-run timer restarts wotter's own unit. */
+export const SELF_RESTART_ON_ACTIVE = "1s"
+
+/** Timer accuracy for the transient self-restart unit (systemd defaults to 1min). */
+export const SELF_RESTART_TIMER_ACCURACY = "100ms"
+
+/** Build the `systemd-run` argv that schedules a tight-accuracy restart of wotter's own unit (SRQ-WOT-003). */
+export function buildSelfRestartCommand(unit: string = readOwnUnit()): readonly string[] {
+  return [
+    "systemd-run",
+    "--user",
+    `--on-active=${SELF_RESTART_ON_ACTIVE}`,
+    `--timer-property=AccuracySec=${SELF_RESTART_TIMER_ACCURACY}`,
+    "systemctl",
+    "--user",
+    "restart",
+    unit,
+  ]
+}
 
 /** The unit that runs this service: the recorded service owner, else the default unit (SRQ-RZL-015). */
 export function readOwnUnit(env: NodeJS.ProcessEnv = process.env): string {
@@ -61,22 +84,21 @@ function defaultCheckSelfReplaced(): boolean {
   return loadedBuildOf(process.pid)?.replacedAfterStart === true
 }
 
-async function defaultTriggerSelfRestart(logger: Logger): Promise<void> {
-  const res = await defaultCommandRunner.run([
-    "systemd-run",
-    "--user",
-    "--on-active=1s",
-    "systemctl",
-    "--user",
-    "restart",
-    readOwnUnit(),
-  ])
+/** Schedule an external tight-accuracy systemd restart of wotter's own unit (SRQ-WOT-003). */
+export async function scheduleSelfRestart(
+  logger: Logger,
+  runner: CommandRunner = defaultCommandRunner,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<boolean> {
+  const res = await runner.run([...buildSelfRestartCommand(readOwnUnit(env))])
   if (res.exitCode !== 0) {
     logger.warn("failed to schedule wotter.service self-restart", {
       event: "wotter.serve.self_restart_failed",
       detail: (res.stderr || res.stdout).trim().slice(0, 300),
     })
+    return false
   }
+  return true
 }
 
 /** Run periodic wotter update cycles at config.pollIntervalSeconds until stopped. */
@@ -85,14 +107,23 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
   const runUpdate = options.runUpdate ?? updateTargets
   const sleep = options.sleep ?? defaultSleep
   const checkSelfReplaced = options.checkSelfReplaced ?? defaultCheckSelfReplaced
-  const triggerSelfRestart = options.triggerSelfRestart ?? (() => defaultTriggerSelfRestart(logger))
+  const triggerSelfRestart = options.triggerSelfRestart ?? (async () => {
+    await scheduleSelfRestart(logger)
+  })
   const startUi = options.startUi ?? startStatusUiServer
   const intervalMs = config.pollIntervalSeconds * 1000
+  const healthCache = createHealthCheckCache({
+    maxAgeMs: intervalMs * HEALTH_CACHE_MAX_AGE_MULTIPLIER,
+    nowMs: options.nowMs,
+  })
   const proxyPort = config.proxyPort ?? DEFAULT_PROXY_PORT
   const uiServer = await startUi({
     config,
     logger,
-    snapshotCacheTtlMs: 12_000,
+    // One poll interval: a shorter time than the page reload reruns every health check on each reload.
+    snapshotCacheTtlMs: intervalMs,
+    healthCache,
+    nowMs: options.nowMs,
     proxyPort,
     prettyUrls: proxyPort !== 0,
   })
@@ -112,6 +143,8 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
         const summary = await runUpdate(config, {
           skipUnchangedFailures: true,
           healthDegradeThreshold: SERVE_HEALTH_DEGRADE_THRESHOLD,
+          healthCache,
+          nowMs: options.nowMs,
           logger,
         })
         const updated = summary.results.filter((r) => r.action === "updated").length

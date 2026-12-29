@@ -35,29 +35,44 @@ export const COCKPIT_SWITCHER_SCRIPT = `
   function buildCockpitRow(item, active) {
     const href = safeHttpHref(item.url);
     if (!href) return null;
+    const label = item.label || item.tool;
     const link = el("a", active ? "lc-row cockpit-switch-row is-current" : "lc-row cockpit-switch-row");
     link.href = href;
     if (active) link.setAttribute("aria-current", "true");
+    const main = el("span", "lc-row-main");
+    const brand = typeof resolveBrandSpec === "function" ? resolveBrandSpec(item.tool, item.label) : null;
+    if (brand && brand.kind === "lockup" && brand.slug) {
+      const brandWrap = el("span", "lc-brand-switcher-row-brand");
+      const lockup = el("span", "lc-brand-lockup");
+      const darkImg = document.createElement("img");
+      darkImg.className = "lc-brand-lockup-img is-dark";
+      darkImg.src = "/assets/brands/lockup-" + brand.slug + "-dark.svg";
+      darkImg.alt = label;
+      darkImg.height = 24;
+      const lightImg = document.createElement("img");
+      lightImg.className = "lc-brand-lockup-img is-light";
+      lightImg.src = "/assets/brands/lockup-" + brand.slug + "-light.svg";
+      lightImg.alt = label;
+      lightImg.height = 24;
+      let fellBack = false;
+      const fallbackToText = () => {
+        if (fellBack) return;
+        fellBack = true;
+        brandWrap.replaceWith(el("span", "lc-row-name", label));
+      };
+      darkImg.addEventListener("error", fallbackToText);
+      lightImg.addEventListener("error", fallbackToText);
+      lockup.append(darkImg, lightImg);
+      brandWrap.appendChild(lockup);
+      main.appendChild(brandWrap);
+    } else {
+      main.appendChild(el("span", "lc-row-name", label));
+    }
+    main.appendChild(el("span", "lc-row-detail", displayAddress(item.url)));
     const dot = el("span", "lc-dot");
     dot.setAttribute("data-tone", "good");
     dot.setAttribute("aria-hidden", "true");
-    const brand = typeof resolveBrandSpec === "function" ? resolveBrandSpec(item.tool, item.label) : null;
-    if (brand && brand.kind === "lockup" && brand.slug) {
-      const mark = document.createElement("img");
-      mark.className = "wot-cockpit-mark";
-      mark.src = "/assets/brands/mark-" + brand.slug + ".svg";
-      mark.alt = "";
-      mark.width = 22;
-      mark.height = 22;
-      link.appendChild(mark);
-    } else {
-      link.appendChild(dot);
-    }
-    const main = el("span", "lc-row-main");
-    main.appendChild(el("span", "lc-row-name", item.label || item.tool));
-    main.appendChild(el("span", "lc-row-detail", displayAddress(item.url)));
-    link.appendChild(main);
-    if (brand && brand.kind === "lockup" && brand.slug) link.appendChild(dot);
+    link.append(main, dot);
     return link;
   }
 
@@ -78,10 +93,18 @@ export const COCKPIT_SWITCHER_SCRIPT = `
   function renderCockpitsPopover() {
     if (!cockpitLinksEl || !cockpitsMenuBtn || !cockpitsCountEl) return;
     cockpitLinksEl.replaceChildren();
-    cockpitsMenuBtn.hidden = availableCockpits.length === 0;
+    const hasSiblings = availableCockpits.length > 0;
+    cockpitsMenuBtn.disabled = !hasSiblings;
+    if (hasSiblings) {
+      cockpitsMenuBtn.title = "Switch live Cmoniq cockpit (Ctrl+K)";
+      cockpitsMenuBtn.setAttribute("aria-label", "wotter — switch live Cmoniq cockpit");
+    } else {
+      cockpitsMenuBtn.removeAttribute("title");
+      cockpitsMenuBtn.removeAttribute("aria-label");
+    }
     cockpitsCountEl.textContent = String(availableCockpits.length);
-    cockpitsCountEl.hidden = availableCockpits.length === 0;
-    if (availableCockpits.length === 0) {
+    cockpitsCountEl.hidden = !hasSiblings;
+    if (!hasSiblings) {
       closeCockpitsPopover();
       return;
     }
@@ -145,6 +168,7 @@ export const COCKPIT_SWITCHER_SCRIPT = `
   }
 
   cockpitsMenuBtn?.addEventListener("click", (evt) => {
+    if (cockpitsMenuBtn.disabled) return;
     evt.stopPropagation();
     const opening = cockpitsPopoverEl.hidden;
     cockpitsPopoverEl.hidden = !opening;

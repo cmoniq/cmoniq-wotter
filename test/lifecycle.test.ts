@@ -5,10 +5,12 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { afterEach, describe, it } from "node:test"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { readCmoniqToolsRegistry } from "@cmoniq/cmoniq-config"
+import { readCmoniqToolsRegistry, upsertCmoniqToolEntry } from "@cmoniq/cmoniq-config"
+import { idePluginSlot, resolveInterfaceModulePath } from "@cmoniq/cmoniq-ide-adapter"
+import { rizzplayPath } from "@cmoniq/cmoniq-rizzler"
 import { runCli } from "../src/cli.js"
 
 const tempDirs: string[] = []
@@ -169,6 +171,52 @@ describe("wotter lifecycle commands (init, doctor, uninstall)", () => {
     }
     assert.equal(missingPayload.ok, false)
     assert.equal(missingPayload.checks.find((c) => c.name === "config")?.ok, false)
+  })
+
+  it("passes rizzstructions doctor rizzplays:wotter after wotter init --yes and names concrete skill drift in wotter doctor", async (t) => {
+    const m = makeMachine()
+    const rizzstructionsCli = resolve(fileURLToPath(new URL("../../..", import.meta.url)), "rizzstructions", "dist", "src", "cli.js")
+    if (!existsSync(rizzstructionsCli)) {
+      t.skip("rizzstructions build not present in standalone checkout")
+      return
+    }
+    const rizzConfigDir = join(m.root, "rizzstructions")
+    mkdirSync(rizzConfigDir, { recursive: true })
+    mkdirSync(join(m.home, ".config", "opencode", "plugins"), { recursive: true })
+    const env: NodeJS.ProcessEnv = { ...m.env, RIZZSTRUCTIONS_CONFIG_DIR: rizzConfigDir }
+    const slot = idePluginSlot("opencode", resolveInterfaceModulePath(), env)
+    for (const file of slot.files) {
+      mkdirSync(dirname(file.path), { recursive: true })
+      writeFileSync(file.path, file.content, "utf8")
+    }
+    upsertCmoniqToolEntry(m.registryPath, "rizzstructions", {
+      package: "@cmoniq/cmoniq-rizzstructions",
+      enabled: true,
+    })
+
+    const init = await capture(["init", "--yes", "--ide", "opencode", "--json"], env)
+    assert.equal(init.code, 0, init.stderr)
+
+    const rizzDoc = spawnSync(process.execPath, [rizzstructionsCli, "doctor", "--json"], { env, encoding: "utf8" })
+    const rizzPayload = JSON.parse(rizzDoc.stdout) as {
+      checks: Array<{ name: string; ok: boolean; detail: string }>
+    }
+    const wotterRizzplayCheck = rizzPayload.checks.find((c) => c.name === "rizzplays:wotter")
+    assert.ok(wotterRizzplayCheck, "expected rizzplays:wotter check in rizzstructions doctor output")
+    assert.equal(wotterRizzplayCheck.ok, true, wotterRizzplayCheck.detail)
+
+    // Remove wotter's rizzplay and confirm wotter doctor names concrete rizzplay drift instead of a generic message.
+    rmSync(rizzplayPath(env, "wotter", "any"), { force: true })
+    rmSync(rizzplayPath(env, "wotter", "tools+cli"), { force: true })
+    const driftDoc = await capture(["doctor", "--ide", "opencode", "--json"], env)
+    assert.equal(driftDoc.code, 1)
+    const driftPayload = JSON.parse(driftDoc.stdout) as {
+      checks: Array<{ name: string; ok: boolean; detail: string; remediation?: string }>
+    }
+    const skillsCheck = driftPayload.checks.find((c) => c.name === "skills")
+    assert.equal(skillsCheck?.ok, false)
+    assert.match(skillsCheck?.detail ?? "", /rizzplay missing/)
+    assert.equal(skillsCheck?.remediation, "wotter init --yes")
   })
 
   it("imports the library entry cleanly when process.argv[1] does not exist on disk", () => {

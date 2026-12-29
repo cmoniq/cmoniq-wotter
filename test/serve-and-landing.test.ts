@@ -29,6 +29,40 @@ afterEach(() => {
   }
 })
 
+/** Two poll intervals: the default of wotter and another one, so a fixed number cannot pass. */
+const DASHBOARD_POLL_INTERVALS_SECONDS = [60, 25]
+
+describe("dashboard snapshot cache of wotter serve", () => {
+  it("keeps a snapshot for one poll interval, so that open dashboards do not rerun every health check", async () => {
+    for (const pollIntervalSeconds of DASHBOARD_POLL_INTERVALS_SECONDS) {
+      const dir = makeTempDir()
+      const cfgPath = join(dir, "wotter.json")
+      writeFileSync(
+        cfgPath,
+        JSON.stringify({ mode: "user", pollIntervalSeconds, uiPort: 0, stateDir: join(dir, "state"), targets: [] }),
+      )
+      const loaded = loadConfig(cfgPath)
+      assert.equal(loaded.ok, true)
+      if (!loaded.ok) return
+
+      const cacheTtls: (number | undefined)[] = []
+      await serveLoop({
+        config: loaded.config,
+        logger: createLogger({ name: "wotter-test", logDir: join(dir, "logs"), console: false }),
+        maxCycles: 1,
+        runUpdate: async () => ({ ok: true, lockedOut: false, results: [], loggableChanges: 0 }),
+        checkSelfReplaced: () => false,
+        startUi: async (options) => {
+          cacheTtls.push(options.snapshotCacheTtlMs)
+          return null
+        },
+      })
+
+      assert.deepEqual(cacheTtls, [pollIntervalSeconds * 1000])
+    }
+  })
+})
+
 describe("SRQ-WOT-003: wotter serve interval loop, unchanged-failure suppression, and landing integration", () => {
   it("runs at configured interval, logs via cmon-logging, and skips repeated identical failures until sources change or --force", async () => {
     const dir = makeTempDir()
@@ -313,5 +347,27 @@ describe("SRQ-WOT-003: wotter serve interval loop, unchanged-failure suppression
       assert.ok(hc && hc.kind === "health-check", `expected health-check target "${name}" in workstation.json`)
       assert.ok(hc.healthCheck.url, `expected HTTP(S) URL on health-check target "${name}"`)
     }
+
+    const hmgLoaded = loadConfig(cfgPath, {
+      ...process.env,
+      WOTTER_REPO_ROOT: monorepoRoot,
+      WOTTER_HOSTNAME: "HMG70",
+    })
+    assert.equal(hmgLoaded.ok, true)
+    if (!hmgLoaded.ok) return
+    const hmgNames = new Set(hmgLoaded.config.targets.map((t) => t.name))
+    for (const sharedUi of ["reqcoon-ui", "rizzstructions-ui", "rattorney-ui"]) {
+      assert.ok(hmgNames.has(sharedUi), `expected "${sharedUi}" to remain enabled on HMG70`)
+    }
+    for (const desktopOnlyUi of [
+      "tracehound-ui",
+      "benchhound-ui",
+      "cmoniq-site-preview",
+      "cmoniq-design-preview",
+      "cmoniq-tools-design-preview",
+    ]) {
+      assert.ok(!hmgNames.has(desktopOnlyUi), `expected "${desktopOnlyUi}" to be desktop-only and excluded on HMG70`)
+    }
+    assert.ok(hmgNames.has("slot-codex"), "slot-codex is controlled by cmoniq-tools.json rather than workstation.json includedOnHosts")
   })
 })

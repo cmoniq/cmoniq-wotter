@@ -3,10 +3,9 @@ import { isAbsolute, join, resolve } from "node:path"
 import { homeDir, isPlainObject, readJsonConfig, xdgConfigHome, xdgStateHome } from "@cmoniq/cmoniq-config"
 import {
   configVars,
-  currentHostname,
   expandConfigString,
   expandTargetVars,
-  isHostSelected,
+  filterSelectedTargets,
   resolveRepoRootFromConfig,
 } from "./config-env.js"
 import { parseTarget, rejectUnknownKeys, type ParseResult } from "./config-targets.js"
@@ -361,20 +360,7 @@ export function loadConfig(
     parsedTargets.push(expandTargetVars(res.value, vars))
   }
 
-  const host = currentHostname(env)
-  const excludedByHost = new Set<string>()
-  for (const target of parsedTargets) {
-    if (!isHostSelected(target.includedOnHosts, target.excludedOnHosts, host)) {
-      excludedByHost.add(target.name)
-    }
-  }
-  const activeTargets = parsedTargets
-    .filter((target) => !excludedByHost.has(target.name))
-    .map((target) =>
-      target.dependsOn.some((dep) => excludedByHost.has(dep))
-        ? { ...target, dependsOn: target.dependsOn.filter((dep) => !excludedByHost.has(dep)) }
-        : target,
-    )
+  const activeTargets = filterSelectedTargets(parsedTargets, env)
 
   const sorted = sortTargets(activeTargets, configPath)
   if (!sorted.ok) return sorted

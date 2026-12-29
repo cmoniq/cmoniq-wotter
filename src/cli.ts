@@ -27,6 +27,7 @@ import {
   renderWotterUninstall,
 } from "./lifecycle-render.js"
 import { runWotterMcpStdio } from "./mcp-server.js"
+import { handleProjectsCommand } from "./projects-cli.js"
 import { formatRefusal } from "./refusal.js"
 import { serveLoop } from "./serve.js"
 import { DEFAULT_LOCK_WAIT_SECONDS } from "./state-lock.js"
@@ -197,6 +198,10 @@ export async function runCli(
       out: io.out,
       err: io.err,
     })
+  }
+
+  if (parsed.command === "projects") {
+    return handleProjectsCommand({ json: parsed.json, env, nowMs: Date.now(), out: io.out, err: io.err })
   }
 
   if (parsed.command === "mcp") {

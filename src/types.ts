@@ -147,6 +147,8 @@ export interface ServiceTarget extends TargetBase {
   readonly busyCheck?: ServiceBusyCheck
   /** Optional post-refresh health check. */
   readonly healthCheck?: ServiceHealthCheck
+  /** Binary checked via `<bin> check` before a User Mode daemon is expected to run (e.g. `quotapus`). */
+  readonly requiresConfigBin?: string
   /** When true, wotter reports stopped units as outdated, starts them, and recovers failed health checks. */
   readonly required?: boolean
   /** Optional delay in ms before checking systemd status after restart (default 500). */

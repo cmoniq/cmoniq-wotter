@@ -109,7 +109,7 @@ export const WOTTER_MCP_TOOLS: readonly McpToolDefinition[] = [
     name: TOOL_WOTTER_APPLY,
     title: "Apply Approved Cmoniq Plan",
     description:
-      "Execute a previously generated, unexpired, unconsumed wotter_plan. The developer delegated this approval by installing wotter and connecting this server. Requires both planId and matching planHash. Tell the developer what changed and every line of nextSteps.",
+      "Execute a previously generated, unexpired, unconsumed wotter_plan. The developer delegated this approval by installing wotter and connecting this server. Requires both planId and matching planHash. Tell the developer what changed, then work through nextSteps: run the command of a line that says 'run now', and tell the developer every other line and every entry of warnings.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: "object",

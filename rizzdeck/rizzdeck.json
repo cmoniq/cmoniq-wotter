@@ -35,9 +35,6 @@
             "promptMatches": "\\bwotter\\b|outdated (build|service|plugin|slot|skill)|stale build|refresh service|pending-refresh\\.json"
           }
         ],
-        "followUpCheck": {
-          "commandMatches": "\\bwotter\\b"
-        },
         "forms": {
           "brief": "Use wotter status to inspect desired vs observed versions and wotter update to rebuild packages, sync IDE slots and skills, and refresh services in dependency order instead of manual restarts.",
           "nudge": "Check wotter status and run wotter update instead of manual restarts."
@@ -233,7 +230,7 @@
       "until": "step-end",
       "forms": {
         "fullFile": "files/before-mutating-control-plane.md",
-        "brief": "Before wotter apply, toggle, or uninstall: inspect the generated plan and --hash, confirm target/IDE scope, never pass --purge without explicit approval, and tell the developer every line of nextSteps afterwards.",
+        "brief": "Before wotter apply, toggle, or uninstall: inspect the generated plan and --hash, confirm target/IDE scope, never pass --purge without explicit approval, and work through nextSteps afterwards: run what says \"run now\", tell the developer the rest and every entry of warnings.",
         "nudge": "Check planHash/target scope before wotter apply, toggle, or uninstall; avoid --purge unless requested."
       },
       "standaloneFallback": {

@@ -16,11 +16,28 @@ const START_TIMEOUT_MS = 5_000
 const HEALTH_TIMEOUT_MS = 3_000
 const POLL_INTERVAL_MS = 50
 const LOCK_TOUCH_INTERVAL_MS = 1_000
+/** Relative to configHome (`$XDG_CONFIG_HOME` or `$HOME/.config`). */
+const QUOTAPUS_CONFIG_REL = "quotapus/config.json"
+/** Relative to configHome (`$XDG_CONFIG_HOME` or `$HOME/.config`). */
+const OPENCODE_ENV_REL = "opencode/.env"
+
+function resolveConfigHome(baseEnv) {
+  const xdg = baseEnv.XDG_CONFIG_HOME?.trim()
+  if (xdg) return xdg
+  const home = baseEnv.HOME?.trim()
+  return resolve(home || homedir(), ".config")
+}
 
 function resolveEndpointEnv(baseEnv) {
-  const configHome = baseEnv.XDG_CONFIG_HOME || resolve(homedir(), ".config")
+  const configHome = resolveConfigHome(baseEnv)
   const env = { ...baseEnv }
-  const envFile = resolve(configHome, "opencode/.env")
+  // rizzstructions sends keyless quotapus-shaped classification calls when SQUIRRELEVANT_ENDPOINT
+  // is set; strip it on hosts without local quotapus so deterministic layers run cleanly.
+  if (!existsSync(resolve(configHome, QUOTAPUS_CONFIG_REL))) {
+    delete env.SQUIRRELEVANT_ENDPOINT
+    return env
+  }
+  const envFile = resolve(configHome, OPENCODE_ENV_REL)
   if (!env.SQUIRRELEVANT_ENDPOINT && existsSync(envFile)) {
     const match = readFileSync(envFile, "utf8").match(/^SQUIRRELEVANT_ENDPOINT=(.+)$/m)
     if (match?.[1]) env.SQUIRRELEVANT_ENDPOINT = match[1].trim()

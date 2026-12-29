@@ -16,10 +16,12 @@ import {
 } from "@cmoniq/cmoniq-config"
 import {
   checkToolSkills,
+  formatToolSkillDrift,
   installToolSkills,
   loadRizzdeck,
   pushRizzplay,
   removeToolSkills,
+  skillDriftRemediation,
   validateRizzdeck,
   type PushRizzplayOptions,
   type PushRizzplayReport,
@@ -94,16 +96,7 @@ function detectCheckoutRoot(start: string = dirname(fileURLToPath(import.meta.ur
 function buildStarterConfigText(env: NodeJS.ProcessEnv): string {
   const templatePath = wotterConfigTemplate()
   if (templatePath === undefined) {
-    return `${JSON.stringify(
-      {
-        mode: "user",
-        pollIntervalSeconds: 60,
-        uiPort: 4176,
-        targets: [],
-      },
-      null,
-      2,
-    )}\n`
+    return `${JSON.stringify({ mode: "user", pollIntervalSeconds: 60, uiPort: 4176, targets: [] }, null, 2)}\n`
   }
   const raw = readFileSync(templatePath, "utf8")
   if (env["WOTTER_REPO_ROOT"]?.trim()) return raw
@@ -307,14 +300,15 @@ export function runWotterDoctor(options: WotterDoctorOptions): WotterDoctorResul
         env,
         ...(options.ides ? { ides: options.ides } : {}),
       })
+      const drift = formatToolSkillDrift(report)
       checks.push(
         report.upToDate
           ? { name: "skills", ok: true, detail: "bundled skills are in sync" }
           : {
               name: "skills",
               ok: false,
-              detail: "bundled skills are drifted or missing",
-              remediation: "wotter init --yes",
+              detail: drift.length > 0 ? drift.join(", ") : "bundled skills are drifted or missing",
+              remediation: skillDriftRemediation(report, "wotter init --yes"),
             },
       )
     } catch (error) {

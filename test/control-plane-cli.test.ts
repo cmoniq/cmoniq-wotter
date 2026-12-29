@@ -300,9 +300,10 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
 
     // Uninstall shorthand with --yes runs rattorney uninstall followed by npm uninstall -g (symmetric 2A).
     let undoOut = ""
+    const installedDeps = { ...planDeps, readInstalledVersion: () => PLANNED_VERSION }
     const undoCode = await runCli(["uninstall", "rattorney", "--yes", "--json"], {
       env,
-      planDeps,
+      planDeps: installedDeps,
       applyDeps,
       io: { out: (t) => { undoOut += t }, err: () => {} },
     })
@@ -313,7 +314,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     assert.ok(undoRattIdx >= 0 && undoNpmIdx > undoRattIdx, `expected tool-uninstall then npm-uninstall, got ${JSON.stringify(ran)}`)
 
     // A tool whose undo names only npm (reqflect) still unregisters itself first, because `init` registered it.
-    const reqflectUndo = createControlPlanePlan({ action: "uninstall", targets: ["reqflect"] }, { env, ...planDeps })
+    const reqflectUndo = createControlPlanePlan({ action: "uninstall", targets: ["reqflect"] }, { env, ...installedDeps })
     assert.equal(reqflectUndo.ok, true)
     if (reqflectUndo.ok) {
       assert.deepEqual(
@@ -715,7 +716,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     // An uninstall needs no registry answer.
     const uninstall = createControlPlanePlan(
       { action: "uninstall", targets: ["rattorney"] },
-      { env, stateDir, nodeVersion: "v22.0.0", probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => null },
+      { env, stateDir, nodeVersion: "v22.0.0", probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => null, readInstalledVersion: () => PREVIOUS_VERSION },
     )
     assert.equal(uninstall.ok, true)
   })

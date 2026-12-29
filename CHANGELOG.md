@@ -2,6 +2,33 @@
 
 All notable changes to `@cmoniq/cmoniq-wotter` are documented in this file.
 
+## 0.5.0 - 2026-12-29
+
+### Added
+
+- `wotter projects` lists the projects in which your agent sessions ran in the last 90 days. It reads only the directory and the time of each session.
+- `wotter apply` names the next onboarding step and, for each IDE, how to activate the hooks in a running session.
+- `wotter apply` shows the warnings of the tools that it runs, also when every step succeeded. In the JSON output they are in the field `warnings`.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-config` `^0.10.0`, `@cmoniq/cmoniq-ide-adapter` `^0.16.0`, and `@cmoniq/cmoniq-rizzler` `^0.7.0`.
+- Move cockpit navigation links into the left brand switcher in the web UI.
+- Share health-check probe results between serve cycles and the status UI to avoid duplicate checks.
+
+### Fixed
+
+- Adding a pack works when `rizzstructions` is already installed. Before, `wotter apply` reported a failure.
+- Uninstalling a pack works when some of its tools are not installed. They are left out and named. If a registered tool no longer answers, `wotter` refuses before the first step and names the repair.
+- `wotter status` no longer calls services and skills outdated right after an install.
+- `wotter update` no longer fails while quotapus waits for its configuration.
+- On Windows, `wotter apply` no longer reports a failure for a settings file that a tool changes by design, and subprocess `.cmd`/`.bat` shims now run through `@cmoniq/cmoniq-config`.
+- `wotter doctor` names each outdated skill file.
+- The systemd unit works with spaces in `PATH`, and wotter restarts itself without a long delay after an update.
+- An open dashboard no longer repeats every health check.
+- Honor disabled IDEs from `cmoniq-tools.json`, scope desktop-only UIs cleanly, and decouple `rizzstructions` restarts from hardcoded host assumptions.
+- Invoke the freshly built workspace `rizzler` CLI during deck checks and compiles.
+
 ## 0.4.0 - 2026-12-28
 
 ### Added

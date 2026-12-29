@@ -14,7 +14,7 @@ tool_root="${repo_root}/08_devOps_projects/wotter"
 config_path="${HOME}/.config/wotter/config.json"
 unit_name="wotter"
 entry_path="${tool_root}/dist/src/cli.js"
-node_path="$(command -v node)"
+node_path="$(command -v node || true)"
 start_it="yes"
 print_it="no"
 remove_it="no"
@@ -54,12 +54,26 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
+if [[ -z "${node_path}" ]]; then
+	printf 'REFUSED: node was not found on PATH.\n' >&2
+	printf 'The way out:\n' >&2
+	printf '  install_systemd_unit.sh --node /path/to/node\n' >&2
+	exit 1
+fi
+
 if [[ ! -f "${entry_path}" ]]; then
 	printf 'REFUSED: the build of wotter is missing: %s\n' "${entry_path}" >&2
 	printf 'The way out:\n' >&2
 	printf '  cd %s && npm run build\n' "${tool_root}" >&2
 	exit 1
 fi
+
+base_service_path="${HOME}/.local/bin:${HOME}/.opencode/bin:${HOME}/.npm-global/bin:/usr/local/bin:/usr/bin:/bin"
+node_dir="$(dirname "${node_path}")"
+case ":${base_service_path}:" in
+*":${node_dir}:"*) service_path="${base_service_path}" ;;
+*) service_path="${node_dir}:${base_service_path}" ;;
+esac
 
 if [[ "${remove_it}" == "yes" ]]; then
 	remove_service_unit "${node_path}" wotter "${unit_name}"
@@ -73,9 +87,9 @@ unit_text="$(
 	printf '\n'
 	printf '[Service]\n'
 	printf 'Type=simple\n'
-	printf 'Environment=PATH=%s\n' "${PATH}"
+	printf 'Environment="PATH=%s"\n' "${service_path}"
 	if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
-		printf 'Environment=WSL_DISTRO_NAME=%s\n' "${WSL_DISTRO_NAME}"
+		printf 'Environment="WSL_DISTRO_NAME=%s"\n' "${WSL_DISTRO_NAME}"
 	fi
 	printf 'EnvironmentFile=-%s/.config/opencode/.env\n' "${HOME}"
 	printf 'ExecStart=%s %s serve --config %s\n' "${node_path}" "${entry_path}" "${config_path}"
@@ -96,11 +110,11 @@ unit_file="${unit_dir}/${unit_name}.service"
 mkdir -p "${unit_dir}"
 printf '%s\n' "${unit_text}" >"${unit_file}"
 
-ui_server_entry="${tool_root}/dist/src/ui-server.js"
-if [[ -f "${ui_server_entry}" ]]; then
+register_ui_entry="${tool_root}/dist/src/register-ui.js"
+if [[ -f "${register_ui_entry}" ]]; then
 	"${node_path}" --input-type=module -e \
-		'import { existsSync, readFileSync } from "node:fs"; import { cmoniqToolsPath, setCmoniqToolUi } from "@cmoniq/cmoniq-config"; let port = 4176; try { if (existsSync(process.argv[1])) { const parsed = JSON.parse(readFileSync(process.argv[1], "utf8")); if (Number.isInteger(parsed.uiPort) && parsed.uiPort > 0) port = parsed.uiPort; } } catch {} setCmoniqToolUi(cmoniqToolsPath(), "wotter", { uiUrl: `http://127.0.0.1:${port}`, uiLabel: "wotter Cockpit", uiHealthPath: "/healthz" });' \
-		"${config_path}" || true
+		'import { pathToFileURL } from "node:url"; const mod = await import(pathToFileURL(process.argv[1]).href); mod.registerWotterUiFromConfig(process.argv[2]);' \
+		"${register_ui_entry}" "${config_path}"
 fi
 
 systemctl --user daemon-reload

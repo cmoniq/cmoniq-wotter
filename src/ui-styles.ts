@@ -5,7 +5,7 @@ body { margin: 0; min-height: 100vh; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .shell { max-width: 1180px; margin: 0 auto; padding: var(--space-4) var(--space-4) var(--space-7); display: grid; gap: var(--space-4); }
 
-.wot-topbar { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.wot-topbar { position: relative; z-index: 40; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .wot-brand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .wot-brand-title { margin: 0; }
 .wot-meta { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -42,7 +42,6 @@ body { margin: 0; min-height: 100vh; }
 .wot-cmoniq-mark { display: block; block-size: 20px; inline-size: auto; flex: 0 0 auto; }
 .wot-service-ico { display: block; inline-size: 20px; block-size: 20px; flex: 0 0 auto; }
 .wot-row-mark { display: block; inline-size: 20px; block-size: 20px; flex: 0 0 auto; }
-.wot-cockpit-mark { display: block; inline-size: 22px; block-size: 22px; flex: 0 0 auto; }
 .wot-drawer-mark { display: inline-block; inline-size: 24px; block-size: 24px; flex: 0 0 auto; }
 .wot-launch-addr { margin: 0; overflow-wrap: anywhere; }
 
@@ -68,12 +67,9 @@ body { margin: 0; min-height: 100vh; }
 .wot-drawer-endpoint { overflow-wrap: anywhere; }
 .wot-sha-fold { min-width: 0; width: 100%; }
 
-.cockpit-switch-anchor { position: relative; display: inline-flex; }
-.cockpit-switch-popover { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 300px; display: grid; gap: var(--space-2); }
-.cockpit-switch-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.cockpit-switch-list { display: grid; gap: var(--space-2); }
 .cockpit-switch-dialog { width: min(540px, calc(100vw - 24px)); }
 .cockpit-switch-dialog-body { display: grid; gap: var(--space-3); }
+.cockpit-switch-list { display: grid; gap: var(--space-2); }
 .cockpit-ico { width: 14px; height: 14px; flex: 0 0 auto; }
 
 @media (max-width: 900px) {
@@ -90,6 +86,9 @@ body { margin: 0; min-height: 100vh; }
   .wot-meta { white-space: normal; }
   .controls { flex-wrap: wrap; }
 }
+[data-embed="pane"] .wot-topbar { flex-wrap: nowrap; padding: 4px var(--space-3); gap: var(--space-2); }
+[data-embed="pane"] .wot-brand { flex: 0 1 auto; flex-direction: row; align-items: center; }
+[data-embed="pane"] .controls { flex-wrap: nowrap; }
 @media (max-width: 640px) {
   .wot-local-grid,
   .wot-online-grid { grid-template-columns: 1fr; }

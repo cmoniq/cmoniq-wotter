@@ -11,6 +11,7 @@ import {
   readSystemdUnitPid,
   type LoadedBuild,
 } from "./build-identity.js"
+import { defaultIsToolConfigured } from "./read-machine-state.js"
 import { resolveRecordedUnit } from "./resolve-recorded-unit.js"
 import type { DeferredServiceInfo, ServiceTarget, TargetSnapshot, TargetStatus, WotterState } from "./types.js"
 
@@ -20,6 +21,19 @@ export interface ServiceInspectDeps {
   readonly env?: NodeJS.ProcessEnv
   readonly readUnitPid?: (unit: string) => { active: boolean; pid: number }
   readonly readLoadedBuild?: (pid: number) => LoadedBuild | null
+  /** Says whether a tool that needs configuration before running accepts its configuration. */
+  readonly isToolConfigured?: (binName: string, env: NodeJS.ProcessEnv) => boolean
+}
+
+/** Canonical User Mode service target name for a daemon-backed Cmoniq tool. */
+export function userModeServiceTargetName(tool: string): string {
+  return `svc-${tool}`
+}
+
+/** Deployment identity computed by `inspectServiceTarget` for a User Mode `svc-<tool>` target. */
+export function userModeServiceIdentity(tool: string, version: string): string {
+  const npmTarget = `npm-${tool}`
+  return hashEntries(dependencyEntries([npmTarget], new Map([[npmTarget, version]])))
 }
 
 /** Read a PID from a JSON address file `{ pid: number }`. */
@@ -78,7 +92,8 @@ export function inspectServiceTarget(
   packageTarget?: string,
   deferredDetails: Readonly<Record<string, DeferredServiceInfo>> = {},
 ): TargetSnapshot {
-  const { target, refusal } = resolveRecordedUnit(configured, deps.env ?? process.env)
+  const env = deps.env ?? process.env
+  const { target, refusal } = resolveRecordedUnit(configured, env)
   const readUnitPid = deps.readUnitPid ?? readSystemdUnitPid
   const readLoadedBuild = deps.readLoadedBuild ?? loadedBuildOf
 
@@ -113,6 +128,24 @@ export function inspectServiceTarget(
   }
 
   if (refusal) return snapshot("failed", null, refusal)
+  if (target.requiresConfigBin !== undefined) {
+    const isConfigured = deps.isToolConfigured ?? defaultIsToolConfigured
+    if (!isConfigured(target.requiresConfigBin, env)) {
+      const toolLabel = target.tool ?? target.requiresConfigBin
+      return {
+        name: target.name,
+        kind: target.kind,
+        dependsOn: target.dependsOn,
+        desiredIdentity: null,
+        observedIdentity: null,
+        expectedBuildIdentity: build,
+        ...(target.uiUrl ? { uiUrl: target.uiUrl } : {}),
+        ...(target.uiLabel ? { uiLabel: target.uiLabel } : {}),
+        status: "unknown",
+        reason: `${toolLabel} is installed but not configured yet; complete ~/.config/${toolLabel}/config.json and check it with "${target.requiresConfigBin} check"`,
+      }
+    }
+  }
   if (!desired || (target.packageDir && !build)) {
     return snapshot("unknown", null, `no source identity available for service "${target.name}"`)
   }

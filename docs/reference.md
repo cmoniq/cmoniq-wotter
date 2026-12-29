@@ -11,7 +11,7 @@
 Complete CLI commands, flags, exit codes, User Mode and Workstation Mode configuration, 5-tool stdio MCP protocol, Service Cockpit HTTP surface, and TypeScript library exports for `@cmoniq/cmoniq-wotter`.
 
 <!-- generated: public-kit.reference-jump -->
-> **Jump to:** [CLI Commands](#cli-commands) · [Operating Modes & Configuration](#operating-modes--configuration) · [Plan, Apply & Single-Flight Locking](#plan-apply--single-flight-locking) · [5-Tool Stdio MCP Server (wotter mcp)](#5-tool-stdio-mcp-server-wotter-mcp) · [Service Cockpit Web UI (wotter serve)](#service-cockpit-web-ui-wotter-serve) · [Bundled Skill & Rizzdeck](#bundled-skill--rizzdeck) · [TypeScript Library API](#typescript-library-api)
+> **Jump to:** [CLI Commands](#cli-commands) · [Operating Modes & Configuration](#operating-modes--configuration) · [Plan, Apply & Single-Flight Locking](#plan-apply--single-flight-locking) · [Projects With Agent Sessions (wotter projects)](#projects-with-agent-sessions-wotter-projects) · [5-Tool Stdio MCP Server (wotter mcp)](#5-tool-stdio-mcp-server-wotter-mcp) · [Service Cockpit Web UI (wotter serve)](#service-cockpit-web-ui-wotter-serve) · [Bundled Skill & Rizzdeck](#bundled-skill--rizzdeck) · [TypeScript Library API](#typescript-library-api)
 <!-- /generated -->
 
 ---
@@ -31,12 +31,13 @@ wotter <command> [options]
 | `apply` | `<planId>` | `--hash`, `--json` | Verify `planId` (and `--hash` when provided) and run only the allowlisted steps recorded in the plan |
 | `install` | `<pack\|tool...>` | `--yes`, `--ide`, `--wire-mcp`, `--approve-settings`, `--json` | Shorthand for `plan install` (applies immediately when `--yes` is passed) |
 | `toggle` | `<enable\|disable> [<tool>]` | `--ide`, `--json` | Atomically enable or disable Cmoniq tools globally or per IDE in `cmoniq-tools.json` |
+| `projects` | — | `--json` | List the [projects](#projects-with-agent-sessions-wotter-projects) in which agent sessions ran in the last 90 days |
 | `mcp` | — | `--config` | Start the 5-tool newline-delimited JSON-RPC 2.0 stdio MCP server (`io.github.cmoniq/wotter`) |
 | `init` | — | `--config`, `--yes`, `--force`, `--ide`, `--json` | Preview setup without `--yes`; with `--yes`, write User Mode `config.json`, register `wotter`, and install bundled skills |
 | `status` | `[<target>...]` | `--versions`, `--check-updates`, `--config`, `--json` | Read-only inspection comparing desired vs observed identity across matching targets |
 | `update` | `[<target>...]` | `--config`, `--force`, `--wait`, `--json` | Acquire the single-flight lock and update outdated local targets in dependency order |
 | `doctor` | — | `--config`, `--ide`, `--json` | Read-only diagnostic check across config, tools registry, bundled skills, and local targets |
-| `uninstall` | `[pack\|tool...]` | `--yes`, `--ide`, `--config`, `--purge`, `--json` | Preview removal of a Cmoniq pack/tool when positionals are passed (add `--yes` to execute), or directly remove wotter's skills and registry entry when called with no positionals (`--purge` also deletes `config.json`) |
+| `uninstall` | `[pack\|tool...]` | `--yes`, `--ide`, `--config`, `--purge`, `--json` | Preview removal of a Cmoniq pack/tool when positionals are passed (add `--yes` to execute), or directly remove wotter's skills and registry entry when called with no positionals (`--purge` also deletes `config.json`). Tools of the pack that are not installed are left out and named; a tool that is registered but whose command does not answer refuses the uninstall before the first step |
 | `check` | — | `--config`, `--json` | Strictly validate configuration keys, value types, probes, and acyclic dependencies without mutating disk |
 | `serve` | — | `--config` | Run periodic `wotter update` cycles and serve the strictly read-only loopback Service Cockpit Web UI |
 | `help` | — | — | Print usage text and exit `0` |
@@ -98,12 +99,43 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 
 - **Allowlist enforcement:** `wotter plan` accepts only packs (`core`, `alignment`, `capacity`, `diagnosis`, `full`) and published free `@cmoniq/cmoniq-*` CLIs from the bundled catalog. Preview-only and arbitrary third-party packages are refused with exit code `2`.
 - **Plan persistence & verification:** Plans expire after 15 minutes (`TTL`), are stored under `<stateDir>/plans/<planId>.json`, carry a deterministic SHA-256 `planHash`, and are marked consumed after `apply` so replays are refused with zero side effects.
-- **Steps of an install or update:** one `npm install -g` with exact versions, `<tool> init --yes`, `rizzstructions adopt` for every tool that `rizzstructions` does not govern yet, and the start of each service. A repeated install and an update therefore run on a machine that is already set up.
+- **Steps of an install or update:** one `npm install -g` with exact versions, `<tool> init --yes --json`, `rizzstructions adopt` for every tool that `rizzstructions` does not govern yet, and the start of each service. A repeated install and an update therefore run on a machine that is already set up.
 - **Services:** A service counts as started only when it answers at its health address within 10 seconds. A service that already answers is not started twice. When the tools registry names a systemd user unit as the `serviceOwner` of a tool, `wotter` asks that unit with `systemctl --user` to start or restart the service, and neither starts nor stops the process itself. In `config.json`, a `service` target with a `unit` can set `tool` (and `ownerField`: `serviceOwner` or `uiServiceOwner`) to follow the recorded unit; its own `unit` applies while the registry records none. A tool whose `<tool> check` refuses its configuration (such as `quotapus` without a provider key) is installed without its service and its functional checks.
-- **What is left to do:** `nextSteps` in the plan and in the result of `apply` (and `Afterwards:` / `Still to do or to know:` in the text output) lists missing configuration, services that keep an old version, and services that still run after an uninstall.
+- **What is left to do:** `nextSteps` in the plan and in the result of `apply` (and `Afterwards:` / `Still to do or to know:` in the text output) lists missing configuration, services that keep an old version, services that still run after an uninstall, and the tools an uninstall left out because they are not installed. The result of `apply` starts with the entries that the `init` of a tool prints in its own field `nextSteps`. An entry with the scope `project`, such as `rizzstructions onboard`, is named with the project of the current directory; for all other projects the line names `wotter projects`.
+- **Warnings:** `warnings` in the result of `apply` (and `Warnings:` in the text output) lists each `WARNING:` that a tool wrote on stderr while its command succeeded, with the name of the tool. A warning does not make `apply` fail.
+- **Reload:** `reloadInstructions` in the result of `apply` names, for each IDE that the plan reached, the step that activates the hooks in a running session, such as `/reload-plugins` in Claude Code.
 - **Failure:** `apply` stops at the first failed step, rolls nothing back and prints the rollback commands. The rollback of an update reinstalls the version found before the plan.
 - **Editor-settings preservation:** Preflight hashes existing editor settings files (workspace `.claude/settings.json`, `~/.claude/settings.json`, `~/.config/opencode/opencode.json` or `$OPENCODE_CONFIG_DIR/opencode.json`, `~/.codex/config.toml` or `$CODEX_HOME/config.toml`, and `~/.gemini/config/mcp_config.json`) and post-apply verification checks that they are unchanged. Settings files that a planned tool changes by design (`expectedSettingsChanges`, today only for `squirrelevant`) are listed in `touchedPaths` and skipped by the check.
 - **Single-flight locking:** Uses `flock` on Linux and an atomic exclusive lockfile with stale-PID recovery on macOS and Windows.
+
+---
+
+## Projects With Agent Sessions (`wotter projects`)
+
+`wotter projects` lists every project in which an agent session ran in the last 90 days, with the number of sessions and the day of the last one. Sessions of subagents are not counted.
+
+- **What counts as a project:** the root of the git repository that contains the directory of the session. For a linked worktree it is the root of the main repository, and without a git repository the directory itself. The home directory, temporary directories, removed directories and folders that only hold projects are left out.
+- **What is read:** only the working directory and the time of a session. No prompt, answer or title leaves a session store, and no session is changed.
+
+| IDE | Session store |
+| :--- | :--- |
+| Claude Code | `~/.claude/projects/` |
+| Codex | `sessions/` and `archived_sessions/` in `~/.codex/` or `$CODEX_HOME` |
+| OpenCode | `opencode/opencode.db` in `~/.local/share/` or `$XDG_DATA_HOME` |
+| Antigravity | `conversation_summaries.db` in the `antigravity*` folders of `~/.gemini/` |
+
+With `--json`, the field `projects` holds one entry per project, the latest session first:
+
+```json
+{
+  "command": "projects",
+  "days": 90,
+  "projects": [{ "path": "/home/you/shop", "sessions": 12, "lastSession": "2026-12-05" }],
+  "unreadableStores": []
+}
+```
+
+A session store that cannot be read is named in `unreadableStores` and as a warning on `stderr`. The exit code stays `0`, and the projects of that IDE can be missing in the list.
 
 ---
 
@@ -116,7 +148,7 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 | `wotter_discover` | `readOnlyHint: true`, `idempotentHint: true` | Match an optional problem to free Cmoniq packs and published CLIs |
 | `wotter_status` | `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: true` | Inspect desired vs observed state across managed targets (optional `checkUpdates` queries npm registry metadata read-only; optional `includeDoctor` includes `wotter doctor` diagnostics) |
 | `wotter_plan` | `readOnlyHint: true` | Run preflight checks and return a 15-minute `planId`, `planHash`, steps, `touchedPaths`, `nextSteps`, and rollback commands |
-| `wotter_apply` | `destructiveHint: false`, `openWorldHint: true` | Execute a previously generated plan — requires both `planId` and matching `planHash`; returns step results, checks, and `nextSteps` |
+| `wotter_apply` | `destructiveHint: false`, `openWorldHint: true` | Execute a previously generated plan — requires both `planId` and matching `planHash`; returns step results, checks, `warnings`, and `nextSteps` |
 | `wotter_toggle` | `destructiveHint: false`, `idempotentHint: true` | Atomically enable or disable Cmoniq tools globally or per IDE in `cmoniq-tools.json` |
 
 Destructive `--purge` and `--force` operations are never exposed over MCP, and `wotter mcp` never proxies or duplicates tool-specific MCP servers (`rattorney`, `rizzstructions`, `reqcoon`).

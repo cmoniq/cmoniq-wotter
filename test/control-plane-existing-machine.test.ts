@@ -11,6 +11,8 @@ import { upsertCmoniqToolEntry } from "@cmoniq/cmoniq-config"
 import { applyControlPlanePlan, type ApplyDeps } from "../src/control-plane-apply.js"
 import { createControlPlanePlan, type ControlPlanePlan, type PlanDeps } from "../src/control-plane-plan.js"
 import type { CommandRunner } from "../src/exec.js"
+import { probeHealthTargets } from "../src/inspect-health.js"
+import { inspectTargets } from "../src/inspect-targets.js"
 import { buildUserModeConfig } from "../src/user-config.js"
 
 const PREVIOUS_VERSION = "1.3.0"
@@ -83,12 +85,63 @@ describe("plans on a machine that already holds Cmoniq tools", () => {
     assert.ok(adopted.includes("quotapus") && adopted.includes("tracehound") && adopted.includes("reqflect"))
     assert.deepEqual(adopted.filter((tool) => !initialized.has(tool)), [])
   })
+
+  it("adopts newly planned tools when rizzstructions is already installed outside the plan", () => {
+    const { env, planDeps } = makeMachine()
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "rizzstructions", { package: "@cmoniq/cmoniq-rizzstructions", enabled: true })
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "rattorney", { package: "@cmoniq/cmoniq-rattorney", enabled: true, governedBy: "rizzstructions" })
+
+    const cap = plan("install", ["capacity"], planDeps)
+    assert.deepEqual(commandsOf(cap, "rizzstructions-adopt"), ["rizzstructions adopt squirrelevant", "rizzstructions adopt quotapus"])
+    const lastInitIdx = cap.steps.map((s) => s.kind).lastIndexOf("tool-init")
+    const firstAdoptIdx = cap.steps.findIndex((s) => s.kind === "rizzstructions-adopt")
+    const firstDaemonIdx = cap.steps.findIndex((s) => s.kind === "start-daemon")
+    assert.ok(lastInitIdx >= 0 && firstAdoptIdx > lastInitIdx && firstDaemonIdx > firstAdoptIdx)
+    assert.ok(cap.touchedPaths.includes(join(env.XDG_CONFIG_HOME!, "rizzstructions")))
+
+    // Already-governed tool is skipped while the remaining new tool is still adopted.
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "squirrelevant", { package: "@cmoniq/cmoniq-squirrelevant", enabled: true, governedBy: "rizzstructions" })
+    assert.deepEqual(commandsOf(plan("install", ["capacity"], planDeps), "rizzstructions-adopt"), ["rizzstructions adopt quotapus"])
+
+    // Disabled rizzstructions does not trigger adoption for newly installed tools.
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "rizzstructions", { package: "@cmoniq/cmoniq-rizzstructions", enabled: false })
+    assert.deepEqual(commandsOf(plan("install", ["capacity"], planDeps), "rizzstructions-adopt"), [])
+  })
+
+  it("adopts already-installed unassigned rizzdeck tools when installing rizzstructions while respecting explicit self-governance", () => {
+    const { env, planDeps } = makeMachine()
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "wotter", {
+      package: "@cmoniq/cmoniq-wotter",
+      enabled: true,
+      rizzdeck: "/fake/wotter/rizzdeck",
+      pushFunction: { entry: "/fake/wotter/dist/src/lifecycle.js", push: "pushWotterRizzplay" },
+    })
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "tracehound", {
+      package: "@cmoniq/cmoniq-tracehound",
+      enabled: true,
+      governedBy: "self",
+      rizzdeck: "/fake/tracehound/rizzdeck",
+      pushFunction: { entry: "/fake/tracehound/dist/src/skills.js", push: "pushTracehoundRizzplay" },
+    })
+    const core = plan("install", ["core"], planDeps)
+    assert.deepEqual(commandsOf(core, "rizzstructions-adopt"), ["rizzstructions adopt rattorney", "rizzstructions adopt wotter"])
+  })
+})
+
+describe("a plan for one agentic IDE", () => {
+  it("passes the IDE on to the init of rizzstructions only, because no other init has the flag", () => {
+    const created = createControlPlanePlan({ action: "install", targets: ["full"], ide: "claude-code" }, makeMachine().planDeps)
+    assert.ok(created.ok, created.ok ? "" : created.reason)
+    const inits = commandsOf(created.plan, "tool-init")
+    assert.ok(inits.includes("rattorney init --yes --json"), inits.join("\n"))
+    assert.deepEqual(inits.filter((command) => command.includes("--ide")).map((command) => command.split(" ")[0]), ["rizzstructions"])
+  })
 })
 
 describe("a tool that needs its configuration first", () => {
   it("is installed without its service and its checks, and the plan names the step that is left", () => {
     const planned = plan("install", ["capacity"], makeMachine().planDeps)
-    assert.deepEqual(commandsOf(planned, "tool-init"), ["squirrelevant init --yes", "quotapus init --yes"])
+    assert.deepEqual(commandsOf(planned, "tool-init"), ["squirrelevant init --yes --json", "quotapus init --yes --json"])
     assert.deepEqual(commandsOf(planned, "start-daemon"), ["squirrelevant serve"])
     assert.deepEqual(planned.verifyCommands.filter((v) => v.tool === "quotapus").map((v) => v.command.join(" ")), ["quotapus --version"])
     assert.ok(planned.nextSteps.some((line) => line.includes("quotapus check")), planned.nextSteps.join("\n"))
@@ -133,7 +186,7 @@ describe("the removal of a tool with a service", () => {
         return { exitCode: 0, stdout: "ok", stderr: "" }
       },
     }
-    const planned = plan("uninstall", ["squirrelevant"], planDeps)
+    const planned = plan("uninstall", ["squirrelevant"], { ...planDeps, readInstalledVersion: () => PREVIOUS_VERSION })
     assert.ok(planned.touchedPaths.includes(claudeSettings), planned.touchedPaths.join("\n"))
     const applied = await apply(planned, { env, stateDir, runner })
     assert.ok(!applied.refused)
@@ -173,6 +226,30 @@ describe("the start of a service", () => {
     assert.equal(applied.ok, true)
     assert.deepEqual(started, [])
     assert.ok(applied.nextSteps.some((line) => line.includes("squirrelevant serve") && line.includes(PREVIOUS_VERSION)), applied.nextSteps.join("\n"))
+
+    // Because the old process stayed running, wotter status must still report svc-squirrelevant outdated.
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "squirrelevant", { package: "@cmoniq/cmoniq-squirrelevant", enabled: true })
+    const cfg = buildUserModeConfig({ env, stateDir })
+    const snaps = inspectTargets(cfg, { filterNames: ["svc-squirrelevant"], deps: { env, readInstalledVersion: () => PLANNED_VERSION } })
+    assert.equal(snaps[0]?.status, "outdated")
+  })
+
+  it("records appliedIdentity on apply so wotter status reports freshly started services as current", async () => {
+    const { env, stateDir, planDeps } = makeMachine()
+    const planned = plan("install", ["squirrelevant"], planDeps)
+    const applied = await apply(planned, {
+      env, stateDir, runner: okRunner,
+      serviceHealthCheck: () => null,
+      startDetached: async () => ({ ok: true, detail: "started detached pid 1" }),
+    })
+    assert.ok(!applied.refused)
+    assert.equal(applied.ok, true)
+
+    upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "squirrelevant", { package: "@cmoniq/cmoniq-squirrelevant", enabled: true })
+    const cfg = buildUserModeConfig({ env, stateDir })
+    const local = inspectTargets(cfg, { filterNames: ["svc-squirrelevant"], deps: { env, readInstalledVersion: () => PLANNED_VERSION } })
+    const probed = await probeHealthTargets(cfg, local, { fetchImpl: async () => new Response('{"status":"ok"}', { status: 200 }) })
+    assert.equal(probed[0]?.status, "current")
   })
 })
 
@@ -211,7 +288,7 @@ describe("a service that a supervisor owns (SRQ-RZL-015)", () => {
     const applied = await apply(update, { env, stateDir, runner: okRunner, serviceHealthCheck: () => ({ command: ["probe-health"] }) })
     assert.ok(!applied.refused)
     assert.ok(applied.nextSteps.some((line) => line.includes("systemctl --user restart squirrelevant.service")), applied.nextSteps.join("\n"))
-    assert.ok(plan("uninstall", ["squirrelevant"], planDeps).nextSteps.some((line) => line.includes("systemctl --user stop squirrelevant.service")))
+    assert.ok(plan("uninstall", ["squirrelevant"], { ...planDeps, readInstalledVersion: () => PREVIOUS_VERSION }).nextSteps.some((line) => line.includes("systemctl --user stop squirrelevant.service")))
   })
 
   it("restarts an old service through its unit and never stops the process itself", async () => {

@@ -4,14 +4,16 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { afterEach, describe, it } from "node:test"
+import { pathToFileURL } from "node:url"
 import { upsertCmoniqToolEntry } from "@cmoniq/cmoniq-config"
+import { installIdePlugin } from "@cmoniq/cmoniq-ide-adapter"
 import { createLogger } from "@cmoniq/cmoniq-logging"
 import { runCli } from "../src/cli.js"
 import { loadConfig } from "../src/config.js"
 import { probeHealthTargets } from "../src/inspect-health.js"
 import { inspectNpmPackageTarget, updateNpmPackageTarget } from "../src/inspect-npm.js"
 import { inspectTargets } from "../src/inspect-targets.js"
-import { acquireAtomicFileLock, acquireSingleFlightLock, LOCK_FILENAME } from "../src/state-lock.js"
+import { acquireAtomicFileLock, acquireSingleFlightLock, LOCK_FILENAME, writeWotterState } from "../src/state-lock.js"
 import { startStatusUiServer, UI_BIND_HOST } from "../src/ui-server.js"
 import { buildDesignTokenCss } from "../src/ui-tokens.js"
 import { updateTargets } from "../src/update-targets.js"
@@ -498,5 +500,257 @@ describe("SRQ-WOT-007: zero-config User Mode, npm-package targets, bundled token
       deps: { env, readInstalledVersion: () => "0.12.0", listProcesses: () => [] },
     })
     assert.equal(emptySnaps.find((s) => s.name === "mcp-rattorney")?.status, "current")
+  })
+
+  it("keeps wotter update exit 0 and svc-quotapus unknown while quotapus is unconfigured, then starts it once configured", async () => {
+    const dir = makeTempDir()
+    const registryPath = join(dir, "cmoniq-tools.json")
+    const stateDir = join(dir, "state")
+    const env: NodeJS.ProcessEnv = {
+      HOME: dir,
+      XDG_CONFIG_HOME: join(dir, "xdg-cfg"),
+      XDG_STATE_HOME: join(dir, "xdg-state"),
+      CMONIQ_TOOLS_FILE: registryPath,
+    }
+    upsertCmoniqToolEntry(registryPath, "squirrelevant", { package: "@cmoniq/cmoniq-squirrelevant", enabled: true })
+    upsertCmoniqToolEntry(registryPath, "quotapus", { package: "@cmoniq/cmoniq-quotapus", enabled: true })
+
+    // Seed a stale prior failure to confirm unconfigured quotapus clears stale failure overlays too.
+    writeWotterState(stateDir, {
+      appliedIdentity: {},
+      failures: {
+        "svc-quotapus": {
+          desiredIdentity: "stale00000000000",
+          reason: "health check failed: fetch failed",
+          failedAt: new Date().toISOString(),
+        },
+      },
+    })
+
+    const config = buildUserModeConfig({ env, stateDir })
+    let quotapusConfigured = false
+    let squirrUp = false
+    let quotapusUp = false
+    const started: string[][] = []
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input)
+      if (url === "http://127.0.0.1:8792/health") return new Response('{"status":"ok"}', { status: squirrUp ? 200 : 503 })
+      if (url === "http://127.0.0.1:8791/health") return new Response('{"status":"ok"}', { status: quotapusUp ? 200 : 503 })
+      return new Response("not found", { status: 404 })
+    }
+    const startDetached = async (cmd: readonly string[]) => {
+      started.push([...cmd])
+      if (cmd[0] === "squirrelevant") squirrUp = true
+      if (cmd[0] === "quotapus") quotapusUp = true
+      return { ok: true, detail: "started detached" }
+    }
+    const inspectDeps = {
+      env,
+      readInstalledVersion: () => "0.7.1",
+      isToolConfigured: (bin: string) => bin !== "quotapus" || quotapusConfigured,
+    }
+
+    // Before configuration: status reports svc-quotapus as unknown (neither outdated nor failed).
+    const before = inspectTargets(config, { filterNames: ["svc-quotapus"], deps: inspectDeps })
+    assert.equal(before[0]?.status, "unknown")
+    assert.match(before[0]?.reason ?? "", /quotapus check/)
+
+    // wotter update (both regular and --force) succeeds and never tries to launch quotapus serve.
+    const updUnconfigured = await updateTargets(config, {
+      filterNames: ["svc-squirrelevant", "svc-quotapus"],
+      startDetached,
+      fetchImpl,
+      inspectDeps,
+    })
+    assert.equal(updUnconfigured.ok, true, JSON.stringify(updUnconfigured.results))
+    assert.deepEqual(started, [["squirrelevant", "serve"]])
+    assert.equal(updUnconfigured.results.find((r) => r.name === "svc-quotapus")?.action, "unchanged")
+    assert.equal(updUnconfigured.results.find((r) => r.name === "svc-quotapus")?.status, "unknown")
+
+    const forcedUnconfigured = await updateTargets(config, {
+      force: true,
+      filterNames: ["svc-quotapus"],
+      startDetached,
+      fetchImpl,
+      inspectDeps,
+    })
+    assert.equal(forcedUnconfigured.ok, true)
+    assert.deepEqual(started, [["squirrelevant", "serve"]])
+
+    // Once quotapus check passes, status marks svc-quotapus outdated and update starts it cleanly.
+    quotapusConfigured = true
+    const ready = inspectTargets(config, { filterNames: ["svc-quotapus"], deps: inspectDeps })
+    assert.equal(ready[0]?.status, "outdated")
+
+    const updConfigured = await updateTargets(config, {
+      filterNames: ["svc-quotapus"],
+      startDetached,
+      fetchImpl,
+      inspectDeps,
+    })
+    assert.equal(updConfigured.ok, true, JSON.stringify(updConfigured.results))
+    assert.deepEqual(started, [["squirrelevant", "serve"], ["quotapus", "serve"]])
+    const after = await probeHealthTargets(
+      config,
+      inspectTargets(config, { filterNames: ["svc-quotapus"], deps: inspectDeps }),
+      { fetchImpl },
+    )
+    assert.equal(after[0]?.status, "current")
+  })
+
+  it("propagates upgraded npm-package versions to dependent services so wotter status is immediately current after wotter update", async () => {
+    const dir = makeTempDir()
+    const registryPath = join(dir, "cmoniq-tools.json")
+    const stateDir = join(dir, "state")
+    const env: NodeJS.ProcessEnv = {
+      HOME: dir,
+      XDG_CONFIG_HOME: join(dir, "xdg-cfg"),
+      XDG_STATE_HOME: join(dir, "xdg-state"),
+      CMONIQ_TOOLS_FILE: registryPath,
+    }
+    upsertCmoniqToolEntry(registryPath, "squirrelevant", { package: "@cmoniq/cmoniq-squirrelevant", enabled: true })
+
+    const config = buildUserModeConfig({ env, stateDir })
+    let installedVersion = "0.6.0"
+    let running = false
+    const fetchImpl: typeof fetch = async () => new Response('{"status":"ok"}', { status: running ? 200 : 503 })
+    const startDetached = async () => { running = true; return { ok: true, detail: "started" } }
+    const inspectDeps = { env, readInstalledVersion: () => installedVersion }
+
+    // Initial update records 0.6.0.
+    const first = await updateTargets(config, { filterNames: ["svc-squirrelevant"], startDetached, fetchImpl, inspectDeps })
+    assert.equal(first.ok, true)
+
+    // Forced npm upgrade to 0.7.0 must propagate 0.7.0 into desiredByName before svc-squirrelevant runs.
+    const upgraded = await updateTargets(config, {
+      force: true,
+      filterNames: ["npm-squirrelevant", "svc-squirrelevant"],
+      runner: {
+        run: async () => {
+          installedVersion = "0.7.0"
+          return { exitCode: 0, stdout: "added 1 package", stderr: "" }
+        },
+      },
+      startDetached,
+      fetchImpl,
+      inspectDeps,
+    })
+    assert.equal(upgraded.ok, true, JSON.stringify(upgraded.results))
+
+    const statusSnaps = await probeHealthTargets(
+      config,
+      inspectTargets(config, { filterNames: ["npm-squirrelevant", "svc-squirrelevant"], deps: inspectDeps }),
+      { fetchImpl },
+    )
+    assert.equal(statusSnaps.find((s) => s.name === "npm-squirrelevant")?.status, "current")
+    assert.equal(statusSnaps.find((s) => s.name === "svc-squirrelevant")?.status, "current")
+  })
+
+  it("treats pushFunction-authored rizzplays with matching outer inputHash as current and refreshes via pushFunction when inputs change", async () => {
+    const dir = makeTempDir()
+    const home = join(dir, "home")
+    const xdgCfg = join(home, ".config")
+    const registryPath = join(xdgCfg, "cmoniq", "cmoniq-tools.json")
+    const deckDir = join(dir, "rattorney-deck")
+    const slicesDir = join(deckDir, "slices")
+    const toolCfgDir = join(xdgCfg, "rattorney")
+    const toolCfgPath = join(toolCfgDir, "config.json")
+    mkdirSync(join(home, ".claude", "plugins"), { recursive: true })
+    mkdirSync(slicesDir, { recursive: true })
+    mkdirSync(toolCfgDir, { recursive: true })
+
+    writeFileSync(join(slicesDir, "overview.md"), "# Overview\n\nRattorney rule.\n")
+    writeFileSync(join(slicesDir, "worktrees.md"), "Worktree feature enabled.\n")
+    writeFileSync(
+      join(deckDir, "rizzdeck.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        tool: "rattorney",
+        version: "1.0.0",
+        configDefaults: { features: { worktrees: false } },
+        conditions: { worktrees: { eq: { path: "config.features.worktrees", value: true } } },
+        skills: [
+          {
+            id: "use-rattorney",
+            license: "Apache-2.0",
+            title: "Using rattorney",
+            description: { base: "Use rattorney." },
+            rizzplay: { priority: "normal", forms: { brief: "B.", nudge: "N." } },
+            sections: [
+              { id: "overview", heading: "Overview", slices: [{ file: "slices/overview.md" }] },
+              { id: "wt", heading: "Worktrees", slices: [{ file: "slices/worktrees.md", when: { condition: { name: "worktrees" } } }] },
+            ],
+          },
+        ],
+      }),
+    )
+    // Extra non-projected key mimics rattorney's config.json/charter.json fields omitted by rattorneySkillConfig.
+    writeFileSync(toolCfgPath, JSON.stringify({ features: { worktrees: false }, store: { requests_db: "rattorney_requests" } }))
+
+    const rizzlerEntry = import.meta.resolve("@cmoniq/cmoniq-rizzler")
+    const configEntry = import.meta.resolve("@cmoniq/cmoniq-config")
+    const pushModulePath = join(dir, "push-rattorney.mjs")
+    writeFileSync(
+      pushModulePath,
+      [
+        `import { readFileSync, existsSync } from "node:fs"`,
+        `import { cmoniqToolsPath, readCmoniqToolsRegistry } from ${JSON.stringify(configEntry)}`,
+        `import { loadRizzdeck, pushRizzplaysOfTool } from ${JSON.stringify(rizzlerEntry)}`,
+        `export function pushRattorneyTestRizzplay(options = {}) {`,
+        `  const env = options.env ?? process.env`,
+        `  const reg = readCmoniqToolsRegistry(cmoniqToolsPath(env))`,
+        `  const deck = loadRizzdeck(${JSON.stringify(deckDir)})`,
+        `  const raw = existsSync(${JSON.stringify(toolCfgPath)}) ? JSON.parse(readFileSync(${JSON.stringify(toolCfgPath)}, "utf8")) : {}`,
+        `  const projected = { features: { worktrees: Boolean(raw.features?.worktrees) } }`,
+        `  const report = pushRizzplaysOfTool("rattorney", deck, ${JSON.stringify(deckDir)}, [${JSON.stringify(toolCfgPath)}], reg, env, Boolean(options.dryRun), projected)`,
+        `  return { ...report, tool: "rattorney", dryRun: Boolean(options.dryRun) }`,
+        `}`,
+      ].join("\n"),
+    )
+
+    const env: NodeJS.ProcessEnv = {
+      HOME: home,
+      XDG_CONFIG_HOME: xdgCfg,
+      XDG_STATE_HOME: join(home, ".local", "state"),
+      CMONIQ_TOOLS_FILE: registryPath,
+    }
+    upsertCmoniqToolEntry(registryPath, "rizzstructions", { package: "@cmoniq/cmoniq-rizzstructions", enabled: true })
+    upsertCmoniqToolEntry(registryPath, "rattorney", {
+      package: "@cmoniq/cmoniq-rattorney",
+      enabled: true,
+      governedBy: "rizzstructions",
+      rizzdeck: deckDir,
+      configFiles: [toolCfgPath],
+      pushFunction: { entry: pushModulePath, push: "pushRattorneyTestRizzplay" },
+    })
+    installIdePlugin({ ides: ["claude-code"], env, registerWithIde: false })
+
+    // Write the rizzplay via the tool's own pushFunction (same as `rizzstructions adopt rattorney`).
+    const pushMod = (await import(pathToFileURL(pushModulePath).href)) as {
+      pushRattorneyTestRizzplay: (opts: { env: NodeJS.ProcessEnv }) => { files: readonly string[] }
+    }
+    const pushed = pushMod.pushRattorneyTestRizzplay({ env })
+    assert.equal(pushed.files.length, 1)
+
+    const config = buildUserModeConfig({ env, stateDir: join(dir, "state") })
+    const inspectDeps = { env, readInstalledVersion: () => "0.14.0" }
+
+    // Immediately after push, wotter status must report skills-rattorney current (no false outdated).
+    const fresh = inspectTargets(config, { filterNames: ["skills-rattorney"], deps: inspectDeps })
+    assert.equal(fresh[0]?.status, "current", fresh[0]?.reason)
+
+    // Changing config.json invalidates the outer inputHash -> wotter status reports outdated.
+    writeFileSync(toolCfgPath, JSON.stringify({ features: { worktrees: true }, store: { requests_db: "rattorney_requests" } }))
+    const stale = inspectTargets(config, { filterNames: ["skills-rattorney"], deps: inspectDeps })
+    assert.equal(stale[0]?.status, "outdated")
+
+    // wotter update invokes the tool's pushFunction -> skills-rattorney returns to current immediately.
+    const updated = await updateTargets(config, { filterNames: ["skills-rattorney"], inspectDeps })
+    assert.equal(updated.ok, true, JSON.stringify(updated.results))
+    assert.equal(updated.results.find((r) => r.name === "skills-rattorney")?.action, "updated")
+    const afterUpdate = inspectTargets(config, { filterNames: ["skills-rattorney"], deps: inspectDeps })
+    assert.equal(afterUpdate[0]?.status, "current", afterUpdate[0]?.reason)
+    // Verify the tool's projected compilation actually ran (new slice is present in the stored rizzplay).
+    assert.match(readFileSync(pushed.files[0]!, "utf8"), /Worktree feature enabled\./)
   })
 })

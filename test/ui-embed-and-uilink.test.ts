@@ -47,10 +47,21 @@ describe("wotter ?embed=pane, #target=<name> deep link & target uiLink handoffs 
     assert.match(pageHtml, /<html lang="en" data-embed="pane">/)
     assert.match(pageHtml, /id="open-full-link" class="lc-button lc-button-small lc-pane-only"/)
     assert.match(pageHtml, /id="meta" class="lc-small-print lc-mono wot-meta lc-pane-hide"/)
+    const brandZoneMatch = pageHtml.match(/<div class="wot-brand">([\s\S]*?)<div class="controls">/)
+    assert.ok(brandZoneMatch, "expected .wot-brand left zone in top bar")
+    assert.match(brandZoneMatch[1]!, /class="lc-brand-switcher"/, "left brand zone must host .lc-brand-switcher")
+    assert.match(
+      brandZoneMatch[1]!,
+      /id="cockpits-menu-btn" class="lc-brand-switcher-trigger"[^>]*disabled/,
+      "left brandmark trigger must start disabled when 0 siblings live",
+    )
+    assert.match(brandZoneMatch[1]!, /id="cockpits-popover" class="lc-popover lc-brand-switcher-popover"/, "left popover must use .lc-brand-switcher-popover")
 
     const scriptMatch = pageHtml.match(/<script>([\s\S]*)<\/script>/)
     assert.ok(scriptMatch?.[1], "status page ships inline client script")
     assert.doesNotThrow(() => new vm.Script(scriptMatch[1]))
+    assert.match(scriptMatch[1], /lc-brand-switcher-row-brand/)
+    assert.match(scriptMatch[1], /\/assets\/brands\/lockup-/)
     assert.match(scriptMatch[1], /parseTargetHash/)
     assert.match(scriptMatch[1], /applyTargetDeepLink/)
   })

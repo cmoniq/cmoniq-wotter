@@ -2,8 +2,8 @@
  * Shared types, hashing, and read-only preflight probes for the Cmoniq control plane (SRQ-WOT-008).
  */
 import { createHash } from "node:crypto"
-import { accessSync, constants, existsSync, readFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { accessSync, constants, existsSync, readFileSync, realpathSync } from "node:fs"
+import { basename, dirname, join, resolve, win32 } from "node:path"
 import { homeDir, xdgConfigHome } from "@cmoniq/cmoniq-config"
 import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { spawnSyncCommand } from "./spawn-command.js"
@@ -114,9 +114,74 @@ export function hashFileOrNull(filePath: string): string | null {
   }
 }
 
+/** Whether a path uses Windows drive/UNC/backslash syntax (even when evaluated on POSIX). */
+function isWindowsPathSyntax(filePath: string): boolean {
+  return filePath.includes("\\") || /^[a-zA-Z]:/.test(filePath)
+}
+
+/** Join path segments using Windows separators for Windows-syntax bases, otherwise host separators. */
+function joinPlatformPath(base: string, ...segments: string[]): string {
+  return isWindowsPathSyntax(base) ? win32.join(base, ...segments) : join(base, ...segments)
+}
+
+/** Resolve path segments using Windows rules for Windows-syntax bases, otherwise host rules. */
+function resolvePlatformPath(base: string, ...segments: string[]): string {
+  return isWindowsPathSyntax(base) ? win32.resolve(base, ...segments) : resolve(base, ...segments)
+}
+
+interface PathSegmentOps {
+  readonly dirname: (p: string) => string
+  readonly basename: (p: string) => string
+  readonly join: (...paths: string[]) => string
+}
+
+/**
+ * Resolve the deepest existing ancestor of `filePath` through `realpathSync.native` so
+ * Windows 8.3 short paths, case differences, and symlinks collapse even when the leaf
+ * settings file does not exist yet.
+ */
+function resolveRealPathOrAncestor(filePath: string, ops: PathSegmentOps): string {
+  const trailing: string[] = []
+  let current = filePath
+  for (;;) {
+    try {
+      const resolved = realpathSync.native(current)
+      return trailing.length === 0 ? resolved : ops.join(resolved, ...trailing.reverse())
+    } catch {
+      const parent = ops.dirname(current)
+      if (parent === current) return filePath
+      trailing.push(ops.basename(current))
+      current = parent
+    }
+  }
+}
+
+/**
+ * Canonical comparison key for editor settings paths across `captureEditorBaselines` and
+ * `applyControlPlanePlan` (`expectedSettingsChanges`).
+ *
+ * Resolves existing files or their deepest existing parent through `realpathSync.native`
+ * (eliminating Windows 8.3 short-path and symlink aliases) and normalizes separators and
+ * case on Windows paths so duplicate spellings of the same file always map to one key.
+ */
+export function canonicalEditorPathKey(
+  filePath: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const useWin32 = platform === "win32" || isWindowsPathSyntax(filePath)
+  const absolute = useWin32 ? win32.resolve(filePath) : resolve(filePath)
+  const canProbeHostFs = useWin32 === (process.platform === "win32")
+  const ops: PathSegmentOps = useWin32 ? win32 : { dirname, basename, join }
+  const canonical = canProbeHostFs ? resolveRealPathOrAncestor(absolute, ops) : absolute
+  return useWin32 ? win32.normalize(canonical).toLowerCase() : canonical
+}
+
 /** The settings files in which a tool with `modifiesHomeProxySettings` sets the model address of the IDE. */
 export function homeProxySettingsPaths(env: NodeJS.ProcessEnv): readonly string[] {
-  return [join(homeDir(env), ".claude", "settings.json"), join(xdgConfigHome(env), "opencode", "opencode.json")]
+  return [
+    joinPlatformPath(homeDir(env), ".claude", "settings.json"),
+    joinPlatformPath(xdgConfigHome(env), "opencode", "opencode.json"),
+  ]
 }
 
 /** Compute editor settings baselines for Claude Code, OpenCode, Codex, and Antigravity. */
@@ -125,17 +190,23 @@ export function captureEditorBaselines(
   cwd: string = process.cwd(),
 ): readonly EditorBaselineEntry[] {
   const home = homeDir(env)
-  const openCodeDir = env.OPENCODE_CONFIG_DIR?.trim() || join(xdgConfigHome(env), "opencode")
-  const codexHome = env.CODEX_HOME?.trim() || join(home, ".codex")
-  const paths = [
-    ...new Set([
-      resolve(cwd, ".claude", "settings.json"),
-      join(home, ".claude", "settings.json"),
-      join(openCodeDir, "opencode.json"),
-      join(codexHome, "config.toml"),
-      join(home, ".gemini", "config", "mcp_config.json"),
-    ]),
+  const openCodeDir = env.OPENCODE_CONFIG_DIR?.trim() || joinPlatformPath(xdgConfigHome(env), "opencode")
+  const codexHome = env.CODEX_HOME?.trim() || joinPlatformPath(home, ".codex")
+  const candidates = [
+    resolvePlatformPath(cwd, ".claude", "settings.json"),
+    joinPlatformPath(home, ".claude", "settings.json"),
+    joinPlatformPath(openCodeDir, "opencode.json"),
+    joinPlatformPath(codexHome, "config.toml"),
+    joinPlatformPath(home, ".gemini", "config", "mcp_config.json"),
   ]
+  const seenKeys = new Set<string>()
+  const paths: string[] = []
+  for (const candidate of candidates) {
+    const key = canonicalEditorPathKey(candidate)
+    if (seenKeys.has(key)) continue
+    seenKeys.add(key)
+    paths.push(candidate)
+  }
   return paths.map((path) => ({ path, sha256: hashFileOrNull(path) }))
 }
 

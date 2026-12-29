@@ -17,7 +17,7 @@ export async function startPlannedService(
   deps: ApplyDeps,
   runner: CommandRunner,
   env: NodeJS.ProcessEnv,
-): Promise<{ readonly result: StepExecutionResult; readonly nextSteps: readonly string[] }> {
+): Promise<{ readonly result: StepExecutionResult; readonly nextSteps: readonly string[]; readonly refreshed: boolean }> {
   const healthCheck = (deps.serviceHealthCheck ?? defaultDaemonHealthCheck)(step.tool, env)
   const startDetached = deps.startDetached ?? startDetachedProcess
   const restart = readSupervisorCommand(step.tool, "restart", env)
@@ -65,5 +65,6 @@ export async function startPlannedService(
           `${step.tool} still runs version ${step.replacesVersion}, because a stop would cut off the sessions that use it now. ${restart ? `Run "${restart.join(" ")}"` : `Stop "${step.command.join(" ")}" and start it again`} when no session needs it.`,
         ]
       : [],
+    refreshed: ok && !keepsOldVersion,
   }
 }

@@ -1,5 +1,6 @@
 import type { Logger } from "@cmoniq/cmoniq-logging"
 import { defaultCommandRunner, runHealthCheck, type CommandRunner } from "./exec.js"
+import type { HealthCacheMode, HealthCheckCache } from "./health-cache.js"
 import type {
   HealthCheckTarget,
   ServiceTarget,
@@ -13,6 +14,8 @@ import type {
 export interface ProbeHealthOptions {
   readonly runner?: CommandRunner
   readonly fetchImpl?: typeof fetch
+  readonly healthCache?: HealthCheckCache
+  readonly healthCacheMode?: HealthCacheMode
 }
 
 /** Probe a single health-check wotter target without mutating anything. */
@@ -22,12 +25,16 @@ export async function probeHealthCheckTarget(
   options: ProbeHealthOptions = {},
 ): Promise<TargetSnapshot> {
   const runner = options.runner ?? defaultCommandRunner
-  const health = await runHealthCheck(target.healthCheck, {
-    cwd: repoRoot,
-    runner,
-    fetchImpl: options.fetchImpl,
-    singleAttempt: true,
-  })
+  const execute = () =>
+    runHealthCheck(target.healthCheck, {
+      cwd: repoRoot,
+      runner,
+      fetchImpl: options.fetchImpl,
+      singleAttempt: true,
+    })
+  const health = options.healthCache
+    ? await options.healthCache.resolve(target.name, execute, options.healthCacheMode ?? "reuse")
+    : await execute()
   return {
     name: target.name,
     kind: target.kind,
@@ -50,12 +57,17 @@ export async function probeRequiredServiceSnapshot(
 ): Promise<TargetSnapshot> {
   if (!target.required || !target.healthCheck || snapshot.status !== "current") return snapshot
   const runner = options.runner ?? defaultCommandRunner
-  const health = await runHealthCheck(target.healthCheck, {
-    cwd: repoRoot,
-    runner,
-    fetchImpl: options.fetchImpl,
-    singleAttempt: true,
-  })
+  const healthCheck = target.healthCheck
+  const execute = () =>
+    runHealthCheck(healthCheck, {
+      cwd: repoRoot,
+      runner,
+      fetchImpl: options.fetchImpl,
+      singleAttempt: true,
+    })
+  const health = options.healthCache
+    ? await options.healthCache.resolve(target.name, execute, options.healthCacheMode ?? "reuse")
+    : await execute()
   if (health.ok) return snapshot
   return {
     ...snapshot,

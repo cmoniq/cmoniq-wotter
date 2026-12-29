@@ -5,8 +5,15 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
 import { readCmoniqToolEntry, upsertCmoniqToolEntry } from "@cmoniq/cmoniq-config"
+import { createLogger } from "@cmoniq/cmoniq-logging"
 import { runWotterInit, WOTTER_TOOL } from "../src/lifecycle.js"
-import { readOwnUnit } from "../src/serve.js"
+import {
+  buildSelfRestartCommand,
+  readOwnUnit,
+  scheduleSelfRestart,
+  SELF_RESTART_ON_ACTIVE,
+  SELF_RESTART_TIMER_ACCURACY,
+} from "../src/serve.js"
 
 const UNIT_OWNER = { kind: "systemd-user", unit: "monitor.service" } as const
 
@@ -37,4 +44,68 @@ test("TST-RZL-015: without a recorded unit, or with a broken registry, wotter re
   assert.equal(readOwnUnit(env), "wotter.service")
   writeFileSync(registryPath, "{broken")
   assert.equal(readOwnUnit(env), "wotter.service")
+})
+
+test("SRQ-WOT-003: self-restart schedules systemd-run with tight AccuracySec=100ms timer accuracy and logs failures", async (t) => {
+  const { env, registryPath } = prepareMachine(t)
+  const logDir = mkdtempSync(join(tmpdir(), "wotter-self-restart-log-"))
+  t.after(() => rmSync(logDir, { recursive: true, force: true }))
+  upsertCmoniqToolEntry(registryPath, WOTTER_TOOL, { serviceOwner: UNIT_OWNER })
+
+  assert.deepEqual(buildSelfRestartCommand("monitor.service"), [
+    "systemd-run",
+    "--user",
+    `--on-active=${SELF_RESTART_ON_ACTIVE}`,
+    `--timer-property=AccuracySec=${SELF_RESTART_TIMER_ACCURACY}`,
+    "systemctl",
+    "--user",
+    "restart",
+    "monitor.service",
+  ])
+
+  const invoked: string[][] = []
+  const events: string[] = []
+  const logger = createLogger({
+    name: "wotter-self-restart-test",
+    logDir,
+    console: false,
+    sinks: [{ write: (e) => { if (e.event) events.push(e.event) } }],
+  })
+
+  const ok = await scheduleSelfRestart(
+    logger,
+    {
+      async run(command) {
+        invoked.push([...command])
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+    },
+    env,
+  )
+  assert.equal(ok, true)
+  assert.deepEqual(invoked, [
+    [
+      "systemd-run",
+      "--user",
+      "--on-active=1s",
+      "--timer-property=AccuracySec=100ms",
+      "systemctl",
+      "--user",
+      "restart",
+      "monitor.service",
+    ],
+  ])
+  assert.equal(events.length, 0)
+
+  const failed = await scheduleSelfRestart(
+    logger,
+    {
+      async run() {
+        return { exitCode: 1, stdout: "", stderr: "Failed to start transient timer unit" }
+      },
+    },
+    env,
+  )
+  assert.equal(failed, false)
+  assert.deepEqual(events, ["wotter.serve.self_restart_failed"])
 })

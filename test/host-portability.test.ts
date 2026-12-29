@@ -6,6 +6,7 @@ import test from "node:test"
 import { loadConfig } from "../src/config.js"
 import { expandConfigString, isHostSelected, systemdUserEnv } from "../src/config-env.js"
 import { inspectTargets } from "../src/inspect-targets.js"
+import { buildUserModeConfig } from "../src/user-config.js"
 
 test("expandConfigString expands ${HOME}, ${REPO_ROOT}, and leading tilde", () => {
   const vars = { home: "/home/alice", repoRoot: "/home/alice/simon-workbench" }
@@ -92,5 +93,71 @@ test("systemdUserEnv defaults XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS on Li
     const uid = process.getuid()
     assert.equal(out.XDG_RUNTIME_DIR, `/run/user/${uid}`)
     assert.equal(out.DBUS_SESSION_BUS_ADDRESS, `unix:path=/run/user/${uid}/bus`)
+  }
+})
+
+test("loadConfig and buildUserModeConfig omit ide-plugin-slot targets for IDEs disabled in cmoniq-tools.json", () => {
+  const root = mkdtempSync(join(tmpdir(), "wotter-disabled-ide-"))
+  const wotterDir = join(root, "08_devOps_projects", "wotter")
+  const configDir = join(wotterDir, "config")
+  const home = join(root, "home")
+  const toolsPath = join(home, ".config", "cmoniq", "cmoniq-tools.json")
+  mkdirSync(configDir, { recursive: true })
+  mkdirSync(join(home, ".config", "cmoniq"), { recursive: true })
+  mkdirSync(join(home, ".claude", "plugins"), { recursive: true })
+  mkdirSync(join(home, ".codex"), { recursive: true })
+  writeFileSync(join(home, ".codex", "installation_id"), "codex-host\n", "utf8")
+  writeFileSync(join(wotterDir, "package.json"), JSON.stringify({ name: "wotter" }), "utf8")
+  writeFileSync(
+    toolsPath,
+    JSON.stringify({
+      version: 1,
+      ides: { codex: { enabled: false } },
+      tools: {
+        rattorney: {
+          package: "@cmoniq/cmoniq-rattorney",
+          ideHooks: [{ id: "rattorney", entry: "/fake/rattorney.js", create: "createDefaultSessionContractTool" }],
+        },
+      },
+    }),
+    "utf8",
+  )
+  const configPath = join(configDir, "workstation.json")
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      repoRoot: "${REPO_ROOT}",
+      targets: [
+        { name: "pkg-a", kind: "package-build", packageDir: "08_devOps_projects/wotter" },
+        { name: "slot-claude-code", kind: "ide-plugin-slot", ide: "claude-code", modulePath: "08_devOps_projects/wotter/package.json", dependsOn: ["pkg-a"] },
+        { name: "slot-codex", kind: "ide-plugin-slot", ide: "codex", modulePath: "08_devOps_projects/wotter/package.json", dependsOn: ["pkg-a"] },
+        { name: "after-slots", kind: "health-check", dependsOn: ["slot-claude-code", "slot-codex"], healthCheck: { url: "http://127.0.0.1:4176/healthz", expectStatus: 200 } },
+      ],
+    }),
+    "utf8",
+  )
+
+  try {
+    const env: NodeJS.ProcessEnv = {
+      HOME: home,
+      XDG_CONFIG_HOME: join(home, ".config"),
+      CMONIQ_TOOLS_FILE: toolsPath,
+      WOTTER_HOSTNAME: "simon-desktop",
+    }
+    const loaded = loadConfig(configPath, env)
+    assert.equal(loaded.ok, true)
+    if (!loaded.ok) return
+    assert.deepEqual(
+      loaded.config.targets.map((t) => t.name),
+      ["pkg-a", "slot-claude-code", "after-slots"],
+    )
+    const after = loaded.config.targets.find((t) => t.name === "after-slots")
+    assert.deepEqual(after?.dependsOn, ["slot-claude-code"])
+
+    const userCfg = buildUserModeConfig({ env, ideAdapterModulePath: "/fake/ide-adapter.js" })
+    const userSlots = userCfg.targets.filter((t) => t.kind === "ide-plugin-slot").map((t) => t.name)
+    assert.deepEqual(userSlots, ["slot-claude-code"])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
   }
 })

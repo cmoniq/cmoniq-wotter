@@ -16,7 +16,7 @@ import {
   type CmoniqToolEntry,
   type CmoniqToolsRegistry,
 } from "@cmoniq/cmoniq-config"
-import { detectInstalledIdes } from "@cmoniq/cmoniq-ide-adapter"
+import { detectInstalledIdes, isIdeEnabledInRegistry } from "@cmoniq/cmoniq-ide-adapter"
 import {
   DEFAULT_POLL_INTERVAL_SECONDS,
   DEFAULT_UI_PORT,
@@ -25,6 +25,7 @@ import {
   loadConfig,
   sortTargets,
 } from "./config.js"
+import { userModeServiceTargetName } from "./inspect-service.js"
 import { rizzstructionsServiceAddressFile } from "./publish-mcp-servers.js"
 import { formatRefusal } from "./refusal.js"
 import type { ServiceHealthCheck, WotterConfig, WotterTarget } from "./types.js"
@@ -202,13 +203,14 @@ function buildUserModeConfigFromRegistry(
       const uiUrl = typeof entry.uiUrl === "string" && entry.uiUrl.length > 0 ? entry.uiUrl : undefined
       const uiLabel = typeof entry.uiLabel === "string" && entry.uiLabel.length > 0 ? entry.uiLabel : undefined
       targets.push({
-        name: `svc-${toolName}`,
+        name: userModeServiceTargetName(toolName),
         kind: "service",
         required: true,
         detached: true,
         refreshCommand: supervisorCommand(owner, "start") ?? spec.daemonCommand.trim().split(/\s+/),
         ...(restartCommand ? { restartCommand } : {}),
         ...(healthCheck ? { healthCheck } : {}),
+        ...(spec.requiresConfigBeforeCheck ? { requiresConfigBin: spec.binName } : {}),
         ...(uiUrl ? { uiUrl } : {}),
         ...(uiLabel ? { uiLabel } : {}),
         dependsOn: [npmTargetName],
@@ -231,7 +233,7 @@ function buildUserModeConfigFromRegistry(
   const ideAdapterModule =
     options.ideAdapterModulePath !== undefined ? options.ideAdapterModulePath : resolveIdeAdapterEntryPath()
   if (hasAnyIdeHooks && ideAdapterModule) {
-    const ides = detectInstalledIdes(env)
+    const ides = detectInstalledIdes(env).filter((ide) => isIdeEnabledInRegistry(registry, ide))
     for (const ide of ides) {
       targets.push({
         name: `slot-${ide}`,

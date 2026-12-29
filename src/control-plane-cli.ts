@@ -62,6 +62,10 @@ export function renderApplyText(result: Extract<ApplyPlanResult, { readonly refu
       lines.push(`  [${check.ok ? "ok" : "FAIL"}] ${check.name} (${check.detail})`)
     }
   }
+  if (result.warnings.length > 0) {
+    lines.push("Warnings:")
+    for (const { tool, text } of result.warnings) lines.push(`  - ${tool}: ${text.replaceAll("\n", "\n  ")}`)
+  }
   if (result.reloadInstructions.length > 0) {
     lines.push("Reload to activate:")
     for (const line of result.reloadInstructions) lines.push(`  - ${line}`)

@@ -1,7 +1,8 @@
 import { existsSync, realpathSync } from "node:fs"
 import { hostname } from "node:os"
 import { dirname, join, resolve } from "node:path"
-import { homeDir } from "@cmoniq/cmoniq-config"
+import { cmoniqToolsPath, homeDir, readCmoniqToolsRegistry, type CmoniqToolsRegistry } from "@cmoniq/cmoniq-config"
+import { isIdeEnabledInRegistry } from "@cmoniq/cmoniq-ide-adapter"
 import type { WotterTarget } from "./types.js"
 
 /** Variables expanded inside wotter configuration strings. */
@@ -140,6 +141,37 @@ export function isHostSelected(
     return false
   }
   return true
+}
+
+/** Filter targets by host and disabled IDE toggles in `cmoniq-tools.json`, pruning excluded deps. */
+export function filterSelectedTargets(
+  targets: readonly WotterTarget[],
+  env: NodeJS.ProcessEnv = process.env,
+): WotterTarget[] {
+  const host = currentHostname(env)
+  let toolsRegistry: CmoniqToolsRegistry | undefined
+  try {
+    toolsRegistry = readCmoniqToolsRegistry(cmoniqToolsPath(env))
+  } catch {
+    toolsRegistry = undefined
+  }
+  const excluded = new Set<string>()
+  for (const target of targets) {
+    const ideDisabled =
+      target.kind === "ide-plugin-slot" &&
+      toolsRegistry !== undefined &&
+      !isIdeEnabledInRegistry(toolsRegistry, target.ide)
+    if (!isHostSelected(target.includedOnHosts, target.excludedOnHosts, host) || ideDisabled) {
+      excluded.add(target.name)
+    }
+  }
+  return targets
+    .filter((target) => !excluded.has(target.name))
+    .map((target) =>
+      target.dependsOn.some((dep) => excluded.has(dep))
+        ? { ...target, dependsOn: target.dependsOn.filter((dep) => !excluded.has(dep)) }
+        : target,
+    )
 }
 
 /** Build config path variables from an environment and optional repoRoot. */

@@ -20,6 +20,7 @@ Local control plane, installer, and version updater for Cmoniq packs and service
 - `wotter apply <planId> [--hash <planHash>] [--json]`
 - `wotter install <pack|tool...> [--yes] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]`
 - `wotter toggle <enable|disable> [--ide <name>] [<tool>] [--json]`
+- `wotter projects [--json]`
 - `wotter mcp [--config <path>]`
 - `wotter init [--config <path>] [--yes] [--force] [--ide <name>] [--json]`
 - `wotter status [--versions] [--check-updates] [--config <path>] [--json] [<target>...]`

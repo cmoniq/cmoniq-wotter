@@ -8,6 +8,7 @@ import {
 } from "@cmoniq/cmoniq-config"
 import type { Logger } from "@cmoniq/cmoniq-logging"
 import type { CommandRunner } from "./exec.js"
+import type { HealthCheckCache } from "./health-cache.js"
 import { probeHealthTargets } from "./inspect-health.js"
 import { inspectTargets, type InspectDeps } from "./inspect-targets.js"
 import type { TargetSnapshot, WotterConfig } from "./types.js"
@@ -23,22 +24,25 @@ import {
   handleLocalhostUpgrade,
   resolveLocalProxyRoutes,
 } from "./ui-proxy.js"
+import {
+  DEFAULT_WOTTER_UI_PORT,
+  registerWotterUiFromConfig,
+  UI_BIND_HOST,
+  WOTTER_TOOL_KEY,
+  WOTTER_UI_HEALTH_PATH,
+  WOTTER_UI_LABEL,
+} from "./register-ui.js"
 import { buildDesignSystemBundle } from "./ui-tokens.js"
+import { createUiSnapshotCache } from "./ui-snapshot-cache.js"
 
-/** Loopback-only host for wotter's read-only status Web UI (SRQ-WOT-006). */
-export const UI_BIND_HOST = "127.0.0.1"
-
-/** Tool key of wotter in `~/.config/cmoniq/cmoniq-tools.json`. */
-export const WOTTER_TOOL_KEY = "wotter"
-
-/** Default persistent loopback port for wotter's Service Cockpit UI. */
-export const DEFAULT_WOTTER_UI_PORT = 4176
-
-/** Display label registered for wotter's Service Cockpit UI in `cmoniq-tools.json`. */
-export const WOTTER_UI_LABEL = "wotter Cockpit"
-
-/** Read-only lightweight health route registered for wotter's UI in `cmoniq-tools.json`. */
-export const WOTTER_UI_HEALTH_PATH = "/healthz"
+export {
+  DEFAULT_WOTTER_UI_PORT,
+  registerWotterUiFromConfig,
+  UI_BIND_HOST,
+  WOTTER_TOOL_KEY,
+  WOTTER_UI_HEALTH_PATH,
+  WOTTER_UI_LABEL,
+}
 
 /** Running loopback Web UI server handle. */
 export interface StatusUiServer {
@@ -64,6 +68,10 @@ export interface StatusUiOptions {
   readonly getSnapshots?: () => Promise<readonly TargetSnapshot[]>
   /** Optional TTL cache for `/api/status` (ms); `0` (default) always probes live unless deduplicating concurrent requests. */
   readonly snapshotCacheTtlMs?: number
+  /** Shared health-check cache populated by `wotter serve` update cycles (reused unless `?refresh=1`). */
+  readonly healthCache?: HealthCheckCache
+  /** Clock function (epoch ms) for deterministic cache expiry testing. */
+  readonly nowMs?: () => number
   /** Optional dedicated loopback port (e.g. `80`) for zero-port `*.localhost` routing; fails open if privileged/occupied. */
   readonly proxyPort?: number
   /** Rewrite local loopback URLs to `*.localhost` in rendered launchers, `/api/status`, and `/api/cockpits`. */
@@ -158,43 +166,23 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
     })
   let discoveryCache: ReturnType<typeof createCmoniqUiDiscoveryCache> | null = null
 
-  const rawGetSnapshots = options.getSnapshots ?? (async () => {
-    const local = inspectTargets(config, { deps: { ...options.inspectDeps, env } })
-    return probeHealthTargets(config, local, { runner: options.runner, fetchImpl: options.fetchImpl })
+  const snapshotCache = createUiSnapshotCache({
+    cacheTtlMs: options.snapshotCacheTtlMs ?? 0,
+    healthCache: options.healthCache,
+    nowMs: options.nowMs,
+    fetchSnapshots: options.getSnapshots
+      ? async () => options.getSnapshots!()
+      : async (forceRefresh: boolean) => {
+          const local = inspectTargets(config, { deps: { ...options.inspectDeps, env } })
+          return probeHealthTargets(config, local, {
+            runner: options.runner,
+            fetchImpl: options.fetchImpl,
+            healthCache: options.healthCache,
+            healthCacheMode: forceRefresh ? "force" : "reuse",
+          })
+        },
   })
-  const cacheTtlMs = Math.max(0, options.snapshotCacheTtlMs ?? 0)
-  let cachedSnapshot: { readonly targets: readonly TargetSnapshot[]; readonly checkedAt: string; readonly atMs: number } | null = null
-  let inFlight: Promise<{ readonly targets: readonly TargetSnapshot[]; readonly checkedAt: string; readonly atMs: number }> | null = null
-
-  const refreshSnapshot = () => {
-    const task = rawGetSnapshots()
-      .then((targets) => {
-        const entry = { targets, checkedAt: new Date().toISOString(), atMs: Date.now() }
-        cachedSnapshot = entry
-        return entry
-      })
-      .finally(() => {
-        if (inFlight === task) inFlight = null
-      })
-    inFlight = task
-    return task
-  }
-
-  const getSnapshots = async (forceRefresh: boolean) => {
-    const nowMs = Date.now()
-    if (!forceRefresh && cacheTtlMs > 0 && cachedSnapshot) {
-      if (nowMs - cachedSnapshot.atMs >= cacheTtlMs && !inFlight) {
-        void refreshSnapshot().catch(() => {})
-      }
-      return cachedSnapshot
-    }
-    if (!forceRefresh && inFlight) return inFlight
-    return refreshSnapshot()
-  }
-
-  if (cacheTtlMs > 0) {
-    void refreshSnapshot().catch(() => {})
-  }
+  const getSnapshots = (forceRefresh: boolean) => snapshotCache.get(forceRefresh)
 
   const formatSsrEntries = (): readonly CockpitUiEntry[] => {
     const rawEntries = extractCockpitEntries(config.targets)

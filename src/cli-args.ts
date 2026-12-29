@@ -15,6 +15,7 @@ export const COMMANDS = [
   "apply",
   "install",
   "toggle",
+  "projects",
   "mcp",
   "help",
 ] as const
@@ -34,6 +35,7 @@ const COMMAND_FLAGS: Record<Exclude<WotterCommand, "help">, readonly string[]> =
   apply: ["--hash", "--json", "--help", "-h"],
   install: ["--yes", "--ide", "--wire-mcp", "--approve-settings", "--json", "--help", "-h"],
   toggle: ["--ide", "--json", "--help", "-h"],
+  projects: ["--json", "--help", "-h"],
   mcp: ["--config", "--help", "-h"],
 }
 
@@ -44,6 +46,7 @@ const COMMAND_SYNOPSIS: Record<Exclude<WotterCommand, "help">, string> = {
   apply: "wotter apply     <planId> [--hash <planHash>] [--json]",
   install: "wotter install   <pack|tool...> [--yes] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]",
   toggle: "wotter toggle    <enable|disable> [--ide <name>] [<tool>] [--json]",
+  projects: "wotter projects  [--json]",
   mcp: "wotter mcp       [--config <path>]",
   init: "wotter init      [--config <path>] [--yes] [--force] [--ide <name>] [--json]",
   status: "wotter status    [--versions] [--check-updates] [--config <path>] [--json] [<target>...]",
@@ -62,6 +65,7 @@ export const USAGE = [
   `  ${COMMAND_SYNOPSIS.apply}`,
   `  ${COMMAND_SYNOPSIS.install}`,
   `  ${COMMAND_SYNOPSIS.toggle}`,
+  `  ${COMMAND_SYNOPSIS.projects}`,
   `  ${COMMAND_SYNOPSIS.mcp}`,
   `  ${COMMAND_SYNOPSIS.init}`,
   `  ${COMMAND_SYNOPSIS.status}`,
@@ -112,6 +116,7 @@ const NO_POSITIONAL_COMMANDS = new Set<Exclude<WotterCommand, "help">>([
   "check",
   "init",
   "doctor",
+  "projects",
   "mcp",
 ])
 

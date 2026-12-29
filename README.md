@@ -36,7 +36,7 @@
 - **Why** — Zero-config User Mode · Explicit plan-and-apply safety · 5-tool stdio MCP control plane · Workstation Mode & read-only Service Cockpit → [more](#why-wotter)
 - **Better with** — <img src="./assets/companions/reqcoon.svg" alt="" width="20" height="20" align="absmiddle" /> reqcoon → [gains](#better-with-cmoniq)
 - **Start** — `npm install -g @cmoniq/cmoniq-wotter` then `wotter init --yes` → [Get Started](#get-started)
-- **Surface** — `wotter discover` · `wotter plan` · `wotter apply` · `wotter install` · `wotter toggle` · `wotter mcp` · `wotter status` · `wotter update` · `wotter serve` · `wotter init` / `doctor` / `check` / `uninstall` → [Interface Surface](#interface-surface)
+- **Surface** — `wotter discover` · `wotter plan` · `wotter apply` · `wotter install` · `wotter projects` · `wotter toggle` · `wotter mcp` · `wotter status` · `wotter update` · `wotter serve` · `wotter init` / `doctor` / `check` / `uninstall` → [Interface Surface](#interface-surface)
 <!-- /generated -->
 
 ```text
@@ -141,6 +141,7 @@ Browse the `wotter` listing on [Glama](https://glama.ai/mcp/servers/cmoniq/cmoni
 | `wotter plan` | Preflight Node/npm + editor SHA-256 baseline and save a 15-minute TTL plan with `planId` and `planHash` |
 | `wotter apply` | Verify `planId` + `--hash`, run only the allowlisted steps recorded in the plan, and print what is left to do |
 | `wotter install` | Shorthand for `wotter plan install` (pass `--yes` to apply immediately) |
+| `wotter projects` | List the projects in which your agent sessions ran in the last 90 days, so that you can choose the ones to onboard |
 | `wotter toggle` | Atomically enable or disable Cmoniq tools globally or per IDE in `cmoniq-tools.json` |
 | `wotter mcp` | Run the 5-tool newline-delimited JSON-RPC 2.0 stdio MCP server (`io.github.cmoniq/wotter`) |
 | `wotter status` | Inspect desired vs observed versions and health across all managed targets read-only |

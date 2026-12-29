@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
 import { IDE_PLUGIN_DESCRIPTIONS, idePluginSlot } from "@cmoniq/cmoniq-ide-adapter"
-import { checkToolSkills, runRizzler } from "@cmoniq/cmoniq-rizzler"
+import { checkToolSkills } from "@cmoniq/cmoniq-rizzler"
 import {
   computePackageSourceIdentity,
   computePathsIdentity,
@@ -13,7 +13,9 @@ import { inspectMcpServerTarget, type McpServerInspectDeps } from "./inspect-mcp
 import { inspectNpmPackageTarget, type NpmPackageInspectDeps } from "./inspect-npm.js"
 import { inspectServiceTarget, overlayFailure, type ServiceInspectDeps } from "./inspect-service.js"
 import { staleApprovalWarning } from "./plugin-registration.js"
+import { runFreshRizzler } from "./run-rizzler-cli.js"
 import { readPendingRefresh, readPendingRefreshDetails, readWotterState } from "./state-lock.js"
+import { filterFreshPushedRizzplays } from "./sync-skills-rizzplay.js"
 import type {
   DeferredServiceInfo,
   IdePluginSlotTarget,
@@ -146,6 +148,7 @@ function inspectSkillsRizzplay(
   repoRoot: string,
   state: WotterState,
   env: NodeJS.ProcessEnv,
+  targets: readonly WotterTarget[],
 ): TargetSnapshot {
   if (target.mode === "deck") {
     const absDeckParent = resolve(repoRoot, target.deckDir!)
@@ -162,20 +165,23 @@ function inspectSkillsRizzplay(
         "--check",
         "--json",
       ]
-      let stdout = ""
-      let stderr = ""
-      runRizzler(rizzlerArgs, {
-        out: (t) => { stdout += t },
-        err: (t) => { stderr += t },
+      const result = runFreshRizzler(rizzlerArgs, {
+        repoRoot,
+        env,
+        targets,
+        preferSubprocess: false,
       })
-      const parsed = JSON.parse(stdout) as { upToDate?: boolean; drift?: { path: string; state: string }[] }
+      if (!result.stdout.trim()) {
+        throw new Error(result.stderr.trim() || `rizzler compile --check exited ${result.exitCode}`)
+      }
+      const parsed = JSON.parse(result.stdout) as { upToDate?: boolean; drift?: { path: string; state: string }[] }
       const upToDate = parsed.upToDate === true
       const driftCount = parsed.drift?.length ?? 0
       const observed = upToDate ? desired : `drift(${driftCount})`
       const status: TargetStatus = upToDate ? "current" : "outdated"
       const reason = upToDate
         ? `compiled deck outputs match (${desired})`
-        : `${driftCount} compiled deck file(s) missing or outdated (${stderr.trim() || "drift"})`
+        : `${driftCount} compiled deck file(s) missing or outdated (${result.stderr.trim() || "drift"})`
       return overlayFailure(
         { name: target.name, kind: target.kind, desiredIdentity: desired, observedIdentity: observed, status, reason, dependsOn: target.dependsOn },
         state,
@@ -197,16 +203,18 @@ function inspectSkillsRizzplay(
     const deckFolder = target.deckFolder ? resolve(repoRoot, target.deckFolder) : undefined
     const report = checkToolSkills({ tool: target.tool!, deckFolder, env })
     const desired = deckFolder ? computePathsIdentity(repoRoot, [target.deckFolder!]) : `tool:${target.tool}`
-    const observed = report.upToDate ? desired : "drift"
+    const rizzplayDrifts = filterFreshPushedRizzplays(target.tool!, deckFolder, report.rizzplays, env)
     const driftCount =
       report.missing.length +
       report.outdated.length +
       report.stale.length +
       report.leftOver.length +
-      report.rizzplays.length +
+      rizzplayDrifts.length +
       report.recordedMissing.length
-    const status: TargetStatus = report.upToDate ? "current" : "outdated"
-    const reason = report.upToDate
+    const upToDate = driftCount === 0
+    const observed = upToDate ? desired : "drift"
+    const status: TargetStatus = upToDate ? "current" : "outdated"
+    const reason = upToDate
       ? `skills and rizzplays for ${target.tool} are up to date`
       : `${driftCount} skill/rizzplay file(s) out of date for ${target.tool}`
     return overlayFailure(
@@ -281,7 +289,7 @@ export function inspectSingleTarget(
     case "ide-plugin-slot":
       return inspectIdePluginSlot(target, repoRoot, state, env)
     case "skills-rizzplay":
-      return inspectSkillsRizzplay(target, repoRoot, state, env)
+      return inspectSkillsRizzplay(target, repoRoot, state, env, targets)
     case "service": {
       const pkg = targets.find(t => t.kind === "package-build" && target.dependsOn.includes(t.name)
         && target.packageDir && resolve(repoRoot, t.packageDir) === resolve(repoRoot, target.packageDir))
