@@ -16,6 +16,7 @@ const PKG_ROOT = resolve(SCRIPT_DIR, "..")
 const REPO_ROOT = resolve(PKG_ROOT, "../..")
 const OUT_DIR = join(PKG_ROOT, "dist", "assets")
 const BUNDLED_DIR = join(PKG_ROOT, "bundled")
+const BUNDLED_BRANDS_DIR = join(BUNDLED_DIR, "brands")
 const BUNDLED_DESIGN_SYSTEM_DIR = join(PKG_ROOT, "design-system")
 
 const TOKENS_JSON = join(REPO_ROOT, "05_documentation/00_site/static/design-system/tokens.json")
@@ -209,7 +210,18 @@ const UPDATE_BUNDLED = process.argv.includes("--update-bundled")
 mkdirSync(OUT_DIR, { recursive: true })
 if (UPDATE_BUNDLED) {
   mkdirSync(BUNDLED_DIR, { recursive: true })
+  mkdirSync(BUNDLED_BRANDS_DIR, { recursive: true })
   mkdirSync(BUNDLED_DESIGN_SYSTEM_DIR, { recursive: true })
+}
+
+function copyWithBundledFallback(srcPath, fallbackPath, outPath) {
+  if (existsSync(srcPath)) {
+    const content = readFileSync(srcPath, "utf8")
+    writeFileSync(outPath, content, "utf8")
+    if (UPDATE_BUNDLED) writeFileSync(fallbackPath, content, "utf8")
+  } else if (existsSync(fallbackPath)) {
+    writeFileSync(outPath, readFileSync(fallbackPath, "utf8"), "utf8")
+  }
 }
 
 if (existsSync(TOKENS_JSON)) {
@@ -275,20 +287,20 @@ const BRAND_SLUGS = [
 const BRANDS_OUT_DIR = join(OUT_DIR, "brands")
 mkdirSync(BRANDS_OUT_DIR, { recursive: true })
 const cmoniqWordmarkSrc = join(REPO_ROOT, "05_documentation/00_site/static/system-map/assets/cmoniq-wordmark.svg")
-if (existsSync(cmoniqWordmarkSrc)) {
-  writeFileSync(join(BRANDS_OUT_DIR, "cmoniq-wordmark.svg"), readFileSync(cmoniqWordmarkSrc, "utf8"), "utf8")
-}
+copyWithBundledFallback(
+  cmoniqWordmarkSrc,
+  join(BUNDLED_BRANDS_DIR, "cmoniq-wordmark.svg"),
+  join(BRANDS_OUT_DIR, "cmoniq-wordmark.svg"),
+)
 for (const slug of BRAND_SLUGS) {
   for (const theme of ["dark", "light"]) {
     const src = join(REPO_ROOT, "05_documentation/00_site/static/img/brand-marks/lockups", theme, `${slug}.svg`)
-    if (existsSync(src)) {
-      writeFileSync(join(BRANDS_OUT_DIR, `lockup-${slug}-${theme}.svg`), readFileSync(src, "utf8"), "utf8")
-    }
+    const fileName = `lockup-${slug}-${theme}.svg`
+    copyWithBundledFallback(src, join(BUNDLED_BRANDS_DIR, fileName), join(BRANDS_OUT_DIR, fileName))
   }
   const boxedSrc = join(REPO_ROOT, "05_documentation/00_site/static/img/brand-marks/boxed", `${slug}.svg`)
-  if (existsSync(boxedSrc)) {
-    writeFileSync(join(BRANDS_OUT_DIR, `mark-${slug}.svg`), readFileSync(boxedSrc, "utf8"), "utf8")
-  }
+  const markFileName = `mark-${slug}.svg`
+  copyWithBundledFallback(boxedSrc, join(BUNDLED_BRANDS_DIR, markFileName), join(BRANDS_OUT_DIR, markFileName))
 }
 
 if (existsSync(UMBRELLA_JSON) && existsSync(BUNDLES_JSON) && existsSync(RELEASES_JSON) && existsSync(PROMPTS_JSON)) {

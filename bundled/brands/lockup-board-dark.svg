@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 40" width="112" height="40" role="img" aria-label="Board">
+  <!-- Transparent E2-style Ligne Claire lockup (dark, Space Grotesk 700 Bold) -->
+  <g transform="translate(2 3)">
+    <rect x="2" y="2.5" width="32" height="32" rx="7" fill="#0B0A09" />
+    <rect x="0" y="0" width="32" height="32" rx="7" fill="#ECE3D0" stroke="#2A221B" stroke-width="1.6" />
+    <rect x="1.8" y="1.8" width="28.4" height="28.4" rx="5.5" fill="none" stroke="#FAF5E8" stroke-width="0.9" />
+    <g transform="translate(2.5 2.5) scale(0.84)">
+      <rect fill="#BAC4CC" stroke="#2A221B" stroke-width="1.8" x="25" y="9" width="4" height="5.2" rx="0.6" />
+      <rect fill="#9AA5AE" stroke="#2A221B" stroke-width="1.8" x="25.4" y="17.2" width="3.6" height="4.8" rx="0.6" />
+      <polygon fill="#36784E" stroke="#2A221B" stroke-width="2" stroke-linejoin="round" points="3,6.5 5,5 25,5 27,6.5 27,25.5 25,27 5,27 3,25.5" />
+      <polyline fill="none" stroke="#74D99B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" points="6.4,12.3 8.6,12.3 10.4,13.9" />
+      <polyline fill="none" stroke="#74D99B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" points="6.4,16 10.4,16" />
+      <polyline fill="none" stroke="#74D99B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" points="6.4,19.7 8.6,19.7 10.4,18.1" />
+      <polyline fill="none" stroke="#74D99B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" points="19.6,13.9 21.6,12.3 23.6,12.3" />
+      <polyline fill="none" stroke="#74D99B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" points="19.6,18.1 21.6,19.7 23.6,19.7" />
+      <circle fill="#E8BE4A" cx="6.4" cy="12.3" r="0.95" />
+      <circle fill="#E8BE4A" cx="6.4" cy="16" r="0.95" />
+      <circle fill="#E8BE4A" cx="6.4" cy="19.7" r="0.95" />
+      <rect fill="#E8BE4A" stroke="#2A221B" stroke-width="1.3" x="5.8" y="6.8" width="11.6" height="2.4" rx="0.4" />
+      <line stroke="#2A221B" stroke-width="1.05" x1="8.7" y1="6.8" x2="8.7" y2="9.2" />
+      <line stroke="#2A221B" stroke-width="1.05" x1="11.6" y1="6.8" x2="11.6" y2="9.2" />
+      <line stroke="#2A221B" stroke-width="1.05" x1="14.5" y1="6.8" x2="14.5" y2="9.2" />
+      <rect fill="#BAC4CC" stroke="#2A221B" stroke-width="1.2" x="20.4" y="7" width="3.6" height="2.2" rx="0.4" />
+      <line stroke="#E8BE4A" stroke-width="1.4" x1="13" y1="10.9" x2="13" y2="21.1" />
+      <line stroke="#E8BE4A" stroke-width="1.4" x1="17" y1="10.9" x2="17" y2="21.1" />
+      <rect fill="#1F2226" stroke="#2A221B" stroke-width="1.8" x="10.8" y="12" width="8.4" height="8" rx="1" />
+      <rect fill="#5E6973" x="13" y="14.2" width="4" height="3.6" rx="0.4" />
+      <circle fill="#E8BE4A" stroke="#2A221B" stroke-width="1.2" cx="6.4" cy="23.8" r="1.4" />
+      <circle fill="#E85454" stroke="#2A221B" stroke-width="1.2" cx="11.4" cy="23.8" r="1.4" />
+      <circle fill="#68E88E" stroke="#2A221B" stroke-width="1.0" cx="15.4" cy="23.8" r="1.05" />
+    </g>
+  </g>
+  <!-- The wordmark of Board, built from wordmarks/board.svg -->
+  <g transform="translate(43.2 0)">
+    <path d="M0.94 26.8V24.43H2.82V14.89H0.94V12.52H8.28Q9.59 12.52 10.56 12.96Q11.53 13.4 12.07 14.2Q12.61 15.01 12.61 16.13V16.33Q12.61 17.31 12.24 17.94Q11.87 18.56 11.37 18.89Q10.87 19.23 10.42 19.37V19.74Q10.87 19.86 11.4 20.2Q11.93 20.54 12.31 21.17Q12.69 21.8 12.69 22.82V23.03Q12.69 24.21 12.14 25.06Q11.59 25.9 10.62 26.35Q9.65 26.8 8.36 26.8ZM5.51 24.35H8.04Q8.91 24.35 9.46 23.92Q10 23.5 10 22.7V22.5Q10 21.7 9.47 21.27Q8.94 20.84 8.04 20.84H5.51ZM5.51 18.4H8Q8.83 18.4 9.37 17.97Q9.91 17.54 9.91 16.78V16.58Q9.91 15.8 9.38 15.39Q8.85 14.97 8 14.97H5.51Z" data-fill="text" fill="#F4EEE1" />
+    <circle cx="19.89" cy="21.70" r="4.95" fill="#36784E" data-stroke="ink" stroke="#12110E" stroke-width="1.30" />
+    <line x1="21.89" y1="21.70" x2="24.19" y2="21.70" stroke="#E8BE4A" stroke-width="1.20" stroke-linecap="round" />
+    <line x1="19.89" y1="23.70" x2="19.89" y2="26.00" stroke="#E8BE4A" stroke-width="1.20" stroke-linecap="round" />
+    <line x1="17.89" y1="21.70" x2="15.59" y2="21.70" stroke="#E8BE4A" stroke-width="1.20" stroke-linecap="round" />
+    <line x1="19.89" y1="19.70" x2="19.89" y2="17.40" stroke="#E8BE4A" stroke-width="1.20" stroke-linecap="round" />
+    <rect x="17.79" y="19.60" width="4.2" height="4.2" rx="0.85" fill="#1F2226" data-stroke="ink" stroke="#12110E" stroke-width="0.95" />
+    <rect x="18.99" y="20.80" width="1.8" height="1.8" rx="0.3" fill="#68747F" />
+    <path d="M30.88 27.09Q29.8 27.09 28.94 26.71Q28.08 26.33 27.59 25.61Q27.09 24.88 27.09 23.84Q27.09 22.8 27.59 22.1Q28.08 21.39 28.97 21.04Q29.86 20.68 31 20.68H33.78V20.11Q33.78 19.39 33.33 18.94Q32.88 18.48 31.9 18.48Q30.94 18.48 30.47 18.92Q30 19.35 29.86 20.05L27.49 19.25Q27.74 18.48 28.28 17.83Q28.82 17.19 29.73 16.79Q30.63 16.4 31.94 16.4Q33.94 16.4 35.1 17.4Q36.27 18.4 36.27 20.29V24.07Q36.27 24.68 36.84 24.68H37.65V26.8H35.94Q35.18 26.8 34.69 26.43Q34.2 26.07 34.2 25.45V25.43H33.82Q33.74 25.68 33.45 26.08Q33.16 26.47 32.55 26.78Q31.94 27.09 30.88 27.09ZM31.33 25Q32.41 25 33.09 24.4Q33.78 23.8 33.78 22.8V22.6H31.19Q30.47 22.6 30.06 22.9Q29.66 23.21 29.66 23.76Q29.66 24.31 30.08 24.66Q30.51 25 31.33 25ZM39.45 26.8V16.68H41.98V17.82H42.34Q42.57 17.21 43.09 16.93Q43.61 16.64 44.3 16.64H45.53V18.93H44.26Q43.28 18.93 42.65 19.45Q42.02 19.97 42.02 21.05V26.8ZM51.79 27.09Q50.59 27.09 49.53 26.48Q48.48 25.88 47.85 24.72Q47.22 23.56 47.22 21.9V21.58Q47.22 19.93 47.85 18.76Q48.48 17.6 49.52 17Q50.57 16.4 51.79 16.4Q52.71 16.4 53.33 16.61Q53.95 16.82 54.34 17.15Q54.73 17.48 54.93 17.84H55.3V12.52H57.87V26.8H55.34V25.58H54.97Q54.62 26.15 53.9 26.62Q53.18 27.09 51.79 27.09ZM52.56 24.84Q53.75 24.84 54.54 24.08Q55.34 23.31 55.34 21.84V21.64Q55.34 20.17 54.55 19.41Q53.77 18.64 52.56 18.64Q51.38 18.64 50.59 19.41Q49.79 20.17 49.79 21.64V21.84Q49.79 23.31 50.59 24.08Q51.38 24.84 52.56 24.84Z" data-fill="text" fill="#F4EEE1" />
+  </g>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Board (boxed)">
+  <!-- Ligne Claire rounded-corner cardstock app-icon container (warm sepia-charcoal ink) -->
+  <rect x="1.25" y="1.25" width="29.5" height="29.5" rx="6.8" ry="6.8" fill="#ECE3D0" stroke="#2A221B" stroke-width="1.8" />
+  <rect x="2.6" y="2.6" width="26.8" height="26.8" rx="5.5" ry="5.5" fill="none" stroke="#FAF5E8" stroke-width="0.9" />
+  <!-- Optically centered & boldly filled brand mark -->
+  <g transform="translate(2.24 2.24) scale(0.86)">
+    <!-- Trim right-edge metallic Ethernet & USB ports -->
+      <rect fill="#BAC4CC" stroke="#2A221B" stroke-width="1.8" x="25" y="9" width="4" height="5.2" rx="0.6" />
+      <rect fill="#9AA5AE" stroke="#2A221B" stroke-width="1.8" x="25.4" y="17.2" width="3.6" height="4.8" rx="0.6" />
+      <!-- Main rectangular Odroid PCB in matte circuit-board green -->
+      <polygon fill="#36784E" stroke="#2A221B" stroke-width="2" stroke-linejoin="round" points="3,6.5 5,5 25,5 27,6.5 27,25.5 25,27 5,27 3,25.5" />
+      <!-- Crisp 45-degree chamfered light-green PCB copper linings radiating from centered SoC (clear of all board elements) -->
+      <polyline fill="none" stroke="#74D99B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" points="6.4,12.3 8.6,12.3 10.4,13.9" />
+      <polyline fill="none" stroke="#74D99B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" points="6.4,16 10.4,16" />
+      <polyline fill="none" stroke="#74D99B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" points="6.4,19.7 8.6,19.7 10.4,18.1" />
+      <polyline fill="none" stroke="#74D99B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" points="19.6,13.9 21.6,12.3 23.6,12.3" />
+      <polyline fill="none" stroke="#74D99B" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" points="19.6,18.1 21.6,19.7 23.6,19.7" />
+      <!-- Solder via pads on left trace ends -->
+      <circle fill="#E8BE4A" cx="6.4" cy="12.3" r="0.95" />
+      <circle fill="#E8BE4A" cx="6.4" cy="16" r="0.95" />
+      <circle fill="#E8BE4A" cx="6.4" cy="19.7" r="0.95" />
+      <!-- Asymmetric top gold GPIO pin header (slightly narrower, well clear of traces) + small 2-pin jumper block on right -->
+      <rect fill="#E8BE4A" stroke="#2A221B" stroke-width="1.3" x="5.8" y="6.8" width="11.6" height="2.4" rx="0.4" />
+      <line stroke="#2A221B" stroke-width="1.05" x1="8.7" y1="6.8" x2="8.7" y2="9.2" />
+      <line stroke="#2A221B" stroke-width="1.05" x1="11.6" y1="6.8" x2="11.6" y2="9.2" />
+      <line stroke="#2A221B" stroke-width="1.05" x1="14.5" y1="6.8" x2="14.5" y2="9.2" />
+      <rect fill="#BAC4CC" stroke="#2A221B" stroke-width="1.2" x="20.4" y="7" width="3.6" height="2.2" rx="0.4" />
+      <!-- Dead-center black ARM SoC processor chip (PCB center = 15, 16) with gold leads -->
+      <line stroke="#E8BE4A" stroke-width="1.4" x1="13" y1="10.9" x2="13" y2="21.1" />
+      <line stroke="#E8BE4A" stroke-width="1.4" x1="17" y1="10.9" x2="17" y2="21.1" />
+      <rect fill="#1F2226" stroke="#2A221B" stroke-width="1.8" x="10.8" y="12" width="8.4" height="8" rx="1" />
+      <rect fill="#5E6973" x="13" y="14.2" width="4" height="3.6" rx="0.4" />
+      <!-- Asymmetric bottom board hardware: matched-size yellow & red dots + small green LED -->
+      <circle fill="#E8BE4A" stroke="#2A221B" stroke-width="1.2" cx="6.4" cy="23.8" r="1.4" />
+      <circle fill="#E85454" stroke="#2A221B" stroke-width="1.2" cx="11.4" cy="23.8" r="1.4" />
+      <circle fill="#68E88E" stroke="#2A221B" stroke-width="1.0" cx="15.4" cy="23.8" r="1.05" />
+  </g>
+</svg>

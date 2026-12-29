@@ -26,7 +26,7 @@ export const COCKPIT_SWITCHER_SCRIPT = `
       const parsed = new URL(String(rawUrl || "").trim());
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
       const normalized = parsed.href.replace(/\\/+$/, "") + "/";
-      return typeof decorateCockpitUrl === "function" ? decorateCockpitUrl(normalized) : normalized;
+      return typeof decorateCockpitUrl === "function" ? decorateCockpitUrl(normalized, true) : normalized;
     } catch {
       return null;
     }
@@ -38,6 +38,7 @@ export const COCKPIT_SWITCHER_SCRIPT = `
     const label = item.label || item.tool;
     const link = el("a", active ? "lc-row cockpit-switch-row is-current" : "lc-row cockpit-switch-row");
     link.href = href;
+    link.setAttribute("data-cockpit-link", "1");
     if (active) link.setAttribute("aria-current", "true");
     const main = el("span", "lc-row-main");
     const brand = typeof resolveBrandSpec === "function" ? resolveBrandSpec(item.tool, item.label) : null;

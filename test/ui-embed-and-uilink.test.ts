@@ -62,6 +62,8 @@ describe("wotter ?embed=pane, #target=<name> deep link & target uiLink handoffs 
     assert.doesNotThrow(() => new vm.Script(scriptMatch[1]))
     assert.match(scriptMatch[1], /lc-brand-switcher-row-brand/)
     assert.match(scriptMatch[1], /\/assets\/brands\/lockup-/)
+    assert.match(scriptMatch[1], /stripThemeQueryParam/)
+    assert.match(scriptMatch[1], /syncCockpitThemeLinks/)
     assert.match(scriptMatch[1], /parseTargetHash/)
     assert.match(scriptMatch[1], /applyTargetDeepLink/)
   })

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
@@ -34,6 +34,22 @@ test(
         readFileSync(copy, "utf8"),
         readFileSync(built, "utf8"),
         `design-system/${sheet} drifted from monorepo sources. Way out: node 08_devOps_projects/wotter/scripts/build_user_assets.mjs --update-bundled`,
+      )
+    }
+    const bundledBrandsDir = join(PKG_ROOT, "bundled", "brands")
+    const builtBrandsDir = join(PKG_ROOT, "dist", "assets", "brands")
+    assert.ok(existsSync(bundledBrandsDir), "missing bundled/brands; run: node scripts/build_user_assets.mjs --update-bundled")
+    assert.ok(existsSync(builtBrandsDir), "missing dist/assets/brands; run: npm run build")
+    const builtBrands = readdirSync(builtBrandsDir).filter((name) => name.endsWith(".svg")).sort()
+    assert.ok(builtBrands.length > 0, "dist/assets/brands must contain bundled brand SVGs")
+    for (const brandFile of builtBrands) {
+      const bundled = join(bundledBrandsDir, brandFile)
+      const built = join(builtBrandsDir, brandFile)
+      assert.ok(existsSync(bundled), `missing bundled/brands/${brandFile}; run: node scripts/build_user_assets.mjs --update-bundled`)
+      assert.equal(
+        readFileSync(bundled, "utf8"),
+        readFileSync(built, "utf8"),
+        `bundled/brands/${brandFile} drifted from monorepo sources. Way out: node 08_devOps_projects/wotter/scripts/build_user_assets.mjs --update-bundled`,
       )
     }
   },

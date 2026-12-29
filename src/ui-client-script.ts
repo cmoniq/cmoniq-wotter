@@ -221,10 +221,10 @@ export function buildClientScript(): string {
   syncThemeSwitch();
   themeBtn.addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
-    if (next === "light") document.documentElement.setAttribute("data-theme", "light");
-    else document.documentElement.removeAttribute("data-theme");
-    try { localStorage.setItem("wotter-theme", next); } catch { /* intentional: localStorage unavailable in private browsing */ }
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch { /* intentional: localStorage unavailable in private browsing */ }
     syncThemeSwitch();
+    syncCockpitThemeLinks(next);
   });
 
   ${CLIENT_BRAND_SCRIPT}
@@ -233,8 +233,10 @@ export function buildClientScript(): string {
     const label = item.uiLabel || item.name;
     const tone = statusTone(item.status);
     const nonCurrent = item.status !== "current";
+    const localCockpit = isLocalUi(item);
     const cell = el("a", "lc-button wot-launch-btn");
-    cell.href = decorateCockpitUrl(item.uiUrl);
+    cell.href = decorateCockpitUrl(item.uiUrl, localCockpit);
+    if (localCockpit) cell.setAttribute("data-cockpit-link", "1");
     applyPaneLinkAttrs(cell, label);
     cell.setAttribute("data-target", item.name);
     if (nonCurrent) cell.setAttribute("data-tone", tone);

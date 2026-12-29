@@ -5,23 +5,60 @@
  * cockpit navigation propagating `?embed=pane`, and direct Target Detail Drawer auto-open.
  */
 export const CLIENT_EMBED_SCRIPT = `
+  const THEME_STORAGE_KEY = "wotter-theme";
   const urlParams = new URLSearchParams(window.location.search);
   const isEmbedPane = urlParams.get("embed") === "pane";
   if (isEmbedPane) document.documentElement.setAttribute("data-embed", "pane");
+
+  function readActiveTheme() {
+    return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  }
+
+  function stripThemeQueryParam() {
+    try {
+      const parsed = new URL(window.location.href);
+      if (!parsed.searchParams.has("theme")) return;
+      parsed.searchParams.delete("theme");
+      const qs = parsed.searchParams.toString();
+      const next = (parsed.pathname || "/") + (qs ? "?" + qs : "") + (parsed.hash || "");
+      history.replaceState(null, "", next);
+    } catch {
+      // Optional history cleanup.
+    }
+  }
+
   const urlTheme = urlParams.get("theme");
-  if (urlTheme === "light") document.documentElement.setAttribute("data-theme", "light");
-  else if (urlTheme === "dark") document.documentElement.removeAttribute("data-theme");
+  if (urlTheme === "light" || urlTheme === "dark") {
+    if (urlTheme === "light") document.documentElement.setAttribute("data-theme", "light");
+    else document.documentElement.setAttribute("data-theme", "dark");
+    try { localStorage.setItem(THEME_STORAGE_KEY, urlTheme); } catch { /* intentional: localStorage unavailable in private browsing */ }
+    stripThemeQueryParam();
+  }
   let initialDeepLinkHandled = false;
 
-  function decorateCockpitUrl(rawUrl) {
-    if (!isEmbedPane) return rawUrl;
+  function decorateCockpitUrl(rawUrl, includeTheme) {
     try {
       const parsed = new URL(String(rawUrl || "").trim());
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return rawUrl;
-      if (!parsed.searchParams.has("embed")) parsed.searchParams.set("embed", "pane");
+      if (isEmbedPane && !parsed.searchParams.has("embed")) parsed.searchParams.set("embed", "pane");
+      if (includeTheme) parsed.searchParams.set("theme", readActiveTheme());
       return parsed.toString();
     } catch {
       return rawUrl;
+    }
+  }
+
+  function syncCockpitThemeLinks(theme) {
+    const nextTheme = theme === "light" ? "light" : "dark";
+    for (const anchor of document.querySelectorAll("a[data-cockpit-link]")) {
+      try {
+        const parsed = new URL(anchor.href);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
+        parsed.searchParams.set("theme", nextTheme);
+        anchor.href = parsed.toString();
+      } catch {
+        // Ignore malformed links.
+      }
     }
   }
 
