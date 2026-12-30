@@ -17,7 +17,7 @@ export const COCKPIT_SWITCHER_SCRIPT = `
   const cockpitsPaletteCloseBtn = document.getElementById("cockpits-palette-close");
 
   let availableCockpits = [];
-  let filteredCockpits = [];
+  let paletteEntries = [];
   let selectedCockpitIdx = 0;
   let previousFocus = null;
 
@@ -115,32 +115,134 @@ export const COCKPIT_SWITCHER_SCRIPT = `
     }
   }
 
+  function collectQuickActions() {
+    const actions = [];
+    const themeToggle = document.getElementById("theme-btn");
+    if (themeToggle) {
+      const isLight = document.documentElement.getAttribute("data-theme") === "light";
+      actions.push({
+        kind: "action",
+        label: isLight ? "Switch to Dark theme" : "Switch to Light theme",
+        detail: "Theme · persists across cockpits",
+        keywords: "theme light dark mode toggle appearance",
+        run: () => themeToggle.click(),
+      });
+    }
+    const refreshControl = document.getElementById("refresh-btn");
+    if (refreshControl && !refreshControl.disabled) {
+      actions.push({
+        kind: "action",
+        label: "Refresh status",
+        detail: "Action · re-check all services and targets",
+        keywords: "refresh reload status check sync",
+        run: () => refreshControl.click(),
+      });
+    }
+    const mapSection = document.getElementById("map-section");
+    if (mapSection) {
+      actions.push({
+        kind: "action",
+        label: "Jump to System Map",
+        detail: "View · inspect tool connections and health layer",
+        keywords: "map system interface connections graph health layer",
+        run: () => { if (typeof scrollToElement === "function") scrollToElement(mapSection); },
+      });
+    }
+    const isPane = document.documentElement.getAttribute("data-embed") === "pane";
+    if (!isPane) {
+      const infoBtn = document.getElementById("info-open-btn");
+      if (infoBtn && !infoBtn.disabled) {
+        actions.push({
+          kind: "action",
+          label: "Open UI guide",
+          detail: "Help · inspect cockpit sections and cards",
+          keywords: "help guide info docs documentation",
+          run: () => infoBtn.click(),
+        });
+      }
+    } else {
+      const fullAnchor = document.getElementById("open-full-link");
+      if (fullAnchor && fullAnchor.href) {
+        actions.push({
+          kind: "action",
+          label: "Open full window",
+          detail: "Pane · open in full browser tab",
+          keywords: "open full window tab pane popout",
+          run: () => window.open(fullAnchor.href, "_blank", "noopener,noreferrer"),
+        });
+      }
+    }
+    return actions;
+  }
+
+  function buildActionRow(action, active) {
+    const btn = el("button", active ? "lc-row cockpit-switch-row is-current" : "lc-row cockpit-switch-row");
+    btn.type = "button";
+    if (active) btn.setAttribute("aria-current", "true");
+    const main = el("span", "lc-row-main");
+    main.appendChild(el("span", "lc-row-name", action.label));
+    main.appendChild(el("span", "lc-row-detail", action.detail));
+    btn.appendChild(main);
+    btn.addEventListener("click", () => {
+      closeCockpitsPalette();
+      action.run();
+    });
+    return btn;
+  }
+
   function renderCockpitsPalette() {
     if (!cockpitsSearchEl || !cockpitsPaletteListEl || !cockpitsPaletteEmptyEl) return;
     const q = cockpitsSearchEl.value.trim().toLowerCase();
-    filteredCockpits = q
+    const matchedCockpits = q
       ? availableCockpits.filter((item) =>
           String(item.label || "").toLowerCase().includes(q) ||
           String(item.tool || "").toLowerCase().includes(q) ||
           String(item.url || "").toLowerCase().includes(q),
         )
       : availableCockpits.slice();
-    if (selectedCockpitIdx >= filteredCockpits.length) {
-      selectedCockpitIdx = Math.max(0, filteredCockpits.length - 1);
+    const matchedActions = collectQuickActions().filter((act) =>
+      !q || act.label.toLowerCase().includes(q) || act.detail.toLowerCase().includes(q) || act.keywords.includes(q),
+    );
+    paletteEntries = [
+      ...matchedCockpits.map((item) => ({ kind: "cockpit", item })),
+      ...matchedActions,
+    ];
+    if (selectedCockpitIdx >= paletteEntries.length) {
+      selectedCockpitIdx = Math.max(0, paletteEntries.length - 1);
     }
     cockpitsPaletteListEl.replaceChildren();
-    cockpitsPaletteEmptyEl.hidden = filteredCockpits.length > 0;
-    if (filteredCockpits.length === 0) {
+    cockpitsPaletteEmptyEl.hidden = paletteEntries.length > 0;
+    if (paletteEntries.length === 0) {
       cockpitsPaletteEmptyEl.textContent =
-        availableCockpits.length === 0
-          ? "No other live Cmoniq UIs detected right now."
-          : 'No live cockpit matches "' + cockpitsSearchEl.value.trim() + '".';
+        q ? 'No cockpit or action matches "' + cockpitsSearchEl.value.trim() + '".' : "No cockpits or actions available.";
       return;
     }
-    filteredCockpits.forEach((item, idx) => {
-      const row = buildCockpitRow(item, idx === selectedCockpitIdx);
-      if (row) cockpitsPaletteListEl.appendChild(row);
-    });
+    let idx = 0;
+    if (matchedCockpits.length > 0) {
+      const group = el("div", "cockpit-switch-group");
+      group.appendChild(el("p", "lc-group-label", "Live cockpits"));
+      const nav = el("nav", "lc-row-list");
+      nav.setAttribute("aria-label", "Live cockpits");
+      for (const item of matchedCockpits) {
+        const row = buildCockpitRow(item, idx === selectedCockpitIdx);
+        if (row) nav.appendChild(row);
+        idx += 1;
+      }
+      group.appendChild(nav);
+      cockpitsPaletteListEl.appendChild(group);
+    }
+    if (matchedActions.length > 0) {
+      const group = el("div", "cockpit-switch-group");
+      group.appendChild(el("p", "lc-group-label", "Quick actions"));
+      const list = el("div", "lc-row-list");
+      for (const act of matchedActions) {
+        list.appendChild(buildActionRow(act, idx === selectedCockpitIdx));
+        idx += 1;
+      }
+      group.appendChild(list);
+      cockpitsPaletteListEl.appendChild(group);
+    }
+    cockpitsPaletteListEl.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }
 
   async function refreshAvailableCockpits(force) {
@@ -192,23 +294,27 @@ export const COCKPIT_SWITCHER_SCRIPT = `
   cockpitsSearchEl?.addEventListener("keydown", (evt) => {
     if (evt.key === "ArrowDown") {
       evt.preventDefault();
-      if (filteredCockpits.length > 0) {
-        selectedCockpitIdx = (selectedCockpitIdx + 1) % filteredCockpits.length;
+      if (paletteEntries.length > 0) {
+        selectedCockpitIdx = (selectedCockpitIdx + 1) % paletteEntries.length;
         renderCockpitsPalette();
       }
     } else if (evt.key === "ArrowUp") {
       evt.preventDefault();
-      if (filteredCockpits.length > 0) {
-        selectedCockpitIdx = (selectedCockpitIdx - 1 + filteredCockpits.length) % filteredCockpits.length;
+      if (paletteEntries.length > 0) {
+        selectedCockpitIdx = (selectedCockpitIdx - 1 + paletteEntries.length) % paletteEntries.length;
         renderCockpitsPalette();
       }
     } else if (evt.key === "Enter") {
-      const chosen = filteredCockpits[selectedCockpitIdx];
-      const href = chosen ? safeHttpHref(chosen.url) : null;
-      if (href) {
-        evt.preventDefault();
-        window.location.assign(href);
+      const chosen = paletteEntries[selectedCockpitIdx];
+      if (!chosen) return;
+      evt.preventDefault();
+      if (chosen.kind === "action") {
+        closeCockpitsPalette();
+        chosen.run();
+        return;
       }
+      const href = safeHttpHref(chosen.item.url);
+      if (href) window.location.assign(href);
     }
   });
   document.addEventListener("click", (evt) => {

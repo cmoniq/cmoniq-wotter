@@ -9,18 +9,18 @@ import { inspectTargets } from "../src/inspect-targets.js"
 import { buildUserModeConfig } from "../src/user-config.js"
 
 test("expandConfigString expands ${HOME}, ${REPO_ROOT}, and leading tilde", () => {
-  const vars = { home: "/home/alice", repoRoot: "/home/alice/simon-workbench" }
+  const vars = { home: "/home/alice", repoRoot: "/home/alice/my-workspace" }
   assert.equal(expandConfigString("${HOME}/.config/squirrelevant/config.json", vars), "/home/alice/.config/squirrelevant/config.json")
-  assert.equal(expandConfigString("${REPO_ROOT}", vars), "/home/alice/simon-workbench")
+  assert.equal(expandConfigString("${REPO_ROOT}", vars), "/home/alice/my-workspace")
   assert.equal(expandConfigString("~/state/file.json", vars), "/home/alice/state/file.json")
 })
 
 test("isHostSelected honors includedOnHosts and excludedOnHosts", () => {
-  assert.equal(isHostSelected(undefined, undefined, "HMG70"), true)
-  assert.equal(isHostSelected(["simon-desktop"], undefined, "HMG70"), false)
-  assert.equal(isHostSelected(["simon-desktop", "HMG70"], undefined, "HMG70"), true)
-  assert.equal(isHostSelected(undefined, ["HMG70"], "HMG70"), false)
-  assert.equal(isHostSelected(["HMG70"], ["HMG70"], "HMG70"), false)
+  assert.equal(isHostSelected(undefined, undefined, "dev-laptop"), true)
+  assert.equal(isHostSelected(["dev-desktop"], undefined, "dev-laptop"), false)
+  assert.equal(isHostSelected(["dev-desktop", "dev-laptop"], undefined, "dev-laptop"), true)
+  assert.equal(isHostSelected(undefined, ["dev-laptop"], "dev-laptop"), false)
+  assert.equal(isHostSelected(["dev-laptop"], ["dev-laptop"], "dev-laptop"), false)
 })
 
 test("loadConfig expands ${REPO_ROOT}/${HOME} and filters targets by host", () => {
@@ -40,7 +40,7 @@ test("loadConfig expands ${REPO_ROOT}/${HOME} and filters targets by host", () =
           name: "desktop-only",
           kind: "service",
           unit: "desktop-only",
-          includedOnHosts: ["simon-desktop"],
+          includedOnHosts: ["dev-desktop"],
           dependsOn: ["pkg-a"],
         },
         {
@@ -58,7 +58,7 @@ test("loadConfig expands ${REPO_ROOT}/${HOME} and filters targets by host", () =
   try {
     const res = loadConfig(configPath, {
       HOME: "/home/tester",
-      WOTTER_HOSTNAME: "HMG70",
+      WOTTER_HOSTNAME: "dev-laptop",
     })
     assert.equal(res.ok, true)
     if (!res.ok) return
@@ -142,7 +142,7 @@ test("loadConfig and buildUserModeConfig omit ide-plugin-slot targets for IDEs d
       HOME: home,
       XDG_CONFIG_HOME: join(home, ".config"),
       CMONIQ_TOOLS_FILE: toolsPath,
-      WOTTER_HOSTNAME: "simon-desktop",
+      WOTTER_HOSTNAME: "dev-desktop",
     }
     const loaded = loadConfig(configPath, env)
     assert.equal(loaded.ok, true)

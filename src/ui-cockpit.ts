@@ -19,6 +19,10 @@ export const OPEN_EXTERNAL_SVG =
 export const COPY_ICON_SVG =
   '<svg class="cockpit-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>'
 
+/** Custom 16x16 create-task icon for Needs Attention rattorney task triggers (own flex slot). */
+export const TASK_ICON_SVG =
+  '<svg class="cockpit-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M8 5.25v5.5M5.25 8h5.5"/></svg>'
+
 /** Canonical quiet empty-state icon (`.lc-empty-icon` inside `.lc-empty-state`). */
 export const EMPTY_ICON_SVG =
   '<span class="lc-empty-icon" aria-hidden="true"><svg class="lc-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M7 10.2l2 2 4-4.4"/></svg></span>'
@@ -26,6 +30,10 @@ export const EMPTY_ICON_SVG =
 /** Custom 16x16 close icon for slide-over detail drawer. */
 export const CLOSE_ICON_SVG =
   '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>'
+
+/** Custom 16x16 right chevron for Healthy Inventory inspect rows (own flex slot, no glued arrows). */
+export const CHEVRON_RIGHT_SVG =
+  '<svg class="cockpit-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>'
 
 /** Canonical Ligne Claire sun/moon theme switch markup (core.css `.lc-theme-toggle`). */
 export const THEME_TOGGLE_HTML =
@@ -141,26 +149,28 @@ export function extractCockpitEntries(targets: readonly WotterTarget[]): readonl
   return entries
 }
 
-function renderBrandHtml(name: string, uiLabel: string): string {
+function renderBrandHtml(name: string, uiLabel: string): { readonly brandHtml: string; readonly role?: string } {
   const brand = resolveUiBrand(name, uiLabel)
   if (brand.kind === "lockup" && brand.slug) {
-    const sub = brand.subLabel ? `<span class="lc-bar-sub">${escapeHtml(brand.subLabel)}</span>` : ""
-    return (
-      `<span class="lc-brand-lockup wot-launch-lockup">` +
-      `<img class="lc-brand-lockup-img is-dark" src="/assets/brands/lockup-${escapeHtml(brand.slug)}-dark.svg" alt="${escapeHtml(uiLabel)}" height="26">` +
-      `<img class="lc-brand-lockup-img is-light" src="/assets/brands/lockup-${escapeHtml(brand.slug)}-light.svg" alt="${escapeHtml(uiLabel)}" height="26">` +
-      `</span>${sub}<span class="sr-only">${escapeHtml(uiLabel)}</span>`
-    )
+    return {
+      brandHtml:
+        `<span class="lc-brand-lockup">` +
+        `<img class="lc-brand-lockup-img is-dark" src="/assets/brands/lockup-${escapeHtml(brand.slug)}-dark.svg" alt="${escapeHtml(uiLabel)}" height="24">` +
+        `<img class="lc-brand-lockup-img is-light" src="/assets/brands/lockup-${escapeHtml(brand.slug)}-light.svg" alt="${escapeHtml(uiLabel)}" height="24">` +
+        `</span><span class="sr-only">${escapeHtml(uiLabel)}</span>`,
+      role: brand.subLabel,
+    }
   }
   if (brand.kind === "cmoniq") {
-    const sub = brand.subLabel ? `<span class="lc-bar-sub">${escapeHtml(brand.subLabel)}</span>` : ""
-    return (
-      `<img class="wot-cmoniq-mark" src="/assets/brands/cmoniq-wordmark.svg" alt="${escapeHtml(uiLabel)}" height="20">` +
-      `${sub}<span class="sr-only">${escapeHtml(uiLabel)}</span>`
-    )
+    return {
+      brandHtml:
+        `<img class="wot-cmoniq-mark" src="/assets/brands/cmoniq-wordmark.svg" alt="${escapeHtml(uiLabel)}" height="20">` +
+        `<span class="sr-only">${escapeHtml(uiLabel)}</span>`,
+      role: brand.subLabel,
+    }
   }
   const iconSvg = EXTERNAL_SERVICE_ICONS[brand.iconKey ?? "globe"] ?? EXTERNAL_SERVICE_ICONS.globe
-  return `${iconSvg}<span class="wot-launch-label">${escapeHtml(uiLabel)}</span>`
+  return { brandHtml: `${iconSvg}<span class="lc-launcher-label">${escapeHtml(uiLabel)}</span>`, role: brand.subLabel }
 }
 
 /** Propagate `?embed=pane` onto an HTTP(S) cockpit URL when rendered in embedded pane mode. */
@@ -175,29 +185,33 @@ export function appendEmbedPaneParam(rawUrl: string): string {
   }
 }
 
+function formatStatusWord(status: string): string {
+  return status.length > 0 ? status.charAt(0).toUpperCase() + status.slice(1) : "Unknown"
+}
+
 function renderLauncherCellHtml(entry: CockpitUiEntry, embedPane = false): string {
   const status = entry.status ?? "unknown"
   const tone = status === "current" ? "good" : status === "outdated" || status === "stale" ? "warn" : status === "failed" ? "bad" : status === "deferred" ? "open" : "other"
-  const stClass = statusToTelemetryClass(status)
   const address = displayUiAddress(entry.uiUrl)
   const href = embedPane ? appendEmbedPaneParam(entry.uiUrl) : entry.uiUrl
   const targetAttrs = embedPane ? ' target="_self"' : ' target="_blank" rel="noopener noreferrer"'
   const ariaLabel = embedPane ? `Open ${entry.uiLabel}` : `Open ${entry.uiLabel} in new tab`
-  const showTag = Boolean(entry.status && entry.status !== "current")
-  const cellToneAttr = showTag ? ` data-tone="${escapeHtml(tone)}"` : ""
-  const tagHtml = showTag
-    ? `<span class="lc-telemetry-tag ${stClass}"><span class="lc-telemetry-led" aria-hidden="true"></span>${escapeHtml(entry.status ?? "")}</span>`
-    : ""
-  return `<a class="lc-button wot-launch-btn" href="${escapeHtml(href)}"${targetAttrs} data-target="${escapeHtml(entry.name)}"${cellToneAttr} aria-label="${escapeHtml(ariaLabel)}">` +
-    `<span class="wot-launch-main">` +
-    `<span class="wot-launch-title">` +
-    `<span class="lc-dot" data-tone="${escapeHtml(tone)}" aria-hidden="true"></span>` +
-    renderBrandHtml(entry.name, entry.uiLabel) +
-    tagHtml +
+  const showAlert = Boolean(entry.status && entry.status !== "current")
+  const cellToneAttr = showAlert ? ` data-tone="${escapeHtml(tone)}"` : ""
+  const { brandHtml, role } = renderBrandHtml(entry.name, entry.uiLabel)
+  const statusHtml = showAlert
+    ? `<span class="lc-launcher-status is-alert" data-tone="${escapeHtml(tone)}"><span class="lc-dot" data-tone="${escapeHtml(tone)}" aria-hidden="true"></span><span>${escapeHtml(formatStatusWord(status))}</span></span>`
+    : `<span class="lc-launcher-status" data-tone="${escapeHtml(tone)}"><span class="lc-dot" data-tone="${escapeHtml(tone)}" aria-hidden="true"></span></span>`
+  const roleHtml = role ? `<span class="lc-launcher-role">${escapeHtml(role)}</span>` : ""
+  return `<a class="lc-launcher-tile" href="${escapeHtml(href)}"${targetAttrs} data-target="${escapeHtml(entry.name)}"${cellToneAttr} aria-label="${escapeHtml(ariaLabel)}">` +
+    `<span class="lc-launcher-head">` +
+    `<span class="lc-launcher-brand">${brandHtml}</span>` +
+    statusHtml +
     `</span>` +
-    `<span class="lc-small-print lc-mono wot-launch-addr">${escapeHtml(address)}</span>` +
+    `<span class="lc-launcher-foot">` +
+    `<span class="lc-launcher-meta"><span class="lc-launcher-addr">${escapeHtml(address)}</span>${roleHtml}</span>` +
+    `<span class="lc-launcher-open" aria-hidden="true">${OPEN_EXTERNAL_SVG}</span>` +
     `</span>` +
-    `<span class="lc-small-print wot-launch-open" aria-hidden="true">${OPEN_EXTERNAL_SVG}</span>` +
     `</a>`
 }
 
@@ -222,13 +236,13 @@ export function renderCockpitInnerHtml(
   }
   const localHtml =
     local.length > 0
-      ? `<div class="wot-local-grid" aria-label="Local dev cockpits">${local.map((e) => renderLauncherCellHtml(e, embedPane)).join("")}</div>`
+      ? `<div class="lc-launcher-grid" aria-label="Local dev cockpits">${local.map((e) => renderLauncherCellHtml(e, embedPane)).join("")}</div>`
       : ""
   const onlineHtml =
     online.length > 0
       ? `<details class="lc-disclosure wot-board-fold">` +
         `<summary>Board &amp; online services · ${online.length}</summary>` +
-        `<div class="lc-disclosure-body"><div class="wot-online-grid">${online.map((e) => renderLauncherCellHtml(e, embedPane)).join("")}</div></div>` +
+        `<div class="lc-disclosure-body"><div class="lc-launcher-grid">${online.map((e) => renderLauncherCellHtml(e, embedPane)).join("")}</div></div>` +
         `</details>`
       : ""
   return `${head}<div class="lc-panel-body wot-launcher-body">${localHtml}${onlineHtml}</div>`

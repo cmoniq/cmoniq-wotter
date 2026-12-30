@@ -5,6 +5,7 @@ import type { Logger } from "@cmoniq/cmoniq-logging"
 import { loadedBuildOf } from "./build-identity.js"
 import { defaultCommandRunner, type CommandRunner } from "./exec.js"
 import { createHealthCheckCache, HEALTH_CACHE_MAX_AGE_MULTIPLIER } from "./health-cache.js"
+import { HEALTH_DEGRADE_THRESHOLD } from "./inspect-health.js"
 import { WOTTER_TOOL } from "./lifecycle.js"
 import { updateTargets, type UpdateOptions, type UpdateSummary } from "./update-targets.js"
 import { DEFAULT_PROXY_PORT } from "./ui-proxy.js"
@@ -12,7 +13,7 @@ import { startStatusUiServer, type StatusUiOptions, type StatusUiServer } from "
 import type { WotterConfig } from "./types.js"
 
 /** Consecutive failed poll cycles required in `wotter serve` before logging `wotter.health.degraded`. */
-const SERVE_HEALTH_DEGRADE_THRESHOLD = 2
+const SERVE_HEALTH_DEGRADE_THRESHOLD = HEALTH_DEGRADE_THRESHOLD
 
 /** Options for the background serve loop. */
 export interface ServeOptions {
@@ -143,6 +144,7 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
         const summary = await runUpdate(config, {
           skipUnchangedFailures: true,
           healthDegradeThreshold: SERVE_HEALTH_DEGRADE_THRESHOLD,
+          quietLockedOut: true,
           healthCache,
           nowMs: options.nowMs,
           logger,
@@ -156,7 +158,7 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
           : (updated > 0 || deferred > 0 || failed > 0)
 
         if (summary.lockedOut) {
-          logger.warn("wotter serve cycle skipped (update lock held)", {
+          logger.info("wotter serve cycle skipped (update lock held)", {
             event: "wotter.serve.cycle_locked",
             cycle: cycles,
           })

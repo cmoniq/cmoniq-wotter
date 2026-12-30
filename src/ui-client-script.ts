@@ -3,6 +3,7 @@ import { CLIENT_ATTENTION_SCRIPT } from "./ui-client-attention.js"
 import { CLIENT_EMBED_SCRIPT } from "./ui-client-embed.js"
 import { CLIENT_SECTIONS_SCRIPT } from "./ui-client-sections.js"
 import {
+  CHEVRON_RIGHT_SVG,
   COPY_ICON_SVG,
   EMPTY_ICON_SVG,
   INVENTORY_GROUPS,
@@ -19,6 +20,7 @@ export function buildClientScript(): string {
 (() => {
   const OPEN_SVG = ${JSON.stringify(OPEN_EXTERNAL_SVG)};
   const COPY_SVG = ${JSON.stringify(COPY_ICON_SVG)};
+  const CHEV_SVG = ${JSON.stringify(CHEVRON_RIGHT_SVG)};
   const EMPTY_SVG = ${JSON.stringify(EMPTY_ICON_SVG)};
   const STATUS_RANK = ${JSON.stringify(STATUS_PRIORITY)};
   const GROUPS = ${JSON.stringify(INVENTORY_GROUPS)};
@@ -90,28 +92,16 @@ export function buildClientScript(): string {
       return;
     }
     if (lastCheckedMs > 0) {
-      metaEl.textContent = "Read-only · Checked " + formatAge(lastCheckedMs) + " · Poll " + lastPollSeconds + "s";
+      metaEl.textContent = "Checked " + formatAge(lastCheckedMs) + " · Poll " + lastPollSeconds + "s";
     }
   }
 
-  function statusRank(status) {
-    return Object.prototype.hasOwnProperty.call(STATUS_RANK, status) ? STATUS_RANK[status] : 4;
-  }
-
+  function statusRank(status) { return Object.prototype.hasOwnProperty.call(STATUS_RANK, status) ? STATUS_RANK[status] : 4; }
   function sortAttention(list) {
-    return list.slice().sort((a, b) => {
-      const diff = statusRank(a.status) - statusRank(b.status);
-      if (diff !== 0) return diff;
-      return String(a.uiLabel || a.name).localeCompare(String(b.uiLabel || b.name));
-    });
+    return list.slice().sort((a, b) => statusRank(a.status) - statusRank(b.status) || String(a.uiLabel || a.name).localeCompare(String(b.uiLabel || b.name)));
   }
-
   function statusTone(status) {
-    if (status === "current") return "good";
-    if (status === "outdated" || status === "stale") return "warn";
-    if (status === "failed") return "bad";
-    if (status === "deferred") return "open";
-    return "other";
+    return status === "current" ? "good" : status === "outdated" || status === "stale" ? "warn" : status === "failed" ? "bad" : status === "deferred" ? "open" : "other";
   }
 
   function isLocalUi(item) {
@@ -234,29 +224,35 @@ export function buildClientScript(): string {
     const tone = statusTone(item.status);
     const nonCurrent = item.status !== "current";
     const localCockpit = isLocalUi(item);
-    const cell = el("a", "lc-button wot-launch-btn");
+    const cell = el("a", "lc-launcher-tile");
     cell.href = decorateCockpitUrl(item.uiUrl, localCockpit);
     if (localCockpit) cell.setAttribute("data-cockpit-link", "1");
     applyPaneLinkAttrs(cell, label);
     cell.setAttribute("data-target", item.name);
     if (nonCurrent) cell.setAttribute("data-tone", tone);
 
-    const main = el("span", "wot-launch-main");
-    const titleRow = el("span", "wot-launch-title");
+    const headRow = el("span", "lc-launcher-head");
+    const brandWrap = el("span", "lc-launcher-brand");
+    const role = appendBrandIdentity(brandWrap, item.name, label);
+    const statusWrap = el("span", nonCurrent ? "lc-launcher-status is-alert" : "lc-launcher-status");
+    statusWrap.setAttribute("data-tone", tone);
     const dot = el("span", "lc-dot");
     dot.setAttribute("data-tone", tone);
     dot.setAttribute("aria-hidden", "true");
-    titleRow.appendChild(dot);
-    appendBrandIdentity(titleRow, item.name, label);
-    if (nonCurrent) titleRow.appendChild(makeTag(tone, item.status));
-    main.appendChild(titleRow);
-    main.appendChild(el("span", "lc-small-print lc-mono wot-launch-addr", displayAddress(item.uiUrl)));
-    cell.appendChild(main);
+    statusWrap.appendChild(dot);
+    if (nonCurrent) statusWrap.appendChild(el("span", "", statusLabel(item.status)));
+    headRow.append(brandWrap, statusWrap);
 
-    const arrow = el("span", "lc-small-print wot-launch-open");
+    const footRow = el("span", "lc-launcher-foot");
+    const meta = el("span", "lc-launcher-meta");
+    meta.appendChild(el("span", "lc-launcher-addr", displayAddress(item.uiUrl)));
+    if (role) meta.appendChild(el("span", "lc-launcher-role", role));
+    const arrow = el("span", "lc-launcher-open");
     arrow.setAttribute("aria-hidden", "true");
     arrow.insertAdjacentHTML("beforeend", OPEN_SVG);
-    cell.appendChild(arrow);
+    footRow.append(meta, arrow);
+
+    cell.append(headRow, footRow);
     return cell;
   }
 
@@ -273,13 +269,13 @@ export function buildClientScript(): string {
     const head = el("header", "lc-panel-head");
     const h2 = el("h2", "", "Workspace Launchers");
     h2.id = "cockpit-heading";
-    head.appendChild(h2);
     const healthyUi = uiTargets.filter((t) => t.status === "current").length;
-    const summaryBits = [];
-    if (local.length > 0) summaryBits.push(local.length + " local");
-    if (online.length > 0) summaryBits.push(online.length + " online");
-    summaryBits.push(healthyUi + "/" + uiTargets.length + " current");
-    head.appendChild(el("span", "lc-small-print lc-mono", summaryBits.join(" · ")));
+    const summaryBits = [
+      ...(local.length > 0 ? [local.length + " local"] : []),
+      ...(online.length > 0 ? [online.length + " online"] : []),
+      healthyUi + "/" + uiTargets.length + " current",
+    ];
+    head.append(h2, el("span", "lc-small-print lc-mono", summaryBits.join(" · ")));
     cockpitEl.appendChild(head);
 
     const panelBody = el("div", "lc-panel-body wot-launcher-body");
@@ -291,30 +287,27 @@ export function buildClientScript(): string {
       cockpitEl.appendChild(panelBody);
       return;
     }
-
     if (local.length > 0) {
-      const grid = el("div", "wot-local-grid");
+      const grid = el("div", "lc-launcher-grid");
       grid.setAttribute("aria-label", "Local dev cockpits");
       for (const item of local) grid.appendChild(makeLauncherCell(item));
       panelBody.appendChild(grid);
     }
-
     if (online.length > 0) {
       const onlineNonCurrent = online.filter((t) => t.status !== "current").length;
       const fold = el("details", "lc-disclosure wot-board-fold");
       const initialOpen = boardManuallyToggled ? boardOpenState : onlineNonCurrent > 0;
       fold.open = initialOpen;
-      const summaryText = onlineNonCurrent > 0
+      fold.appendChild(el("summary", "", onlineNonCurrent > 0
         ? "Board & online services · " + onlineNonCurrent + " need attention · " + (online.length - onlineNonCurrent) + " healthy"
-        : "Board & online services · " + online.length + " healthy";
-      fold.appendChild(el("summary", "", summaryText));
+        : "Board & online services · " + online.length + " healthy"));
       fold.addEventListener("toggle", () => {
         if (!boardManuallyToggled && fold.open === initialOpen) return;
         boardManuallyToggled = true;
         boardOpenState = fold.open;
       });
       const body = el("div", "lc-disclosure-body");
-      const grid = el("div", "wot-online-grid");
+      const grid = el("div", "lc-launcher-grid");
       for (const item of online) grid.appendChild(makeLauncherCell(item));
       body.appendChild(grid);
       fold.appendChild(body);
@@ -387,14 +380,14 @@ export function buildClientScript(): string {
       if (errorBoxEl && errorDetailEl) { errorDetailEl.textContent = "Could not load status from wotter (" + (err && err.message ? err.message : String(err)) + ")."; errorBoxEl.hidden = false; }
     } finally { if (seq === statusLoadSeq) { refreshBtn.disabled = false; refreshBtn.textContent = "Refresh"; } }
   }
-  if (retryBtn) retryBtn.addEventListener("click", () => { void loadStatus(true); });
-  refreshBtn.addEventListener("click", () => { void loadStatus(true); if (typeof refreshAvailableCockpits === "function") void refreshAvailableCockpits(true); });
+  if (retryBtn) retryBtn.addEventListener("click", () => { void loadStatus(true); if (typeof refreshSystemMap === "function") void refreshSystemMap(true); });
+  refreshBtn.addEventListener("click", () => { void loadStatus(true); if (typeof refreshAvailableCockpits === "function") void refreshAvailableCockpits(true); if (typeof refreshSystemMap === "function") void refreshSystemMap(true); });
   window.addEventListener("keydown", (evt) => {
     if (evt.ctrlKey || evt.metaKey || evt.altKey || isEditableTarget(evt.target)) return;
     const palette = document.getElementById("cockpits-palette");
     if ((palette && palette.open) || evt.key !== "r") return;
-    evt.preventDefault(); void loadStatus(true); if (typeof refreshAvailableCockpits === "function") void refreshAvailableCockpits(true);
+    evt.preventDefault(); void loadStatus(true); if (typeof refreshAvailableCockpits === "function") void refreshAvailableCockpits(true); if (typeof refreshSystemMap === "function") void refreshSystemMap(true);
   });
-  void loadStatus(false); setInterval(updateMetaReadout, 1000); setInterval(() => { void loadStatus(false); }, ${UI_AUTO_REFRESH_MS});
+  void loadStatus(false); setInterval(updateMetaReadout, 1000); setInterval(() => { void loadStatus(false); if (typeof refreshSystemMap === "function") void refreshSystemMap(false); }, ${UI_AUTO_REFRESH_MS});
 `
 }

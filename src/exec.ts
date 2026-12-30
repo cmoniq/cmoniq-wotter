@@ -13,6 +13,10 @@ export interface ExecResult {
   readonly exitCode: number
   readonly stdout: string
   readonly stderr: string
+  /** True when `execFile` killed the child because it exceeded `timeoutMs`. */
+  readonly timedOut?: boolean
+  /** Terminating signal reported by Node when a child was killed. */
+  readonly signal?: NodeJS.Signals | null
 }
 
 /** Injectable command execution interface for runtime and tests. */
@@ -165,10 +169,14 @@ export const defaultCommandRunner: CommandRunner = {
             return
           }
           const code = typeof error.code === "number" ? error.code : 1
+          const timedOut = error.killed === true && error.code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+          const signal = typeof error.signal === "string" ? error.signal : null
           resolvePromise({
             exitCode: code,
             stdout: stdout ?? "",
             stderr: stderr || error.message,
+            ...(timedOut ? { timedOut: true } : {}),
+            ...(signal ? { signal } : {}),
           })
         },
       )
@@ -228,11 +236,16 @@ export async function runHealthCheck(
   }
 
   if (healthCheck.command) {
+    const timeoutMs = healthCheck.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS
     const res = await options.runner.run(healthCheck.command, {
       cwd: options.cwd,
-      timeoutMs: healthCheck.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
+      timeoutMs,
     })
     if (res.exitCode === 0) return { ok: true, reason: "health command succeeded" }
+    if (res.timedOut) {
+      const sig = res.signal ? ` (${res.signal})` : ""
+      return { ok: false, reason: `health command timed out after ${timeoutMs}ms${sig}: ${healthCheck.command.join(" ")}` }
+    }
     const structured = parseHealthCommandFailure(res.stdout)
     if (structured !== undefined) return { ok: false, reason: structured }
     const detail = (res.stderr || res.stdout).trim().slice(0, 300)

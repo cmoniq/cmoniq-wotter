@@ -1,11 +1,17 @@
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { loadCmoniqMapCss } from "./ui-map.js"
 import { resolveBundledAssetPath } from "./user-catalog.js"
 
 /** Canonical repository-relative path to Simon's shared W3C DTCG design tokens (SRQ-HRN-109). */
 export const DESIGN_TOKENS_REL_PATH = "05_documentation/00_site/static/design-system/tokens.json"
 const DESIGN_SYSTEM_DIR = "05_documentation/00_site/static/design-system"
-const DESIGN_SYSTEM_FILES = ["tokens.css", "core.css", "components.css"] as const
+const DESIGN_SYSTEM_FILES: readonly (readonly [string, string])[] = [
+  ["tokens.css", "tokens.css"],
+  ["core.css", "core.css"],
+  ["components.css", "components.css"],
+  ["projects/wotter.css", "wotter.css"],
+]
 
 type TokenLeaf = { readonly $value?: unknown }
 type TokenTree = { readonly [key: string]: TokenLeaf | TokenTree | unknown }
@@ -125,17 +131,17 @@ export function buildDesignTokenCss(repoRoot?: string | null): string {
   )
 }
 
-/** Load canonical Ligne Claire stylesheets (tokens.css, core.css, components.css) plus --wot-* aliases. */
+/** Load canonical Ligne Claire stylesheets (tokens.css, core.css, components.css, projects/wotter.css, projects/cmoniq-map.css) plus --wot-* aliases. */
 export function buildDesignSystemBundle(repoRoot?: string | null): string {
   const tokenCss = buildDesignTokenCss(repoRoot)
-  const sheets = DESIGN_SYSTEM_FILES.map((name) => {
+  const sheets = DESIGN_SYSTEM_FILES.map(([repoRel, bundledName]) => {
     if (repoRoot) {
-      const repoFile = resolve(repoRoot, DESIGN_SYSTEM_DIR, name)
+      const repoFile = resolve(repoRoot, DESIGN_SYSTEM_DIR, repoRel)
       if (existsSync(repoFile)) return readFileSync(repoFile, "utf8")
     }
-    const bundled = resolveBundledAssetPath(`lc-${name}`)
+    const bundled = resolveBundledAssetPath(`lc-${bundledName}`)
     if (bundled && existsSync(bundled)) return readFileSync(bundled, "utf8")
     return ""
   }).filter((css) => css.length > 0)
-  return [...sheets, tokenCss].join("\n")
+  return [...sheets, loadCmoniqMapCss(repoRoot), tokenCss].join("\n")
 }

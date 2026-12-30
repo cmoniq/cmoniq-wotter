@@ -2,6 +2,27 @@
 
 All notable changes to `@cmoniq/cmoniq-wotter` are documented in this file.
 
+## 0.6.0 - 2026-12-30
+
+### Added
+
+- Mount the `@cmoniq/cmoniq-map` System Map with a live health layer and optional local private overlay in the `wotter` web interface.
+- Support an opt-in `uiHost` bind address in `wotter` while keeping loopback (`127.0.0.1`) as the default.
+- Redesign Needs Attention triage cards with a `Create task` action (`POST /api/tasks`) and align `wotter` UI styles.
+
+### Changed
+
+- Require `@cmoniq/cmoniq-rizzler` `^0.8.0`.
+
+### Fixed
+
+- Align CLI `wotter update` health hysteresis with `wotter serve` and log `serve` lock skips at `INFO`.
+- Report command health-check timeouts explicitly.
+
+### Documentation
+
+- Document the `wotter` System Map endpoints and private overlay, the opt-in `uiHost` setting, and Needs Attention triage cards (`POST /api/tasks`).
+
 ## 0.5.0 - 2026-12-29
 
 ### Added

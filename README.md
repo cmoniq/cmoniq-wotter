@@ -33,7 +33,7 @@
 **wotter** (`@cmoniq/cmoniq-wotter`, also runnable as `cmoniq`) is the dual-mode local control plane, pack manager, and version updater for the Cmoniq AI-engineering toolset. With zero configuration, it matches your workflow pain to the smallest free Cmoniq pack, previews exact package versions and changes under a `planId` and `planHash`, installs and updates npm CLIs, IDE plugin slots, and local daemons in dependency order, and exposes a strict 5-tool stdio MCP server (`wotter mcp`) for agentic IDEs.
 
 <!-- generated: public-kit.readme-glance -->
-- **Why** — Zero-config User Mode · Explicit plan-and-apply safety · 5-tool stdio MCP control plane · Workstation Mode & read-only Service Cockpit → [more](#why-wotter)
+- **Why** — Zero-config User Mode · Explicit plan-and-apply safety · 5-tool stdio MCP control plane · Workstation Mode & loopback Service Cockpit → [more](#why-wotter)
 - **Better with** — <img src="./assets/companions/reqcoon.svg" alt="" width="20" height="20" align="absmiddle" /> reqcoon → [gains](#better-with-cmoniq)
 - **Start** — `npm install -g @cmoniq/cmoniq-wotter` then `wotter init --yes` → [Get Started](#get-started)
 - **Surface** — `wotter discover` · `wotter plan` · `wotter apply` · `wotter install` · `wotter projects` · `wotter toggle` · `wotter mcp` · `wotter status` · `wotter update` · `wotter serve` · `wotter init` / `doctor` / `check` / `uninstall` → [Interface Surface](#interface-surface)
@@ -57,7 +57,7 @@ WITH wotter (or cmoniq) — one auditable control plane for every Cmoniq pack an
 - **Zero-config User Mode** — run `wotter` (or `cmoniq`) on Linux, macOS, or Windows without writing a config file; targets are derived automatically from `~/.config/cmoniq/cmoniq-tools.json` and the bundled Cmoniq pack catalog.
 - **Explicit plan-and-apply safety** — `wotter plan` validates every target against the bundled `@cmoniq/cmoniq-*` allowlist, records a SHA-256 baseline of pre-existing editor settings, and persists a 15-minute TTL plan with a checksum (`planHash`) before `wotter apply` touches disk. The plan names every package version, every settings file a tool changes by design, and the commands that undo it.
 - **5-tool stdio MCP control plane** — `wotter mcp` (`io.github.cmoniq/wotter`) gives Claude Code, OpenCode, Antigravity, and Codex read-only discovery/status plus a two-step `wotter_plan` -> `wotter_apply` flow under the approval you gave when you installed `wotter`, without exposing destructive `--purge` or `--force` flags.
-- **Workstation Mode & read-only Service Cockpit** — add a declarative `~/.config/wotter/config.json` to build local repositories, sync IDE plugin slots, supervise services with busy-work deferral, inspect stale MCP servers, and view every status in the strictly read-only loopback Web UI (`wotter serve`).
+- **Workstation Mode & loopback Service Cockpit** — add a declarative `~/.config/wotter/config.json` to build local repositories, sync IDE plugin slots, supervise services with busy-work deferral, inspect stale MCP servers, and triage every status in the loopback Web UI (`wotter serve`) with one-click `rattorney` task creation.
 
 ## Do You Need wotter?
 
@@ -146,7 +146,7 @@ Browse the `wotter` listing on [Glama](https://glama.ai/mcp/servers/cmoniq/cmoni
 | `wotter mcp` | Run the 5-tool newline-delimited JSON-RPC 2.0 stdio MCP server (`io.github.cmoniq/wotter`) |
 | `wotter status` | Inspect desired vs observed versions and health across all managed targets read-only |
 | `wotter update` | Acquire the single-flight lock and update outdated packages, slots, skills, and services in order |
-| `wotter serve` | Poll updates periodically and serve the strictly read-only loopback Service Cockpit Web UI |
+| `wotter serve` | Poll updates periodically and serve the loopback Service Cockpit Web UI |
 | `wotter init` / `doctor` / `check` / `uninstall` | Standard Cmoniq lifecycle commands (preview init, verify health, validate config, clean removal) |
 
 <!-- generated: public-kit.readme-footer -->

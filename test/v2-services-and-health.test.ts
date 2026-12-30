@@ -447,6 +447,35 @@ describe("SRQ-WOT-001..005: required services, self-restart, health-check target
     ])
   })
 
+  it("reports an explicit timeout reason when a command health-check exceeds timeoutMs", async () => {
+    const dir = makeTempDir()
+    const repo = join(dir, "repo")
+    mkdirSync(repo, { recursive: true })
+    const cfgPath = join(dir, "config.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        repoRoot: repo,
+        stateDir: join(dir, "state"),
+        targets: [
+          {
+            name: "slow-cmd",
+            kind: "health-check",
+            healthCheck: { command: [process.execPath, "-e", "setTimeout(() => {}, 5000)"], timeoutMs: 80 },
+          },
+        ],
+      }),
+    )
+    const loaded = loadConfig(cfgPath)
+    assert.equal(loaded.ok, true)
+    if (!loaded.ok) return
+
+    const probed = await probeHealthTargets(loaded.config, inspectTargets(loaded.config))
+    const slow = probed.find((s) => s.name === "slow-cmd")
+    assert.equal(slow?.status, "failed")
+    assert.match(slow?.reason ?? "", /health command timed out after 80ms/)
+  })
+
   it("refuses health-check targets without a valid healthCheck block or non-boolean required flag", () => {
     const dir = makeTempDir()
     const repo = join(dir, "repo")

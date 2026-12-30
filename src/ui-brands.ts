@@ -20,7 +20,6 @@ export const BUNDLED_BRAND_SLUGS: readonly string[] = [
   "converseal",
   "ide-adapter",
   "lockodile",
-  "pigeonhold",
   "quotapus",
   "quotapus-pro",
   "rattorney",
@@ -31,7 +30,6 @@ export const BUNDLED_BRAND_SLUGS: readonly string[] = [
   "reqoncile",
   "rizzler",
   "rizzstructions",
-  "simon-workbench",
   "squirrelevant",
   "taskybara",
   "tracehound",
@@ -50,7 +48,6 @@ const TOOL_SLUG_RULES: readonly (readonly [string, string?])[] = [
   ["readmeerkat", undefined],
   ["benchhound", undefined],
   ["converseal", undefined],
-  ["pigeonhold", "Outbox"],
   ["tracehound", undefined],
   ["rattorney", "Tasks"],
   ["lockodile", undefined],
@@ -84,7 +81,7 @@ export const EXTERNAL_SERVICE_ICONS: Readonly<Record<string, string>> = {
 export function resolveUiBrand(name: string, uiLabel?: string): UiBrandSpec {
   const key = `${name} ${uiLabel ?? ""}`.toLowerCase()
   if (name === "tracehound-ui") return { kind: "lockup", slug: "tracehound-pro" }
-  if (name === "board-outbox") return { kind: "lockup", slug: "pigeonhold", subLabel: "Outbox" }
+  if (name === "board-outbox") return { kind: "icon", iconKey: "mail" }
   if (name === "cmoniq-design-preview") return { kind: "cmoniq", subLabel: "Site Design" }
   if (name === "cmoniq-tools-design-preview") return { kind: "cmoniq", subLabel: "Tools Design" }
   if (name === "cmoniq-site-preview") return { kind: "cmoniq", subLabel: "Site Preview" }
@@ -103,6 +100,19 @@ export function resolveUiBrand(name: string, uiLabel?: string): UiBrandSpec {
   if (name === "board-vault" || key.includes("vault")) return { kind: "icon", iconKey: "vault" }
   if (name === "board-ntfy" || key.includes("ntfy")) return { kind: "icon", iconKey: "ntfy" }
   return { kind: "icon", iconKey: "globe" }
+}
+
+/**
+ * Return true when a boxed brand mark SVG (`mark-<slug>.svg`) exists for `slug`
+ * in the repository or bundled assets without reading or logging its content.
+ */
+export function hasBrandMarkAsset(slug: string, repoRoot?: string | null): boolean {
+  if (!/^[a-z0-9-]+$/.test(slug)) return false
+  const filename = `mark-${slug}.svg`
+  if (repoRoot && existsSync(resolve(repoRoot, `05_documentation/00_site/static/img/brand-marks/boxed/${slug}.svg`))) {
+    return true
+  }
+  return existsSync(resolve(import.meta.dirname, `../assets/brands/${filename}`))
 }
 
 /**
@@ -145,7 +155,7 @@ export const CLIENT_BRAND_SCRIPT = `
     const rawName = String(name || "");
     const key = (rawName + " " + String(uiLabel || "")).toLowerCase();
     if (rawName === "tracehound-ui") return { kind: "lockup", slug: "tracehound-pro" };
-    if (rawName === "board-outbox") return { kind: "lockup", slug: "pigeonhold", subLabel: "Outbox" };
+    if (rawName === "board-outbox") return { kind: "icon", iconKey: "mail" };
     if (rawName === "cmoniq-design-preview") return { kind: "cmoniq", subLabel: "Site Design" };
     if (rawName === "cmoniq-tools-design-preview") return { kind: "cmoniq", subLabel: "Tools Design" };
     if (rawName === "cmoniq-site-preview") return { kind: "cmoniq", subLabel: "Site Preview" };
@@ -171,7 +181,7 @@ export const CLIENT_BRAND_SCRIPT = `
     if (brand.kind !== "lockup" || !brand.slug) return null;
     const px = size || 20;
     const mark = document.createElement("img");
-    mark.className = px >= 24 ? "wot-drawer-mark" : "wot-row-mark";
+    mark.className = px >= 24 ? "wot-drawer-mark" : "lc-inventory-mark";
     mark.src = "/assets/brands/mark-" + brand.slug + ".svg";
     mark.alt = "";
     mark.width = px;
@@ -182,22 +192,21 @@ export const CLIENT_BRAND_SCRIPT = `
   function appendBrandIdentity(container, name, uiLabel) {
     const brand = resolveBrandSpec(name, uiLabel);
     if (brand.kind === "lockup" && brand.slug) {
-      const wrap = el("span", "lc-brand-lockup wot-launch-lockup");
+      const wrap = el("span", "lc-brand-lockup");
       const darkImg = document.createElement("img");
       darkImg.className = "lc-brand-lockup-img is-dark";
       darkImg.src = "/assets/brands/lockup-" + brand.slug + "-dark.svg";
       darkImg.alt = uiLabel;
-      darkImg.height = 26;
+      darkImg.height = 24;
       const lightImg = document.createElement("img");
       lightImg.className = "lc-brand-lockup-img is-light";
       lightImg.src = "/assets/brands/lockup-" + brand.slug + "-light.svg";
       lightImg.alt = uiLabel;
-      lightImg.height = 26;
+      lightImg.height = 24;
       wrap.append(darkImg, lightImg);
       container.appendChild(wrap);
-      if (brand.subLabel) container.appendChild(el("span", "lc-bar-sub", brand.subLabel));
       container.appendChild(el("span", "sr-only", uiLabel));
-      return;
+      return brand.subLabel || "";
     }
     if (brand.kind === "cmoniq") {
       const img = document.createElement("img");
@@ -206,12 +215,12 @@ export const CLIENT_BRAND_SCRIPT = `
       img.alt = uiLabel;
       img.height = 20;
       container.appendChild(img);
-      if (brand.subLabel) container.appendChild(el("span", "lc-bar-sub", brand.subLabel));
       container.appendChild(el("span", "sr-only", uiLabel));
-      return;
+      return brand.subLabel || "";
     }
     const svg = SERVICE_ICONS[brand.iconKey || "globe"] || SERVICE_ICONS.globe;
     container.insertAdjacentHTML("beforeend", svg);
-    container.appendChild(el("span", "wot-launch-label", uiLabel));
+    container.appendChild(el("span", "lc-launcher-label", uiLabel));
+    return brand.subLabel || "";
   }
 `

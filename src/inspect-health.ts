@@ -10,6 +10,9 @@ import type {
   WotterConfig,
 } from "./types.js"
 
+/** Consecutive failed probe runs required before CLI `wotter update` and `wotter serve` log `wotter.health.degraded`. */
+export const HEALTH_DEGRADE_THRESHOLD = 2
+
 /** Injectable runtime dependencies for read-only health probing. */
 export interface ProbeHealthOptions {
   readonly runner?: CommandRunner

@@ -14,7 +14,7 @@ import {
 } from "./control-plane-cli.js"
 import type { ApplyDeps } from "./control-plane-apply.js"
 import type { PlanDeps } from "./control-plane-plan.js"
-import { probeHealthTargets } from "./inspect-health.js"
+import { HEALTH_DEGRADE_THRESHOLD, probeHealthTargets } from "./inspect-health.js"
 import { inspectTargets, type InspectDeps } from "./inspect-targets.js"
 import {
   runWotterDoctor,
@@ -329,6 +329,7 @@ export async function runCli(
     const summary = await updateTargets(config, {
       force: parsed.force,
       ...(parsed.wait ? { waitSeconds: DEFAULT_LOCK_WAIT_SECONDS } : {}),
+      healthDegradeThreshold: HEALTH_DEGRADE_THRESHOLD,
       filterNames: parsed.targets,
       logger,
       inspectDeps: { ...options.inspectDeps, env },

@@ -1,6 +1,7 @@
 import { accessSync, constants, statSync } from "node:fs"
 import { isAbsolute, join, resolve } from "node:path"
 import { homeDir, isPlainObject, readJsonConfig, xdgConfigHome, xdgStateHome } from "@cmoniq/cmoniq-config"
+import { parseUiHost } from "./ui-host.js"
 import {
   configVars,
   expandConfigString,
@@ -24,6 +25,7 @@ export const CONFIG_KEYS = [
   "repoRoot",
   "pollIntervalSeconds",
   "uiPort",
+  "uiHost",
   "proxyPort",
   "stateDir",
   "pendingRefreshFile",
@@ -313,6 +315,10 @@ export function loadConfig(
     uiPort = parsedUiPort.value
   }
 
+  const parsedUiHost = parseUiHost(raw.uiHost, configPath)
+  if (!parsedUiHost.ok) return parsedUiHost
+  const uiHost = parsedUiHost.value
+
   let proxyPort: number | undefined
   if (raw.proxyPort !== undefined) {
     const parsedProxyPort = parsePort("proxyPort", raw.proxyPort, `80 (default), another loopback port, or 0 to disable`)
@@ -372,6 +378,7 @@ export function loadConfig(
       repoRoot: resolvedRepoRoot,
       pollIntervalSeconds,
       uiPort,
+      ...(uiHost !== undefined ? { uiHost } : {}),
       ...(proxyPort !== undefined ? { proxyPort } : {}),
       stateDir,
       pendingRefreshFile,

@@ -1,118 +1,35 @@
 /**
- * Server-side remediation guidance helper + inline browser script fragment for wotter's
- * Quick Overview strip, taskybara pause banner, and Needs Attention perforated decision cards.
+ * Inline browser script fragment for wotter's Quick Overview strip, taskybara pause banner,
+ * and Needs Attention split triage cards (`lc-triage-card`) with `rattorney` task creation.
  */
 
-export interface RemediationGuideInput {
-  readonly name: string
-  readonly kind: string
-  readonly status?: string
-  readonly reason?: string
-  readonly uiUrl?: string
-}
+import { TASK_ICON_SVG } from "./ui-cockpit.js"
+import {
+  formatAttentionReason,
+  remediationGuideForTarget,
+  type RemediationGuide,
+  type RemediationGuideInput,
+} from "./ui-remediation.js"
 
-export interface RemediationGuide {
-  readonly heading: string
-  readonly instruction: string
-}
+export { formatAttentionReason, remediationGuideForTarget, type RemediationGuide, type RemediationGuideInput }
 
-/** Produce concrete, plain-language operator directions for a non-current wotter target. */
-export function remediationGuideForTarget(
-  target: RemediationGuideInput,
-  blocks: readonly string[] = [],
-): RemediationGuide {
-  const reason = String(target.reason ?? "")
-  const status = String(target.status ?? "unknown")
-  const list = Array.isArray(blocks) ? blocks : []
-  const blocksPreview =
-    list.length <= 2 ? list.join(", ") : `${list[0]}, ${list[1]} (+${list.length - 2} more)`
-
-  if (target.name === "worktrees-attention") {
-    return {
-      heading: "Clean up open worktrees",
-      instruction:
-        "Run the command below in a terminal to review and remove cleanable agent worktrees. For dirty ones, inspect the listed worktree first to commit or discard unfinished edits.",
-    }
-  }
-  if (target.kind === "mcp-server") {
-    const ideMatch = /\(([a-zA-Z0-9._-]{2,})\)(?!.*\([a-zA-Z0-9._-]{2,}\))/.exec(reason)
-    const ideHint = ideMatch?.[1] ? ` (${ideMatch[1]})` : ""
-    return {
-      heading: "Reload stale MCP server",
-      instruction: `An IDE session${ideHint} is still running an older MCP server process from before the latest build. Run the command below — or reload that IDE window — so tools pick up the current build.`,
-    }
-  }
-  if (target.kind === "package-build") {
-    if (list.length > 0) {
-      return {
-        heading: "Rebuild outdated package",
-        instruction: `Source files changed since the last build, blocking ${list.length} downstream target${list.length === 1 ? "" : "s"} (${blocksPreview}). Run the command below in a terminal to rebuild this package first, then update any remaining affected services.`,
-      }
-    }
-    return {
-      heading: "Rebuild outdated package",
-      instruction:
-        "Source files changed since the last build. Run the command below in a terminal to rebuild this package and refresh its build identity.",
-    }
-  }
-  if (target.kind === "service") {
-    if (status === "deferred") {
-      return {
-        heading: "Wait for active session to finish",
-        instruction:
-          "Refresh is deferred because an active session is using this service. Wait until it goes idle, or run the command below once ready.",
-      }
-    }
-    return {
-      heading: "Restart or update service",
-      instruction:
-        "This service is stopped or running behind the latest build. Run the command below in a terminal to rebuild prerequisites and restart the unit cleanly.",
-    }
-  }
-  if (target.kind === "ide-plugin-slot" || target.kind === "skills-rizzplay") {
-    return {
-      heading: "Re-sync compiled slot or skill deck",
-      instruction:
-        "Compiled skills or IDE plugin files differ from repository sources. Run the command below in a terminal to recompile and sync them.",
-    }
-  }
-  if (target.kind === "npm-package") {
-    return {
-      heading: "Update installed CLI",
-      instruction:
-        "The globally installed CLI differs from the expected version. Run the command below in a terminal to update it.",
-    }
-  }
-  if (target.kind === "health-check") {
-    if (/\brun:\s*\S+/.test(reason)) {
-      return {
-        heading: "Run suggested cleanup",
-        instruction:
-          "This health check reported an actionable issue with a suggested command. Run the command below in a terminal, or click Inspect details to see full diagnostics.",
-      }
-    }
-    if (target.uiUrl) {
-      return {
-        heading: "Inspect failing endpoint",
-        instruction:
-          "The live HTTP health check failed. Open the UI to check the service directly, or run the command below in a terminal for probe diagnostics.",
-      }
-    }
-    return {
-      heading: "Inspect failing health check",
-      instruction:
-        "This workstation health check failed. Run the command below in a terminal to view the full diagnostic output.",
-    }
-  }
-  return {
-    heading: "Inspect target status",
-    instruction:
-      "Status could not be verified automatically. Click Inspect details to review identities and dependencies, or run the command below in a terminal.",
-  }
-}
-
-/** Browser script fragment for overview strip, taskybara pause banner, and Needs Attention decision cards. */
+/** Browser script fragment for overview strip, taskybara pause banner, and Needs Attention triage cards. */
 export const CLIENT_ATTENTION_SCRIPT = `
+  const TASK_SVG = ${JSON.stringify(TASK_ICON_SVG)};
+  const createdTasksByTarget = new Map();
+  let toastHideTimer = null;
+
+  function showToast(message, isError) {
+    const toastEl = document.getElementById("wot-toast");
+    if (!toastEl) return;
+    toastEl.textContent = message;
+    if (isError) toastEl.setAttribute("data-tone", "bad");
+    else toastEl.setAttribute("data-tone", "good");
+    toastEl.hidden = false;
+    if (toastHideTimer) clearTimeout(toastHideTimer);
+    toastHideTimer = setTimeout(() => { toastEl.hidden = true; }, 4500);
+  }
+
   function scrollToElement(node) {
     if (node && typeof node.scrollIntoView === "function") {
       node.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -135,38 +52,47 @@ export const CLIENT_ATTENTION_SCRIPT = `
 
   ${remediationGuideForTarget.toString()}
   const remediationGuide = remediationGuideForTarget;
+  ${formatAttentionReason.toString()}
 
   function renderTaskybaraPause(tp) {
     if (!pauseEl || !tp) return;
     pauseEl.replaceChildren();
+    pauseEl.className = "lc-batch-gate";
     pauseEl.setAttribute("data-state", tp.state);
     if (tp.state === "running") {
-      pauseEl.className = "wot-pause-compact";
-      pauseEl.appendChild(makeTag("good", "taskybara pause: inactive", "st-quiet"));
+      pauseEl.removeAttribute("data-tone");
+      const dot = el("span", "lc-dot");
+      dot.setAttribute("data-tone", "good");
+      dot.setAttribute("aria-hidden", "true");
+      const compact = el("span", "lc-batch-gate-compact");
+      compact.append(el("span", "lc-batch-gate-kicker", "taskybara"), el("span", "lc-batch-gate-state", "Batch active"));
+      pauseEl.append(dot, compact);
       return;
     }
-    pauseEl.className = "lc-panel wot-pause-expanded";
-    const head = el("header", "lc-panel-head");
-    head.appendChild(el("h2", "", "taskybara batch pause"));
-    const body = el("div", "lc-panel-body wot-pause-body");
+    const tone = tp.state === "paused" ? "warn" : "bad";
+    pauseEl.setAttribute("data-tone", tone);
+    const head = el("header", "lc-batch-gate-head");
+    const h2 = el("h2", "");
+    const dot = el("span", "lc-dot");
+    dot.setAttribute("data-tone", tone);
+    dot.setAttribute("aria-hidden", "true");
+    h2.append(dot, el("span", "", "taskybara batch pause"));
+    head.append(h2, el("span", "lc-batch-gate-badge", tp.state === "paused" ? "Paused" : "registry read error"));
+    const body = el("div", "lc-batch-gate-body");
     if (tp.state === "paused") {
-      head.appendChild(makeTag("warn", "paused"));
-      pauseEl.appendChild(head);
       const list = el("dl", "lc-fact-list");
       for (const [label, value, mono] of [["Reason", tp.reason, false], ["Since", tp.since, true], ["By", tp.by, true]]) {
         list.appendChild(el("dt", "", label));
         list.appendChild(el("dd", mono ? "lc-mono" : "", value));
       }
-      body.appendChild(list);
-      body.appendChild(makeDisclosure("Registry path", el("span", "lc-mono", tp.registryPath), false));
-      pauseEl.appendChild(body);
-      return;
+      body.append(list, makeDisclosure("Registry path", el("span", "lc-mono", tp.registryPath), false));
+    } else {
+      body.append(
+        el("p", "lc-small-print lc-batch-gate-detail", "Could not read tools registry: " + tp.error),
+        makeDisclosure("Registry path", el("span", "lc-mono", tp.registryPath), false),
+      );
     }
-    head.appendChild(makeTag("bad", "registry read error"));
-    pauseEl.appendChild(head);
-    body.appendChild(el("p", "lc-small-print pause-detail", "Could not read tools registry: " + tp.error));
-    body.appendChild(makeDisclosure("Registry path", el("span", "lc-mono", tp.registryPath), false));
-    pauseEl.appendChild(body);
+    pauseEl.append(head, body);
   }
 
   function renderOverviewStrip(targets) {
@@ -245,6 +171,65 @@ export const CLIENT_ATTENTION_SCRIPT = `
     }
   }
 
+  function statusLabel(status) {
+    const s = String(status || "unknown");
+    return s.length > 0 ? s.charAt(0).toUpperCase() + s.slice(1) : "Unknown";
+  }
+
+  function makeCreatedTaskControl(task) {
+    const shortId = task.shortId || task.id || "task";
+    if (typeof task.uiUrl === "string" && task.uiUrl.length > 0) {
+      const link = el("a", "lc-button");
+      link.href = decorateCockpitUrl(task.uiUrl, true);
+      applyPaneLinkAttrs(link, "Open task " + shortId + " in rattorney");
+      link.appendChild(el("span", "", "Task " + shortId));
+      link.insertAdjacentHTML("beforeend", OPEN_SVG);
+      return link;
+    }
+    const doneBtn = el("button", "lc-button");
+    doneBtn.type = "button";
+    doneBtn.disabled = true;
+    doneBtn.textContent = "Created " + shortId;
+    return doneBtn;
+  }
+
+  function makeCreateTaskControl(item) {
+    const existing = createdTasksByTarget.get(item.name);
+    if (existing) return makeCreatedTaskControl(existing);
+
+    const btn = el("button", "lc-button lc-button-accent");
+    btn.type = "button";
+    btn.title = "Create a rattorney task to investigate, fix, and check whether a double-loop fix is recommended";
+    btn.insertAdjacentHTML("beforeend", TASK_SVG);
+    const labelSpan = el("span", "", "Create task");
+    btn.appendChild(labelSpan);
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      labelSpan.textContent = "Creating…";
+      try {
+        const res = await fetch("/api/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ targetName: item.name }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok || !payload.task) {
+          throw new Error(payload.error || "HTTP " + res.status);
+        }
+        createdTasksByTarget.set(item.name, payload.task);
+        const replacement = makeCreatedTaskControl(payload.task);
+        btn.replaceWith(replacement);
+        const shortId = payload.task.shortId || payload.task.id;
+        showToast("Created rattorney task " + shortId + (payload.task.project ? " (" + payload.task.project + ")" : ""), false);
+      } catch (err) {
+        btn.disabled = false;
+        labelSpan.textContent = "Create task";
+        showToast("Could not create task: " + (err && err.message ? err.message : String(err)), true);
+      }
+    });
+    return btn;
+  }
+
   function renderAttentionSection(targets) {
     if (!attentionSectionEl) return;
     const attention = sortAttention(targets.filter((t) => t.status !== "current"));
@@ -255,12 +240,6 @@ export const CLIENT_ATTENTION_SCRIPT = `
     }
     attentionSectionEl.hidden = false;
     const hasFailed = attention.some((t) => t.status === "failed");
-
-    const uniqueCmds = [];
-    for (const item of attention) {
-      const c = remediationCommand(item);
-      if (!uniqueCmds.includes(c)) uniqueCmds.push(c);
-    }
 
     const head = el("header", "wot-attn-head");
     const headingWrap = el("div", "lc-section-head");
@@ -280,71 +259,82 @@ export const CLIENT_ATTENTION_SCRIPT = `
     }
     headingWrap.appendChild(tally);
     head.appendChild(headingWrap);
-
-    const headRight = el("div", "wot-head-inline");
-    headRight.appendChild(el("span", "lc-small-print", "Read-only · run copied commands in a terminal"));
-    if (attention.length >= 2) {
-      headRight.appendChild(makeCopyButton(uniqueCmds.join(" && "), "Copy all fixes", true));
-    }
-    head.appendChild(headRight);
     attentionSectionEl.appendChild(head);
 
     const stack = el("div", "wot-attn-stack");
     for (const item of attention) {
       const tone = statusTone(item.status);
       const blocks = lastReverseDeps.get(item.name) || [];
-      const guide = remediationGuide(item, blocks);
-      const cmd = remediationCommand(item);
 
-      const card = el("article", "lc-decision-card lc-attn-primary wot-attn-card");
-      const main = el("div", "lc-decision-main");
+      const card = el("article", "lc-triage-card lc-attn-primary wot-attn-card");
+      card.setAttribute("data-tone", tone);
+      const body = el("div", "lc-triage-body");
 
-      const meta = el("div", "wot-attn-meta");
-      meta.appendChild(makeTag(tone, item.status));
-      meta.appendChild(el("span", "lc-kind-badge is-quiet", KIND_LABEL[item.kind] || item.kind));
-      if (blocks.length > 0) {
-        const chip = el("span", "lc-meta-chip");
-        chip.setAttribute("data-tone", "warn");
-        chip.title = "Downstream dependents: " + blocks.join(", ");
-        chip.appendChild(el("strong", "", "Blocks"));
-        chip.appendChild(el("span", "", blocks.length <= 2 ? blocks.join(", ") : blocks[0] + " +" + (blocks.length - 1) + " more"));
-        meta.appendChild(chip);
-      }
-      main.appendChild(meta);
-
-      const titleRow = el("div", "wot-attn-title");
+      const title = el("h3", "lc-triage-title");
       const rowMark = makeRowBrandMark(item, 24);
-      if (rowMark) titleRow.appendChild(rowMark);
-      titleRow.appendChild(el("h3", "lc-mono", item.name));
-      main.appendChild(titleRow);
+      if (rowMark) title.appendChild(rowMark);
+      title.appendChild(el("span", "", item.name));
+      body.appendChild(title);
 
-      if (item.reason) {
-        const reasonRow = el("p", "wot-attn-reason");
-        reasonRow.appendChild(el("span", "lc-decision-eyebrow", "Observed"));
-        reasonRow.appendChild(el("span", "", item.reason));
-        main.appendChild(reasonRow);
+      if (typeof item.reason === "string" && item.reason.trim().length > 0) {
+        const cleanReason = formatAttentionReason(item.reason, remediationCommand(item)) || item.reason.trim();
+        body.appendChild(el("p", "lc-triage-observed", cleanReason));
       }
 
-      const guideBox = el("div", "lc-explain-box wot-attn-guide " + (tone === "bad" ? "bad" : tone === "open" ? "open" : "warn"));
-      const guideText = el("p", "");
-      guideText.appendChild(el("strong", "lc-explain-label", "What to do — " + guide.heading + ":"));
-      guideText.appendChild(document.createTextNode(" " + guide.instruction));
-      guideBox.appendChild(guideText);
-      guideBox.appendChild(el("code", "lc-text-well is-inline lc-mono wot-fix-cmd", cmd));
-      main.appendChild(guideBox);
+      const stub = el("aside", "lc-triage-stub");
+      stub.setAttribute("aria-label", "Classification and actions for " + item.name);
+      const topNotch = el("span", "lc-stub-notch top");
+      topNotch.setAttribute("aria-hidden", "true");
+      const botNotch = el("span", "lc-stub-notch bot");
+      botNotch.setAttribute("aria-hidden", "true");
 
-      const answers = el("div", "lc-decision-answers");
-      answers.appendChild(el("span", "lc-decision-eyebrow", "Action"));
-      answers.appendChild(makeCopyButton(cmd, "Copy fix", false));
-      if (typeof item.uiUrl === "string" && item.uiUrl.length > 0) {
-        answers.appendChild(makeOpenLink(item.uiUrl, item.uiLabel || item.name, "Open UI"));
+      const stubTop = el("div", "lc-triage-stub-top");
+      const statusCap = el("div", "lc-triage-status");
+      statusCap.setAttribute("data-tone", tone);
+      const dot = el("i", "lc-dot");
+      dot.setAttribute("data-tone", tone);
+      dot.setAttribute("aria-hidden", "true");
+      statusCap.append(dot, el("span", "", statusLabel(item.status)));
+      stubTop.appendChild(statusCap);
+
+      const meta = el("dl", "lc-triage-meta");
+      const kindField = el("div", "lc-triage-field");
+      kindField.append(el("dt", "", "Kind"), el("dd", "", KIND_LABEL[item.kind] || item.kind));
+      meta.appendChild(kindField);
+
+      if (blocks.length > 0) {
+        const blocksField = el("div", "lc-triage-field");
+        blocksField.setAttribute("data-tone", "warn");
+        blocksField.title = "Downstream dependents: " + blocks.join(", ");
+        blocksField.append(
+          el("dt", "", "Blocks"),
+          el("dd", "", blocks.length <= 2 ? blocks.join(", ") : blocks[0] + " +" + (blocks.length - 1) + " more"),
+        );
+        meta.appendChild(blocksField);
       }
-      const inspectBtn = el("button", "lc-text-button", "Inspect details");
+      stubTop.appendChild(meta);
+
+      const actions = el("div", "lc-triage-actions");
+      actions.appendChild(makeCreateTaskControl(item));
+
+      const hasUi = typeof item.uiUrl === "string" && item.uiUrl.length > 0;
+      const actionsSec = el("div", hasUi ? "lc-triage-actions-sec" : "lc-triage-actions-sec is-single");
+      if (hasUi) {
+        const openLink = el("a", "lc-button lc-button-small");
+        openLink.href = decorateCockpitUrl(item.uiUrl);
+        applyPaneLinkAttrs(openLink, item.uiLabel || item.name);
+        openLink.appendChild(el("span", "", "Open UI"));
+        openLink.insertAdjacentHTML("beforeend", OPEN_SVG);
+        actionsSec.appendChild(openLink);
+      }
+      const inspectBtn = el("button", "lc-button lc-button-small", "Details");
       inspectBtn.type = "button";
       inspectBtn.addEventListener("click", () => openDetailDrawer(item, inspectBtn));
-      answers.appendChild(inspectBtn);
+      actionsSec.appendChild(inspectBtn);
+      actions.appendChild(actionsSec);
 
-      card.append(main, answers);
+      stub.append(topNotch, stubTop, actions, botNotch);
+      card.append(body, stub);
       stack.appendChild(card);
     }
     attentionSectionEl.appendChild(stack);

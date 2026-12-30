@@ -26,6 +26,8 @@ export interface UpdateOptions {
   readonly skipUnchangedFailures?: boolean
   /** Consecutive failed probe cycles required before emitting `wotter.health.degraded` (default 1). */
   readonly healthDegradeThreshold?: number
+  /** Log single-flight lock contention at INFO instead of WARN (used by background `wotter serve`). */
+  readonly quietLockedOut?: boolean
   readonly logger?: Logger
   readonly runner?: CommandRunner
   readonly startDetached?: DetachedStarter
@@ -107,10 +109,12 @@ export async function updateTargets(
 ): Promise<UpdateSummary> {
   const lock = acquireSingleFlightLock(config.stateDir, { waitSeconds: options.waitSeconds })
   if (!lock) {
-    options.logger?.warn("wotter update skipped because another update holds the single-flight lock", {
-      event: "wotter.update.locked",
-      stateDir: config.stateDir,
-    })
+    const lockFields = { event: "wotter.update.locked", stateDir: config.stateDir }
+    if (options.quietLockedOut) {
+      options.logger?.info("wotter update skipped because another update holds the single-flight lock", lockFields)
+    } else {
+      options.logger?.warn("wotter update skipped because another update holds the single-flight lock", lockFields)
+    }
     return { ok: false, lockedOut: true, results: [] }
   }
 

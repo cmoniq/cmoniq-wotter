@@ -31,7 +31,7 @@ license: "Apache-2.0"
 | `wotter doctor [--config <path>] [--ide <name>] [--json]` | Read-only health check across configuration, Cmoniq tools registry entry, bundled skills, and local target state (exits `1` if any check fails). |
 | `wotter uninstall [pack\|tool...] [--yes] [--config <path>] [--purge] [--json]` | Uninstall a Cmoniq pack/tool (with positional targets), or remove wotter's bundled skills and registry entry while preserving `config.json` unless `--purge` is passed. |
 | `wotter check [--config <path>] [--json]` | Validate configuration syntax, keys, `repoRoot` readability, probe definitions, and acyclic target dependencies without mutating anything. |
-| `wotter serve [--config <path>]` | Run `wotter update` periodically at `pollIntervalSeconds` (default `60`s) and serve the strictly read-only loopback Service Cockpit & status Web UI on `http://127.0.0.1:<uiPort>` (default `4176`, `0` disables). |
+| `wotter serve [--config <path>]` | Run `wotter update` periodically at `pollIntervalSeconds` (default `60`s) and serve the loopback Service Cockpit & status Web UI on `http://127.0.0.1:<uiPort>` (default `4176`, `0` disables; read-only status routes plus scoped `POST /api/tasks` to create `rattorney` investigation tasks). |
 
 - **Exit codes:** `0` succeeded, `1` target failure, refused plan/apply, or active single-flight lock, `2` unknown command, flag, or unallowlisted target (loud refusal with nearest valid match).
 

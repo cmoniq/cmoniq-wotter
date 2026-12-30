@@ -1,6 +1,10 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { remediationGuideForTarget } from "../src/ui-client-attention.js"
+import {
+  CLIENT_ATTENTION_SCRIPT,
+  formatAttentionReason,
+  remediationGuideForTarget,
+} from "../src/ui-client-attention.js"
 import { summarizeInventoryGroup } from "../src/ui-client-sections.js"
 
 describe("SRQ-WOT-006: operator remediation directions and Healthy Inventory category summaries", () => {
@@ -107,5 +111,59 @@ describe("SRQ-WOT-006: operator remediation directions and Healthy Inventory cat
       ],
     )
     assert.equal(deckSummary.summaryNote, "1 core · 1 tool decks compiled & synced")
+  })
+
+  it("strips duplicate trailing run commands from attention reasons and keeps cards free of nested explain boxes", () => {
+    assert.equal(
+      formatAttentionReason(
+        "1 worktree needs attention: d959c73f (dirty, idle 53 h); run: rattorney worktree clean",
+        "rattorney worktree clean",
+      ),
+      "1 worktree needs attention: d959c73f (dirty, idle 53 h)",
+    )
+    assert.equal(
+      formatAttentionReason(
+        "4 worktrees need attention (run: rattorney worktree clean)",
+        "rattorney worktree clean",
+      ),
+      "4 worktrees need attention",
+    )
+    assert.equal(formatAttentionReason("run: rattorney worktree clean", "rattorney worktree clean"), "")
+    assert.equal(
+      formatAttentionReason("check failed; run: other-cmd", "wotter status foo"),
+      "check failed; run: other-cmd",
+    )
+    assert.equal(
+      formatAttentionReason("stale rattorney MCP server(s): pid=123 (opencode)", "wotter update mcp-rattorney"),
+      "stale rattorney MCP server(s): pid=123 (opencode)",
+    )
+
+    assert.ok(CLIENT_ATTENTION_SCRIPT.includes("lc-triage-card lc-attn-primary"), "Needs Attention cards must use purpose-built lc-triage-card")
+    assert.ok(CLIENT_ATTENTION_SCRIPT.includes("lc-triage-body"), "left side must hold reading sections in lc-triage-body")
+    assert.ok(CLIENT_ATTENTION_SCRIPT.includes("lc-triage-observed"), "left side must display unwrapped diagnostic in lc-triage-observed")
+    assert.ok(CLIENT_ATTENTION_SCRIPT.includes("lc-triage-stub"), "right side must hold classification and actions in lc-triage-stub")
+    assert.ok(CLIENT_ATTENTION_SCRIPT.includes("lc-triage-status"), "status must integrate into lc-triage-status cap")
+    assert.ok(CLIENT_ATTENTION_SCRIPT.includes("lc-triage-meta"), "classification metadata must integrate into lc-triage-meta")
+    assert.ok(CLIENT_ATTENTION_SCRIPT.includes("lc-triage-actions"), "actions must integrate into lc-triage-actions")
+    assert.ok(CLIENT_ATTENTION_SCRIPT.includes("lc-button lc-button-accent"), "Create task must use highlighted lc-button-accent primary action styling")
+    assert.ok(CLIENT_ATTENTION_SCRIPT.includes("Create task"), "triage stub must offer a Create task action")
+    assert.ok(CLIENT_ATTENTION_SCRIPT.includes("/api/tasks"), "Create task action must post to /api/tasks")
+    for (const forbidden of [
+      "lc-triage-remedy",
+      "lc-triage-cmd",
+      "Copy all fixes",
+      "lc-slip",
+      "lc-explain-box",
+      "lc-text-well",
+      "lc-kind-badge",
+      "lc-meta-chip",
+      "lc-decision-eyebrow",
+    ]) {
+      assert.equal(
+        CLIENT_ATTENTION_SCRIPT.includes(forbidden),
+        false,
+        `Needs Attention cards must stay slim and integrate content natively without ${forbidden}`,
+      )
+    }
   })
 })

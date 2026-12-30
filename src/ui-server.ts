@@ -1,12 +1,9 @@
 import { existsSync, readFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import { resolve } from "node:path"
-import {
-  createCmoniqUiDiscoveryCache,
-  formatPrettyLocalUrl,
-  registerRunningToolUi,
-} from "@cmoniq/cmoniq-config"
+import { createCmoniqUiDiscoveryCache, formatPrettyLocalUrl, registerRunningToolUi } from "@cmoniq/cmoniq-config"
 import type { Logger } from "@cmoniq/cmoniq-logging"
+import type { LayerSnapshot } from "@cmoniq/cmoniq-map"
 import type { CommandRunner } from "./exec.js"
 import type { HealthCheckCache } from "./health-cache.js"
 import { probeHealthTargets } from "./inspect-health.js"
@@ -15,6 +12,8 @@ import type { TargetSnapshot, WotterConfig } from "./types.js"
 import { readTaskybaraPauseSnapshot } from "./taskybara-pause.js"
 import { loadBrandAssetSvg } from "./ui-brands.js"
 import { extractCockpitEntries, type CockpitUiEntry } from "./ui-cockpit.js"
+import { handleCreateTaskRequest, type AttentionTaskCreator } from "./ui-create-task.js"
+import { handleMapRouteRequest } from "./ui-map.js"
 import { renderStatusPage } from "./ui-page.js"
 import {
   applyPrettyUrlsToSnapshots,
@@ -33,16 +32,10 @@ import {
   WOTTER_UI_LABEL,
 } from "./register-ui.js"
 import { buildDesignSystemBundle } from "./ui-tokens.js"
+import { advertisedUiHost } from "./ui-host.js"
 import { createUiSnapshotCache } from "./ui-snapshot-cache.js"
 
-export {
-  DEFAULT_WOTTER_UI_PORT,
-  registerWotterUiFromConfig,
-  UI_BIND_HOST,
-  WOTTER_TOOL_KEY,
-  WOTTER_UI_HEALTH_PATH,
-  WOTTER_UI_LABEL,
-}
+export { DEFAULT_WOTTER_UI_PORT, registerWotterUiFromConfig, UI_BIND_HOST, WOTTER_TOOL_KEY, WOTTER_UI_HEALTH_PATH, WOTTER_UI_LABEL }
 
 /** Running loopback Web UI server handle. */
 export interface StatusUiServer {
@@ -76,6 +69,10 @@ export interface StatusUiOptions {
   readonly proxyPort?: number
   /** Rewrite local loopback URLs to `*.localhost` in rendered launchers, `/api/status`, and `/api/cockpits`. */
   readonly prettyUrls?: boolean
+  /** Optional injectable task creator for `POST /api/tasks` (tests and live previews). */
+  readonly createTask?: AttentionTaskCreator
+  /** Optional injectable health-layer provider for `GET /api/map/layers/health`. */
+  readonly getHealthLayer?: (forceRefresh: boolean) => Promise<LayerSnapshot>
 }
 
 function loadBrandMarkSvg(repoRoot?: string | null): string | null {
@@ -110,11 +107,11 @@ function sendResponse(res: ServerResponse, status: number, contentType: string, 
   res.end(body)
 }
 
-function bindLoopbackServer(server: Server, port: number): Promise<{ readonly ok: true; readonly port: number } | { readonly ok: false; readonly error: NodeJS.ErrnoException }> {
+function bindServer(server: Server, port: number, host: string = UI_BIND_HOST): Promise<{ readonly ok: true; readonly port: number } | { readonly ok: false; readonly error: NodeJS.ErrnoException }> {
   return new Promise((resolveBind) => {
     const onError = (err: NodeJS.ErrnoException) => resolveBind({ ok: false, error: err })
     server.once("error", onError)
-    server.listen(port, UI_BIND_HOST, () => {
+    server.listen(port, host, () => {
       server.off("error", onError)
       const addr = server.address()
       resolveBind({ ok: true, port: typeof addr === "object" && addr ? addr.port : port })
@@ -206,6 +203,19 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
 
     const parsedUrl = new URL(req.url ?? "/", `http://${UI_BIND_HOST}`)
     const urlPath = parsedUrl.pathname
+    if (urlPath === "/api/tasks") {
+      void handleCreateTaskRequest(req, res, {
+        repoRoot: config.repoRoot,
+        targets: config.targets,
+        env,
+        logger,
+        runner: options.runner,
+        prettyBaseUrl: activePrettyBaseUrl,
+        getSnapshots,
+        createTask: options.createTask,
+      })
+      return
+    }
     if (req.method !== "GET" && req.method !== "HEAD") {
       sendResponse(res, 405, "application/json; charset=utf-8", JSON.stringify({ error: "method_not_allowed" }), {
         Allow: "GET, HEAD",
@@ -242,6 +252,9 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
         })
         return
       }
+    }
+    if (handleMapRouteRequest(req, res, parsedUrl, { config, env, logger, getSnapshots, getHealthLayer: options.getHealthLayer })) {
+      return
     }
     if (urlPath === "/healthz") {
       const payload = JSON.stringify({ ok: true, service: WOTTER_TOOL_KEY })
@@ -294,14 +307,15 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
   }
 
   let boundPort = config.uiPort
+  const uiBindHost = config.uiHost ?? UI_BIND_HOST
   const server = createServer((req, res) => handleRequest(req, res, boundPort))
   server.on("upgrade", (req, socket, head) => handleLocalhostUpgrade(req, socket, head, getRoutes()))
 
-  const uiBind = await bindLoopbackServer(server, config.uiPort)
+  const uiBind = await bindServer(server, config.uiPort, uiBindHost)
   if (!uiBind.ok) {
-    logger.warn("wotter status UI failed to bind loopback port; continuing update loop", {
+    logger.warn("wotter status UI failed to bind port; continuing update loop", {
       event: "wotter.ui.bind_failed",
-      host: UI_BIND_HOST,
+      host: uiBindHost,
       port: config.uiPort,
       error: uiBind.error.message,
     })
@@ -317,7 +331,7 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
     let activeProxyListenerPort = requestedProxyPort
     const candidateProxy = createServer((req, res) => handleRequest(req, res, activeProxyListenerPort))
     candidateProxy.on("upgrade", (req, socket, head) => handleLocalhostUpgrade(req, socket, head, getRoutes()))
-    const proxyBind = await bindLoopbackServer(candidateProxy, requestedProxyPort)
+    const proxyBind = await bindServer(candidateProxy, requestedProxyPort, UI_BIND_HOST)
     if (proxyBind.ok) {
       proxyServer = candidateProxy
       boundProxyPort = proxyBind.port
@@ -342,7 +356,7 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
   activePrettyBaseUrl = enablePretty ? formatWotterProxyBaseUrl(boundProxyPort ?? boundPort) : null
   discoveryCache = cockpitDiscovery()
 
-  const uiUrl = `http://${UI_BIND_HOST}:${boundPort}`
+  const uiUrl = `http://${advertisedUiHost(uiBindHost)}:${boundPort}`
   const registration =
     options.registerUi === false
       ? { registered: false, cleanup: () => {} }
@@ -357,14 +371,15 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
           ...(options.probeFetch ? { fetchImpl: options.probeFetch } : {}),
         })
 
-  logger.info("wotter status UI listening on loopback", {
+  logger.info("wotter status UI listening", {
     event: "wotter.ui.started",
+    host: uiBindHost,
     url: uiUrl,
     ...(activePrettyBaseUrl ? { prettyUrl: activePrettyBaseUrl } : {}),
   })
 
   return {
-    host: UI_BIND_HOST,
+    host: uiBindHost,
     port: boundPort,
     proxyPort: boundProxyPort,
     prettyBaseUrl: activePrettyBaseUrl,

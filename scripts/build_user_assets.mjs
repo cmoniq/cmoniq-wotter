@@ -7,7 +7,7 @@
  * When invoked outside the monorepo (e.g. from a packaged tarball), preserves existing `dist/assets/`.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -233,10 +233,15 @@ if (existsSync(TOKENS_JSON)) {
   writeFileSync(join(OUT_DIR, "tokens.css"), readFileSync(join(BUNDLED_DIR, "tokens.css"), "utf8"), "utf8")
 }
 
-for (const sheet of ["tokens.css", "core.css", "components.css"]) {
-  const srcPath = join(DESIGN_SYSTEM_DIR, sheet)
-  const fallbackPath = join(BUNDLED_DESIGN_SYSTEM_DIR, sheet)
-  const outName = `lc-${sheet}`
+for (const [relSrc, localName] of [
+  ["tokens.css", "tokens.css"],
+  ["core.css", "core.css"],
+  ["components.css", "components.css"],
+  ["projects/wotter.css", "wotter.css"],
+]) {
+  const srcPath = join(DESIGN_SYSTEM_DIR, relSrc)
+  const fallbackPath = join(BUNDLED_DESIGN_SYSTEM_DIR, localName)
+  const outName = `lc-${localName}`
   if (existsSync(srcPath)) {
     const content = readFileSync(srcPath, "utf8")
     writeFileSync(join(OUT_DIR, outName), content, "utf8")
@@ -266,7 +271,6 @@ const BRAND_SLUGS = [
   "converseal",
   "ide-adapter",
   "lockodile",
-  "pigeonhold",
   "quotapus",
   "quotapus-pro",
   "rattorney",
@@ -277,7 +281,6 @@ const BRAND_SLUGS = [
   "reqoncile",
   "rizzler",
   "rizzstructions",
-  "simon-workbench",
   "squirrelevant",
   "taskybara",
   "tracehound",
@@ -286,6 +289,7 @@ const BRAND_SLUGS = [
 ]
 const BRANDS_OUT_DIR = join(OUT_DIR, "brands")
 mkdirSync(BRANDS_OUT_DIR, { recursive: true })
+const expectedBrandFiles = new Set(["cmoniq-wordmark.svg"])
 const cmoniqWordmarkSrc = join(REPO_ROOT, "05_documentation/00_site/static/system-map/assets/cmoniq-wordmark.svg")
 copyWithBundledFallback(
   cmoniqWordmarkSrc,
@@ -296,11 +300,21 @@ for (const slug of BRAND_SLUGS) {
   for (const theme of ["dark", "light"]) {
     const src = join(REPO_ROOT, "05_documentation/00_site/static/img/brand-marks/lockups", theme, `${slug}.svg`)
     const fileName = `lockup-${slug}-${theme}.svg`
+    expectedBrandFiles.add(fileName)
     copyWithBundledFallback(src, join(BUNDLED_BRANDS_DIR, fileName), join(BRANDS_OUT_DIR, fileName))
   }
   const boxedSrc = join(REPO_ROOT, "05_documentation/00_site/static/img/brand-marks/boxed", `${slug}.svg`)
   const markFileName = `mark-${slug}.svg`
+  expectedBrandFiles.add(markFileName)
   copyWithBundledFallback(boxedSrc, join(BUNDLED_BRANDS_DIR, markFileName), join(BRANDS_OUT_DIR, markFileName))
+}
+for (const entry of readdirSync(BRANDS_OUT_DIR)) {
+  if (entry.endsWith(".svg") && !expectedBrandFiles.has(entry)) rmSync(join(BRANDS_OUT_DIR, entry), { force: true })
+}
+if (UPDATE_BUNDLED && existsSync(BUNDLED_BRANDS_DIR)) {
+  for (const entry of readdirSync(BUNDLED_BRANDS_DIR)) {
+    if (entry.endsWith(".svg") && !expectedBrandFiles.has(entry)) rmSync(join(BUNDLED_BRANDS_DIR, entry), { force: true })
+  }
 }
 
 if (existsSync(UMBRELLA_JSON) && existsSync(BUNDLES_JSON) && existsSync(RELEASES_JSON) && existsSync(PROMPTS_JSON)) {

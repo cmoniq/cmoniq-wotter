@@ -25,7 +25,7 @@ test(
         `bundled/${file} drifted from monorepo sources. Way out: node 08_devOps_projects/wotter/scripts/build_user_assets.mjs --update-bundled`,
       )
     }
-    for (const sheet of ["tokens.css", "core.css", "components.css"]) {
+    for (const sheet of ["tokens.css", "core.css", "components.css", "wotter.css"]) {
       const copy = join(PKG_ROOT, "design-system", sheet)
       const built = join(PKG_ROOT, "dist", "assets", `lc-${sheet}`)
       assert.ok(existsSync(copy), `missing design-system/${sheet}; run: node scripts/build_user_assets.mjs --update-bundled`)

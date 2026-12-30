@@ -21,6 +21,7 @@ import { setCmoniqToolUi } from "@cmoniq/cmoniq-config"
 import { runCli } from "../src/cli.js"
 import { handleWotterMcpMessage } from "../src/mcp-server.js"
 import { appendEmbedPaneParam, renderCockpitInnerHtml } from "../src/ui-cockpit.js"
+import { INFO_DIALOG_SCRIPT, WOTTER_INFO_FLAVORS } from "../src/ui-info-dialog.js"
 import { attachWotterTargetUiLinks, buildWotterTargetUiLink } from "../src/ui-link.js"
 import { renderStatusPage } from "../src/ui-page.js"
 import { startStatusUiServer } from "../src/ui-server.js"
@@ -56,12 +57,35 @@ describe("wotter ?embed=pane, #target=<name> deep link & target uiLink handoffs 
       "left brandmark trigger must start disabled when 0 siblings live",
     )
     assert.match(brandZoneMatch[1]!, /id="cockpits-popover" class="lc-popover lc-brand-switcher-popover"/, "left popover must use .lc-brand-switcher-popover")
+    assert.match(pageHtml, /<dialog id="cockpits-palette" class="lc-dialog/)
+    assert.match(pageHtml, /<h2 class="lc-info-dialog-title" id="cockpits-palette-title">Command palette<\/h2>/)
+    assert.match(pageHtml, /<div class="lc-dialog-foot cockpit-switch-foot">/)
+    assert.match(pageHtml, /id="info-open-btn" class="lc-info-trigger lc-pane-hide"/)
+    assert.match(pageHtml, /id="info-modal-layer" class="lc-modal-layer"/)
+    assert.match(pageHtml, /id="info-dialog" class="lc-info-dialog"/)
+
+    // Rule 5 Flavor Registry integrity: no dangling children, no cycles, live DOM anchors, parent data-part parity
+    const byId = new Map(WOTTER_INFO_FLAVORS.map((f) => [f.id, f]))
+    const walk = (id: string, seen: Set<string>): void => {
+      assert.ok(!seen.has(id), `cycle at ${id}`)
+      const entry = byId.get(id)
+      assert.ok(entry, `dangling flavor ${id}`)
+      assert.ok(pageHtml.includes(`id="${entry.anchor.replace(/^#/, "")}"`), `missing live anchor ${entry.anchor}`)
+      seen.add(id)
+      for (const childId of entry.children ?? []) {
+        assert.ok(INFO_DIALOG_SCRIPT.includes(`"data-part": "${childId}"`), `missing data-part="${childId}"`)
+        walk(childId, new Set(seen))
+      }
+    }
+    for (const flavor of WOTTER_INFO_FLAVORS) walk(flavor.id, new Set())
 
     const scriptMatch = pageHtml.match(/<script>([\s\S]*)<\/script>/)
     assert.ok(scriptMatch?.[1], "status page ships inline client script")
     assert.doesNotThrow(() => new vm.Script(scriptMatch[1]))
     assert.match(scriptMatch[1], /lc-brand-switcher-row-brand/)
     assert.match(scriptMatch[1], /\/assets\/brands\/lockup-/)
+    assert.match(scriptMatch[1], /collectQuickActions/)
+    assert.match(scriptMatch[1], /Open UI guide/)
     assert.match(scriptMatch[1], /stripThemeQueryParam/)
     assert.match(scriptMatch[1], /syncCockpitThemeLinks/)
     assert.match(scriptMatch[1], /parseTargetHash/)

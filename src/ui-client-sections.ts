@@ -145,7 +145,7 @@ export const CLIENT_SECTIONS_SCRIPT = `
 
     const stack = el("div", "wot-inv-stack");
     for (const { kind, title, items, summary } of populated) {
-      const fold = el("details", "lc-fold-card lc-attn-quiet wot-inv-fold");
+      const fold = el("details", "lc-fold-card lc-attn-quiet lc-inventory-group");
       fold.dataset.kind = kind;
       if (openInventoryKinds.has(kind)) fold.open = true;
       fold.addEventListener("toggle", () => {
@@ -154,9 +154,9 @@ export const CLIENT_SECTIONS_SCRIPT = `
       });
 
       const summaryEl = el("summary", "");
-      const summaryInner = el("span", "wot-inv-summary");
-      const summaryTop = el("span", "wot-inv-summary-top");
-      summaryTop.appendChild(el("span", "wot-inv-title", title));
+      const summaryInner = el("span", "lc-inventory-summary");
+      const summaryTop = el("span", "lc-inventory-summary-top");
+      summaryTop.appendChild(el("span", "lc-inventory-title", title));
       const tally = el("span", "lc-tally");
       const currentSpan = el("span", "", summary.healthyCount + "/" + summary.totalCount + " current");
       currentSpan.setAttribute("data-tone", "good");
@@ -168,32 +168,35 @@ export const CLIENT_SECTIONS_SCRIPT = `
       }
       summaryTop.appendChild(tally);
       summaryInner.appendChild(summaryTop);
-      summaryInner.appendChild(el("span", "lc-small-print wot-inv-summary-note", summary.summaryNote));
+      summaryInner.appendChild(el("span", "lc-inventory-note", summary.summaryNote));
       summaryEl.appendChild(summaryInner);
       fold.appendChild(summaryEl);
 
-      const body = el("div", "lc-fold-card-body wot-inv-body");
+      const body = el("div", "lc-fold-card-body lc-inventory-body");
       const list = el("ul", "lc-row-list");
       const rows = items.map((item) => ({ item, mark: makeRowBrandMark(item, 20) }));
       const hasMarks = rows.some((r) => r.mark !== null);
       for (const { item, mark } of rows) {
         const li = el("li", "");
-        const rowBtn = el("button", "lc-row wot-inv-row");
+        const rowBtn = el("button", "lc-row lc-inventory-row");
         rowBtn.type = "button";
-        const lead = el("span", "wot-inv-lead");
+        const lead = el("span", "lc-inventory-lead");
         if (mark) lead.appendChild(mark);
-        else if (hasMarks) lead.appendChild(el("span", "wot-row-mark"));
+        else if (hasMarks) lead.appendChild(el("span", "lc-inventory-mark"));
         const main = el("span", "lc-row-main");
         main.appendChild(el("span", "lc-row-name lc-mono", item.name));
         if (item.reason) main.appendChild(el("span", "lc-row-detail", item.reason));
         lead.appendChild(main);
         rowBtn.appendChild(lead);
-        const right = el("span", "wot-inv-row-meta");
+        const right = el("span", "lc-inventory-meta");
         if (item.observedIdentity && item.observedIdentity !== "-") {
           const shortId = item.observedIdentity.length > 14 ? item.observedIdentity.slice(0, 12) + "…" : item.observedIdentity;
-          right.appendChild(el("span", "lc-small-print lc-mono", shortId));
+          right.appendChild(el("span", "lc-inventory-sha", shortId));
         }
-        right.appendChild(el("span", "lc-small-print", "Details"));
+        const inspectCue = el("span", "lc-inventory-inspect");
+        inspectCue.appendChild(el("span", "", "Details"));
+        inspectCue.insertAdjacentHTML("beforeend", CHEV_SVG);
+        right.appendChild(inspectCue);
         rowBtn.appendChild(right);
         rowBtn.addEventListener("click", () => openDetailDrawer(item, rowBtn));
         li.appendChild(rowBtn);
@@ -249,24 +252,53 @@ export const CLIENT_SECTIONS_SCRIPT = `
     cmdBlock.appendChild(makeCopyButton(cmd, "Copy command", false));
     detailBody.appendChild(cmdBlock);
 
-    const techFacts = el("dl", "lc-fact-list");
-    if (item.upstreamUrl && item.upstreamUrl !== item.uiUrl) {
-      techFacts.appendChild(el("dt", "", "Upstream"));
-      techFacts.appendChild(el("dd", "lc-mono", displayAddress(item.upstreamUrl)));
+    const desiredVal = item.desiredIdentity || "-";
+    const observedVal = item.observedIdentity || "-";
+    const inSync = item.status === "current" || desiredVal === observedVal;
+    const diffBox = el("div", "lc-identity-diff");
+    diffBox.setAttribute("data-match", inSync ? "true" : "false");
+
+    const diffHead = el("div", "lc-identity-head");
+    diffHead.appendChild(el("span", "", "Build identity"));
+    const verdict = el("span", "lc-identity-verdict");
+    verdict.setAttribute("data-tone", inSync ? "good" : "warn");
+    const vDot = el("span", "lc-dot");
+    vDot.setAttribute("data-tone", inSync ? "good" : "warn");
+    vDot.setAttribute("aria-hidden", "true");
+    verdict.append(vDot, el("span", "", inSync ? "In sync" : "Drift detected"));
+    diffHead.appendChild(verdict);
+    diffBox.appendChild(diffHead);
+
+    const idGrid = el("dl", "lc-identity-grid");
+    const desiredCell = el("div", "lc-identity-cell");
+    desiredCell.append(el("dt", "", "Desired"), el("dd", "", desiredVal));
+    const observedCell = el("div", "lc-identity-cell is-observed");
+    observedCell.append(el("dt", "", "Observed"), el("dd", "", observedVal));
+    idGrid.append(desiredCell, observedCell);
+    diffBox.appendChild(idGrid);
+
+    const hasDeps = (item.upstreamUrl && item.upstreamUrl !== item.uiUrl) || (Array.isArray(item.dependsOn) && item.dependsOn.length > 0) || blocks.length > 0;
+    if (hasDeps) {
+      const deps = el("dl", "lc-identity-deps");
+      if (item.upstreamUrl && item.upstreamUrl !== item.uiUrl) {
+        const row = el("div", "lc-identity-dep-row");
+        row.append(el("dt", "", "Upstream"), el("dd", "", displayAddress(item.upstreamUrl)));
+        deps.appendChild(row);
+      }
+      if (Array.isArray(item.dependsOn) && item.dependsOn.length > 0) {
+        const row = el("div", "lc-identity-dep-row");
+        row.append(el("dt", "", "Depends on"), el("dd", "", item.dependsOn.join(", ")));
+        deps.appendChild(row);
+      }
+      if (blocks.length > 0) {
+        const row = el("div", "lc-identity-dep-row");
+        row.setAttribute("data-tone", "warn");
+        row.append(el("dt", "", "Blocks"), el("dd", "", blocks.join(", ")));
+        deps.appendChild(row);
+      }
+      diffBox.appendChild(deps);
     }
-    techFacts.appendChild(el("dt", "", "Desired identity"));
-    techFacts.appendChild(el("dd", "lc-mono", item.desiredIdentity || "-"));
-    techFacts.appendChild(el("dt", "", "Observed identity"));
-    techFacts.appendChild(el("dd", "lc-mono", item.observedIdentity || "-"));
-    if (Array.isArray(item.dependsOn) && item.dependsOn.length > 0) {
-      techFacts.appendChild(el("dt", "", "Depends on"));
-      techFacts.appendChild(el("dd", "lc-mono", item.dependsOn.join(", ")));
-    }
-    if (blocks.length > 0) {
-      techFacts.appendChild(el("dt", "", "Blocks"));
-      techFacts.appendChild(el("dd", "lc-mono", blocks.join(", ")));
-    }
-    detailBody.appendChild(makeDisclosure("Identities & dependencies", techFacts, item.status !== "current"));
+    detailBody.appendChild(makeDisclosure("Identities & dependencies", diffBox, item.status !== "current"));
   }
 
   function openDetailDrawer(item, triggerEl) {

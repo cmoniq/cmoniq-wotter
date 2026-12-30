@@ -210,6 +210,8 @@ export interface WotterConfig {
   readonly pollIntervalSeconds: number
   /** Loopback HTTP port for the read-only status Web UI served by wotter serve (0 disables). */
   readonly uiPort: number
+  /** Optional bind host for the status Web UI; defaults to 127.0.0.1 when omitted (SRQ-WOT-006). */
+  readonly uiHost?: string
   /** Optional loopback HTTP port for the built-in `*.localhost` pretty-URL proxy (default 80 in serve; 0 disables). */
   readonly proxyPort?: number
   readonly stateDir: string

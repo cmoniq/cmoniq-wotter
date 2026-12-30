@@ -311,13 +311,19 @@ describe("mcp-server target detection, stale reporting, and rizzstructions publi
     assert.match(badRes.reason, /unknown configuration key "restart"/)
   })
 
-  it("wotter check accepts workstation.json with mcp-rattorney and mcp-reqcoon", async (t) => {
+  it("wotter check accepts workstation.json with mcp-rattorney, mcp-reqcoon, and mcp-converseal", async (t) => {
     const pkgRoot = join(import.meta.dirname, "../..")
     const monorepoRoot = join(pkgRoot, "../..")
     const cfgPath = join(monorepoRoot, "02_configs/wotter/workstation.json")
     if (!existsSync(cfgPath)) {
       t.skip("personal workstation.json is not present in the public repository")
       return
+    }
+    const loaded = loadConfig(cfgPath, { ...process.env, WOTTER_REPO_ROOT: monorepoRoot })
+    assert.equal(loaded.ok, true)
+    if (loaded.ok) {
+      const mcpNames = loaded.config.targets.filter((target) => target.kind === "mcp-server").map((target) => target.name)
+      assert.deepEqual(mcpNames, ["mcp-rattorney", "mcp-reqcoon", "mcp-converseal"])
     }
     let out = ""
     let err = ""

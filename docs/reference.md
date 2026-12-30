@@ -39,7 +39,7 @@ wotter <command> [options]
 | `doctor` | — | `--config`, `--ide`, `--json` | Read-only diagnostic check across config, tools registry, bundled skills, and local targets |
 | `uninstall` | `[pack\|tool...]` | `--yes`, `--ide`, `--config`, `--purge`, `--json` | Preview removal of a Cmoniq pack/tool when positionals are passed (add `--yes` to execute), or directly remove wotter's skills and registry entry when called with no positionals (`--purge` also deletes `config.json`). Tools of the pack that are not installed are left out and named; a tool that is registered but whose command does not answer refuses the uninstall before the first step |
 | `check` | — | `--config`, `--json` | Strictly validate configuration keys, value types, probes, and acyclic dependencies without mutating disk |
-| `serve` | — | `--config` | Run periodic `wotter update` cycles and serve the strictly read-only loopback Service Cockpit Web UI |
+| `serve` | — | `--config` | Run periodic `wotter update` cycles and serve the loopback Service Cockpit Web UI (read-only status routes plus `POST /api/tasks` to file `rattorney` investigation tasks) |
 | `help` | — | — | Print usage text and exit `0` |
 
 ### Options
@@ -87,7 +87,8 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 | `mode` | inferred | `"user"` (zero-config or user-managed targets) or `"workstation"` (repository-backed targets) |
 | `repoRoot` | required in Workstation Mode | Readable repository checkout path (`${REPO_ROOT}`, `${HOME}`, and `~` supported) |
 | `pollIntervalSeconds` | `60` | Positive integer interval between `wotter serve` cycles |
-| `uiPort` | `4176` | Loopback (`127.0.0.1`) port for the strictly read-only Service Cockpit Web UI (`0` disables) |
+| `uiPort` | `4176` | Loopback (`127.0.0.1`) port for the Service Cockpit Web UI (`0` disables) |
+| `uiHost` | `127.0.0.1` | Optional bind IP literal or `localhost` for the Service Cockpit Web UI (e.g. `0.0.0.0` inside a container behind a host `127.0.0.1` port publish) |
 | `proxyPort` | `80` in `serve` | Optional loopback port for the built-in `*.localhost` pretty-URL host router (`0` disables; fails open to `uiPort` if port 80 is privileged or occupied) |
 | `stateDir` | `$XDG_STATE_HOME/wotter` | Directory for `state.json`, `update.lock`, and persisted `plans/` |
 | `pendingRefreshFile` | `$XDG_STATE_HOME/taskybara/pending-refresh.json` | Marker file recording busy-deferred service refreshes |
@@ -159,11 +160,15 @@ Destructive `--purge` and `--force` operations are never exposed over MCP, and `
 
 When `uiPort > 0`, `wotter serve` binds strictly to `127.0.0.1:<uiPort>` (failing open without aborting scheduled updates if the port is occupied) and registers its UI entry (`uiUrl`, `uiLabel`, `uiHealthPath: "/healthz"`, with `ephemeral: true` on non-default ports) in `cmoniq-tools.json` on startup:
 
-- `GET /` — Single-page HTML Service Cockpit styled from build-time bundled design tokens featuring the attention-first `Needs Attention` panel (with copyable CLI fix commands), compact `Workspace Launchers` (local dev cockpits + folded board/online apps), live sibling cockpit switcher, collapsed `Healthy Inventory` fold-cards, slide-over target detail drawer, and `taskybara` pause status (zero forms or mutating controls).
+- `GET /` — Single-page HTML Service Cockpit styled from build-time bundled design tokens featuring the attention-first `Needs Attention` split triage cards (`Create task`, optional `Open UI`, `Details`), compact `Workspace Launchers` (local dev cockpits + folded board/online apps), embedded `System Map` (`@cmoniq/cmoniq-map`) with wotter's live health layer, live sibling cockpit switcher, collapsed `Healthy Inventory` fold-cards, slide-over target detail drawer (holding remediation notes and copyable CLI fix commands on demand), and `taskybara` pause status (zero target/service/registry mutating controls).
 - `GET /healthz` — Lightweight JSON liveness check (`{ "ok": true, "service": "wotter" }`) without running target probes.
 - `GET /api/cockpits` — Live read-only discovery of running sibling Cmoniq cockpits registered in `cmoniq-tools.json` (pass `?refresh=1` to bypass the discovery cache).
 - `GET /api/status` — JSON status across all targets and `taskybara` tools-registry pause state (pass `?refresh=1` to bypass any short snapshot cache and force a live probe).
-- Any method other than `GET` or `HEAD` on `wotter`'s own routes (`127.0.0.1:<uiPort>`, `localhost`, `wotter.localhost`) returns HTTP `405` with `Allow: GET, HEAD`.
+- `GET /api/map` — Immediate JSON map document composing `@cmoniq/cmoniq-map`'s public connections with an optional local private overlay from `~/.config/cmoniq/map.json` (overridable via `$CMONIQ_MAP_FILE`, never logged), filtered to installed Cmoniq tools plus neutral and custom private parts; responds without waiting for health probes.
+- `GET /api/map/layers/health` — Live `Health` layer snapshot mapping `wotter status` target states (`ok`, `attention`, `failed`) onto visible map parts, leaving untargeted parts unmarked, and returning HTTP `503` with `status: "unavailable"` and empty entries whenever the layer fails or is unavailable (pass `?refresh=1` to force a fresh probe).
+- `GET /assets/cmoniq-map/<file>.js` — Strictly allowlisted browser ESM modules served directly from the installed `@cmoniq/cmoniq-map` package.
+- `POST /api/tasks` — Scoped loopback action accepting `{ "targetName": "<name>" }` for a non-current target (`400`/`404`/`409` on invalid, unknown, or already-`current` targets), invoking `rattorney task create` on `PATH` to open an investigation, fix, and double-loop evaluation task (`201` with `{ task }`, `502` on `rattorney` failure) without mutating any wotter target, local service, or `cmoniq-tools.json`. Any non-`POST` method on `/api/tasks` returns HTTP `405` with `Allow: POST`.
+- Any method other than `GET` or `HEAD` on all other `wotter` routes (`127.0.0.1:<uiPort>`, `localhost`, `wotter.localhost`) returns HTTP `405` with `Allow: GET, HEAD`.
 - **Built-in `*.localhost` pretty URLs:** `wotter serve` also routes RFC 6761 `<tool>.localhost` subdomains strictly to registered loopback Cmoniq UIs (from `config.targets` and `cmoniq-tools.json`) with zero external reverse proxy or `/etc/hosts` edits. It attempts loopback port `80` (`proxyPort`) fail-open for zero-port URLs (`http://wotter.localhost/`, `http://reqcoon.localhost/`, `http://rattorney.localhost/`, `http://rizzstructions.localhost/`, `http://tracehound.localhost/`) and falls back cleanly to `http://<tool>.localhost:<uiPort>/` when port `80` is privileged or occupied, advertising its active `uiProxyUrl` in `cmoniq-tools.json` so sibling `Cockpits` switchers use pretty URLs automatically.
 
 ---

@@ -1,6 +1,8 @@
 import { renderTaskybaraPauseInnerHtml, type TaskybaraPauseSnapshot } from "./taskybara-pause.js"
+import { CLIENT_MAP_SCRIPT } from "./ui-client-map.js"
 import { COCKPIT_SWITCHER_SCRIPT } from "./ui-cockpit-switcher.js"
 import { buildClientScript, UI_AUTO_REFRESH_MS } from "./ui-client-script.js"
+import { INFO_DIALOG_SCRIPT } from "./ui-info-dialog.js"
 import {
   CLOSE_ICON_SVG,
   renderCockpitInnerHtml,
@@ -12,8 +14,11 @@ import { PAGE_STYLES } from "./ui-styles.js"
 export { UI_AUTO_REFRESH_MS }
 
 const PAGE_SCRIPT = `${buildClientScript()}
+  ${CLIENT_MAP_SCRIPT}
   ${COCKPIT_SWITCHER_SCRIPT}
+  ${INFO_DIALOG_SCRIPT}
   void refreshAvailableCockpits(false);
+  void refreshSystemMap(false);
 })();
 `
 
@@ -26,7 +31,7 @@ export function renderStatusPage(
 ): string {
   const embedPane = Boolean(options.embedPane)
   const pauseState = initialPause?.state ?? "running"
-  const pauseClass = pauseState === "running" ? "wot-pause-compact" : "lc-panel wot-pause-expanded"
+  const pauseToneAttr = pauseState === "paused" ? ' data-tone="warn"' : pauseState === "error" ? ' data-tone="bad"' : ""
   const initialPauseHtml = initialPause ? renderTaskybaraPauseInnerHtml(initialPause) : ""
   const initialCockpitHtml = renderCockpitInnerHtml(initialCockpitEntries, { embedPane })
   return `<!doctype html>
@@ -72,6 +77,7 @@ ${PAGE_STYLES}
       <a id="open-full-link" class="lc-button lc-button-small lc-pane-only" href="/" target="_blank" rel="noopener noreferrer">Open full</a>
       <button id="refresh-btn" class="lc-button" type="button" title="Refresh live status (r)">Refresh</button>
       ${THEME_TOGGLE_HTML}
+      <button id="info-open-btn" class="lc-info-trigger lc-pane-hide" type="button" aria-label="Explain wotter cockpit" aria-haspopup="dialog" aria-expanded="false" aria-controls="info-modal-layer" title="How to read wotter">i</button>
     </div>
   </header>
 
@@ -91,12 +97,27 @@ ${PAGE_STYLES}
 
     <div id="overview-band" class="wot-overview-band" hidden>
       <section id="overview-strip" class="lc-summary-strip" aria-label="Quick overview" hidden></section>
-      <section id="taskybara-pause" class="${pauseClass}" data-state="${pauseState}" aria-label="taskybara batch pause">${initialPauseHtml}</section>
+      <section id="taskybara-pause" class="lc-batch-gate" data-state="${pauseState}"${pauseToneAttr} aria-label="taskybara batch pause">${initialPauseHtml}</section>
     </div>
 
     <section id="attention-section" class="wot-attention-section" aria-label="Targets needing attention" hidden></section>
 
     <section id="cockpit" class="lc-panel wot-launcher" aria-labelledby="cockpit-heading" hidden>${initialCockpitHtml}</section>
+
+    <section id="map-section" class="lc-panel wot-map-panel" aria-labelledby="map-heading">
+      <header class="lc-panel-head">
+        <h2 id="map-heading">System Map</h2>
+        <span id="map-meta" class="lc-small-print lc-mono">Loading map…</span>
+      </header>
+      <div class="lc-panel-body wot-map-body">
+        <div id="map-mount" class="wot-map-mount">
+          <div class="lc-loading" role="status" aria-live="polite">
+            <span class="lc-loading-icon" aria-hidden="true"></span>
+            <span class="lc-loading-label">Loading interface map…</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <section id="inventory-section" class="wot-inventory" aria-label="Healthy inventory" hidden></section>
   </main>
@@ -123,21 +144,37 @@ ${PAGE_STYLES}
     </div>
   </aside>
 
+  <div id="info-modal-layer" class="lc-modal-layer" hidden>
+    <div id="info-modal-scrim" class="lc-modal-scrim"></div>
+    <section id="info-dialog" class="lc-info-dialog" role="dialog" aria-modal="true" aria-labelledby="info-breadcrumbs" tabindex="-1">
+      <header class="lc-info-dialog-head">
+        <div class="lc-info-head-left">
+          <button id="info-back-btn" class="lc-button lc-button-small lc-info-back" type="button" hidden>Back</button>
+          <nav id="info-breadcrumbs" class="lc-info-breadcrumbs" aria-label="Guide location"></nav>
+        </div>
+        <button id="info-close-btn" class="lc-button lc-button-small" type="button">Close</button>
+      </header>
+      <div id="info-dialog-body" class="lc-info-dialog-body"></div>
+    </section>
+  </div>
+
   <dialog id="cockpits-palette" class="lc-dialog cockpit-switch-dialog" aria-labelledby="cockpits-palette-title">
-    <header class="lc-panel-head">
-      <h2 id="cockpits-palette-title">Jump to cockpit</h2>
+    <header class="lc-info-dialog-head">
+      <h2 class="lc-info-dialog-title" id="cockpits-palette-title">Command palette</h2>
       <button id="cockpits-palette-close" class="lc-button lc-button-small" type="button">Close</button>
     </header>
     <div class="lc-dialog-body cockpit-switch-dialog-body">
-      <label class="sr-only" for="cockpits-palette-search">Filter live cockpits</label>
-      <input id="cockpits-palette-search" class="lc-input" type="search" placeholder="Filter live cockpits…" autocomplete="off">
-      <nav id="cockpits-palette-list" class="lc-row-list cockpit-switch-list" aria-label="Filtered live cockpits"></nav>
+      <label class="sr-only" for="cockpits-palette-search">Filter cockpits and quick actions</label>
+      <input id="cockpits-palette-search" class="lc-input" type="search" placeholder="Jump to cockpit or run action…" autocomplete="off">
+      <div id="cockpits-palette-list" class="cockpit-switch-list" aria-label="Cockpits and quick actions"></div>
       <p id="cockpits-palette-empty" class="lc-small-print" hidden></p>
     </div>
-    <div class="lc-dialog-foot">
-      <span class="lc-small-print"><kbd class="lc-kbd">↑↓</kbd> select · <kbd class="lc-kbd">↵</kbd> open · <kbd class="lc-kbd">/</kbd> jump · <kbd class="lc-kbd">r</kbd> refresh · <kbd class="lc-kbd">Esc</kbd> close</span>
+    <div class="lc-dialog-foot cockpit-switch-foot">
+      <span class="lc-small-print"><kbd class="lc-kbd">↑↓</kbd> select · <kbd class="lc-kbd">↵</kbd> run · <kbd class="lc-kbd">Esc</kbd> close</span>
     </div>
   </dialog>
+
+  <div id="wot-toast" class="lc-toast" role="status" aria-live="polite" hidden></div>
 
   <script>
 ${PAGE_SCRIPT}

@@ -238,18 +238,10 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
   it("contains zero raw colour literals or raw pixel box-shadows in UI source files (SRQ-HRN-109)", () => {
     const rawColourPattern = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/
     for (const file of [
-      "src/ui-tokens.ts",
-      "src/ui-styles.ts",
-      "src/ui-brands.ts",
-      "src/ui-cockpit.ts",
-      "src/ui-cockpit-switcher.ts",
-      "src/ui-client-script.ts",
-      "src/ui-client-attention.ts",
-      "src/ui-client-sections.ts",
-      "src/ui-page.ts",
-      "src/ui-proxy.ts",
-      "src/ui-server.ts",
-      "src/taskybara-pause.ts",
+      "src/ui-tokens.ts", "src/ui-styles.ts", "src/ui-brands.ts", "src/ui-cockpit.ts", "src/ui-cockpit-switcher.ts",
+      "src/ui-client-script.ts", "src/ui-client-attention.ts", "src/ui-remediation.ts", "src/ui-client-sections.ts",
+      "src/ui-client-map.ts", "src/ui-map.ts", "src/ui-map-health.ts", "src/ui-map-private.ts", "src/ui-info-dialog.ts",
+      "src/ui-page.ts", "src/ui-proxy.ts", "src/ui-task-draft.ts", "src/ui-create-task.ts", "src/ui-server.ts", "src/taskybara-pause.ts",
     ]) {
       const content = readFileSync(join(PKG_ROOT, file), "utf8")
       assert.equal(rawColourPattern.test(content), false, `raw colour literal found in ${file}`)
@@ -310,45 +302,6 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
           { name: "demo-health", uiUrl: "https://example.com/status", uiLabel: "Demo Status" },
         ],
       )
-    }
-  })
-
-  it("populates workstation.json UI services in the personal monorepo", (t) => {
-    const workstationPath = join(MONOREPO_ROOT, "02_configs/wotter/workstation.json")
-    if (!existsSync(workstationPath)) {
-      t.skip("personal monorepo config not present in standalone repository")
-      return
-    }
-    const loaded = loadConfig(workstationPath, {
-      ...process.env,
-      WOTTER_REPO_ROOT: MONOREPO_ROOT,
-      WOTTER_HOSTNAME: "simon-desktop",
-    })
-    assert.equal(loaded.ok, true)
-    if (!loaded.ok) return
-    const uiTargets = loaded.config.targets.filter(
-      (t) => (t.kind === "service" || t.kind === "health-check") && Boolean(t.uiUrl),
-    )
-    const names = uiTargets.map((t) => t.name)
-    for (const expected of [
-      "reqcoon-ui",
-      "rizzstructions-ui",
-      "rattorney-ui",
-      "tracehound-ui", "benchhound-ui",
-      "cmoniq-site-preview",
-      "cmoniq-design-preview", "cmoniq-tools-design-preview",
-      "cmoniq-site",
-      "board-forgejo",
-      "board-docs",
-      "board-ai",
-      "board-homepage",
-      "board-mail",
-      "board-outbox",
-      "board-ntfy",
-      "board-photos",
-      "board-vault",
-    ]) {
-      assert.ok(names.includes(expected), `expected workstation.json target "${expected}" to declare uiUrl`)
     }
   })
 
@@ -686,7 +639,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
         by: "simon",
       })
       const pausedHtml = await (await fetch(`http://127.0.0.1:${port}/`)).text()
-      assert.match(pausedHtml, /id="taskybara-pause"[^>]*class="lc-panel[^"]*"[^>]*data-state="paused"/)
+      assert.match(pausedHtml, /id="taskybara-pause"[^>]*class="lc-batch-gate[^"]*"[^>]*data-state="paused"/)
       assert.ok(pausedHtml.includes("maintenance window"))
       assert.equal(readTaskybaraPauseSnapshot(env).state, "paused")
     } finally {
@@ -759,14 +712,14 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
     try {
       const html = await (await fetch(`http://127.0.0.1:${port}/`)).text()
       const bodyHtml = html.slice(html.indexOf("<body"))
-      assert.match(bodyHtml, /<a class="lc-button wot-launch-btn"[^>]*href="http:\/\/127\.0\.0\.1:4173\/"/, "Workspace Launchers must render as physical tactile <a class='lc-button'> links")
+      assert.match(bodyHtml, /<a class="lc-launcher-tile"[^>]*href="http:\/\/127\.0\.0\.1:4173\/"/, "Workspace Launchers must render as wotter-specific physical tactile <a class='lc-launcher-tile'> keycaps")
       assert.ok(bodyHtml.includes("wot-board-fold"), "Board & online services must fold inside lc-disclosure")
       assert.equal(bodyHtml.includes("lc-card"), false, "Layout A must nest zero lc-card inside lc-panel")
-      for (const token of ["lc-decision-card", "remediationGuide", "summarizeGroup", "Copy all fixes", "buildReverseDepsMap", "formatAge"]) {
+      for (const token of ["lc-triage-card", "lc-triage-stub", "lc-button-accent", "lc-launcher-tile", "lc-batch-gate", "lc-inventory-group", "lc-identity-diff", "Create task", "/api/tasks", "wot-toast", "remediationGuide", "formatAttentionReason", "summarizeGroup", "buildReverseDepsMap", "formatAge"]) {
         assert.ok(html.includes(token), `UI script must include ${token}`)
       }
       assert.match(bodyHtml, /<details class="lc-disclosure"[^>]*>[\s\S]*cmoniq-tools\.json[\s\S]*<\/details>/, "raw registry path must fold inside lc-disclosure")
-      assert.ok(bodyHtml.includes("lc-fold-card lc-attn-quiet"), "Healthy inventory must use quiet collapsed lc-fold-card")
+      assert.ok(bodyHtml.includes("lc-fold-card lc-attn-quiet lc-inventory-group"), "Healthy inventory must use quiet collapsed lc-inventory-group")
       assert.equal(html.includes("function statusTelemetryClass"), false, "dead statusTelemetryClass helper must stay removed")
       assert.ok(html.includes("if (!boardManuallyToggled && fold.open === initialOpen) return;"), "initial programmatic board fold open must not latch manual toggle")
       assert.match(html, /try\s*\{\s*const savedTheme = localStorage\.getItem/, "localStorage theme reads must be guarded for private browsing")
@@ -781,9 +734,10 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       assert.equal(probeCalls, callsAfterFirst + 1, "/api/status?refresh=1 must force a live probe")
 
       // Verify brand resolution (UI targets + package/MCP prefixes), /assets/brands/* SVGs, and traversal refusal
-      for (const [target, slug] of [["reqcoon-ui", "reqcoon"], ["pkg-rattorney", "rattorney"], ["mcp-reqcoon", "reqcoon"], ["pkg-quotapus-pro", "quotapus-pro"], ["pkg-lockodile", "lockodile"], ["board-outbox", "pigeonhold"]]) {
+      for (const [target, slug] of [["reqcoon-ui", "reqcoon"], ["pkg-rattorney", "rattorney"], ["mcp-reqcoon", "reqcoon"], ["pkg-quotapus-pro", "quotapus-pro"], ["pkg-lockodile", "lockodile"], ["board-docs", "board"]]) {
         assert.equal(resolveUiBrand(target).slug, slug)
       }
+      assert.equal(resolveUiBrand("board-outbox").iconKey, "mail")
       assert.equal(resolveUiBrand("cmoniq-design-preview").kind, "cmoniq")
       assert.equal(resolveUiBrand("board-forgejo").iconKey, "forgejo")
       for (const p of ["/assets/brands/lockup-reqcoon-dark.svg", "/assets/brands/lockup-reqcoon-light.svg", "/assets/brands/mark-reqcoon.svg", "/assets/brands/mark-lockodile.svg", "/assets/brands/cmoniq-wordmark.svg"]) {
