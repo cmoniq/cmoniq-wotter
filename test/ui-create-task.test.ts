@@ -40,7 +40,6 @@ async function findFreePort(): Promise<number> {
 }
 
 const PKG_ROOT = resolve(import.meta.dirname, "../..")
-const MONOREPO_ROOT = resolve(PKG_ROOT, "../..")
 
 describe("SRQ-WOT-006: Needs Attention rattorney task creation (POST /api/tasks)", () => {
   it("resolves projects universally from .reqcoon/projects/ manifests and defaults to 'wotter' everywhere else", () => {
@@ -331,16 +330,25 @@ describe("SRQ-WOT-006: Needs Attention rattorney task creation (POST /api/tasks)
 
   it("supports an injectable createTask hook for isolated previews without spawning a CLI", async () => {
     const dir = makeTempDir()
+    const workspace = join(dir, "workspace")
+    const projectsDir = join(workspace, ".reqcoon", "projects")
+    mkdirSync(projectsDir, { recursive: true })
+    mkdirSync(join(workspace, "packages", "rattorney"), { recursive: true })
+    writeFileSync(
+      join(projectsDir, "rattorney.json"),
+      JSON.stringify({ system: { id: "rattorney", root: "../../packages/rattorney" } }),
+      "utf8",
+    )
     const port = await findFreePort()
     const cfgPath = join(dir, "config.json")
     writeFileSync(
       cfgPath,
       JSON.stringify({
-        repoRoot: MONOREPO_ROOT,
+        repoRoot: workspace,
         pollIntervalSeconds: 60,
         uiPort: port,
         stateDir: join(dir, "state"),
-        targets: [{ name: "pkg-rattorney", kind: "package-build", packageDir: "08_devOps_projects/rattorney" }],
+        targets: [{ name: "pkg-rattorney", kind: "package-build", packageDir: "packages/rattorney" }],
       }),
     )
     const loaded = loadConfig(cfgPath)
