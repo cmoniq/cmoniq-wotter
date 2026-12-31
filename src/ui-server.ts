@@ -9,11 +9,12 @@ import type { HealthCheckCache } from "./health-cache.js"
 import { probeHealthTargets } from "./inspect-health.js"
 import { inspectTargets, type InspectDeps } from "./inspect-targets.js"
 import type { TargetSnapshot, WotterConfig } from "./types.js"
-import { readTaskybaraPauseSnapshot } from "./taskybara-pause.js"
+import { isTaskybaraRegistered, readTaskybaraPauseSnapshot } from "./taskybara-pause.js"
 import { loadBrandAssetSvg } from "./ui-brands.js"
 import { extractCockpitEntries, type CockpitUiEntry } from "./ui-cockpit.js"
 import { handleCreateTaskRequest, type AttentionTaskCreator } from "./ui-create-task.js"
 import { handleMapRouteRequest } from "./ui-map.js"
+import { createMapConnectionCheckStore, type MapConnectionCheckStore } from "./ui-map-check.js"
 import { renderStatusPage } from "./ui-page.js"
 import {
   applyPrettyUrlsToSnapshots,
@@ -73,6 +74,8 @@ export interface StatusUiOptions {
   readonly createTask?: AttentionTaskCreator
   /** Optional injectable health-layer provider for `GET /api/map/layers/health`. */
   readonly getHealthLayer?: (forceRefresh: boolean) => Promise<LayerSnapshot>
+  /** Shared connection-map check store refreshed each `wotter serve` cycle (SRQ-WOT-020). */
+  readonly connectionCheckStore?: MapConnectionCheckStore
 }
 
 function loadBrandMarkSvg(repoRoot?: string | null): string | null {
@@ -180,6 +183,8 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
         },
   })
   const getSnapshots = (forceRefresh: boolean) => snapshotCache.get(forceRefresh)
+  const connectionCheckStore =
+    options.connectionCheckStore ?? createMapConnectionCheckStore({ env, nowMs: options.nowMs })
 
   const formatSsrEntries = (): readonly CockpitUiEntry[] => {
     const rawEntries = extractCockpitEntries(config.targets)
@@ -227,7 +232,10 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
       const htmlPage =
         req.method === "HEAD"
           ? ""
-          : renderStatusPage(tokenCss, readTaskybaraPauseSnapshot(env), formatSsrEntries(), { embedPane })
+          : renderStatusPage(tokenCss, readTaskybaraPauseSnapshot(env), formatSsrEntries(), {
+              embedPane,
+              taskybaraRegistered: isTaskybaraRegistered(env),
+            })
       sendResponse(res, 200, "text/html; charset=utf-8", htmlPage)
       return
     }
@@ -253,7 +261,7 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
         return
       }
     }
-    if (handleMapRouteRequest(req, res, parsedUrl, { config, env, logger, getSnapshots, getHealthLayer: options.getHealthLayer })) {
+    if (handleMapRouteRequest(req, res, parsedUrl, { config, env, logger, getSnapshots, getHealthLayer: options.getHealthLayer, fetchImpl: options.fetchImpl, connectionCheckStore })) {
       return
     }
     if (urlPath === "/healthz") {
@@ -288,6 +296,7 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
             checkedAt: entry.checkedAt,
             pollIntervalSeconds: config.pollIntervalSeconds,
             prettyBaseUrl: activePrettyBaseUrl,
+            taskybaraRegistered: isTaskybaraRegistered(env),
             taskybaraPause: readTaskybaraPauseSnapshot(env),
             targets,
           })

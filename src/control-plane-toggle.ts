@@ -8,6 +8,7 @@ import {
   writeCmoniqToolsRegistry,
   type CmoniqToolsRegistry,
 } from "@cmoniq/cmoniq-config"
+import { connectTo } from "@cmoniq/cmoniq-logging"
 import { AGENTIC_IDES, applyToolToggle, type AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { formatRefusal } from "./refusal.js"
 
@@ -68,6 +69,7 @@ export function runControlPlaneToggle(input: {
     ...(ide ? { ide } : {}),
   })
   if (!next.ok) return { ok: false, reason: next.error }
+  connectTo("registry", "file")
   writeCmoniqToolsRegistry(registryPath, next.registry)
 
   return {

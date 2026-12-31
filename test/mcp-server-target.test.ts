@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawn, type ChildProcess } from "node:child_process"
 import { createServer } from "node:http"
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -202,6 +203,7 @@ describe("mcp-server target detection, stale reporting, and rizzstructions publi
     })
     await new Promise<void>((resolveListen) => stub.listen(0, "127.0.0.1", () => resolveListen()))
     const stubPort = (stub.address() as { port: number }).port
+    let server: ChildProcess | undefined
 
     try {
       const cfgPath = join(dir, "config.json")
@@ -226,13 +228,18 @@ describe("mcp-server target detection, stale reporting, and rizzstructions publi
       const loaded = loadConfig(cfgPath)
       assert.equal(loaded.ok, true)
 
+      // The revalidation reads the live process, so the reported MCP server runs for real.
+      const server = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" })
+      server.unref()
+      const serverPid = server.pid!
+
       const summary = await updateTargets(loaded.config, {
         runner: { run: async () => ({ exitCode: 0, stdout: "", stderr: "" }) },
         inspectDeps: {
           env: { ...process.env, RIZZSTRUCTIONS_SERVICE_URL: `http://127.0.0.1:${stubPort}` },
           listProcesses: () => [
             {
-              pid: 52001,
+              pid: serverPid,
               parentPid: 42001,
               cmdline: ["node", entryJs, "mcp", "--readonly"],
               entryScript: entryJs,
@@ -270,14 +277,25 @@ describe("mcp-server target detection, stale reporting, and rizzstructions publi
           stale: [
             {
               tool: "reqcoon",
-              pid: 52001,
+              pid: serverPid,
               idePid: 42001,
               desiredIdentity: currentId,
+            },
+          ],
+          guidance: [
+            {
+              idePid: 42001,
+              tools: ["reqcoon"],
+              full: "Your reqcoon MCP server runs an outdated build - use the `reqcoon` CLI, and ask the user to reconnect it via `/mcp`.\nUntil reconnected, prefer the CLI so calls run on the current build.",
+              brief:
+                "Your reqcoon MCP server runs an outdated build - use the `reqcoon` CLI, and ask the user to reconnect it via `/mcp`.",
+              nudge: "reqcoon MCP server outdated: use `reqcoon` CLI and ask the user for `/mcp` reconnect.",
             },
           ],
         },
       })
     } finally {
+      server?.kill()
       await new Promise<void>((resolveClose) => stub.close(() => resolveClose()))
     }
   })

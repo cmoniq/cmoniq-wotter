@@ -1,4 +1,4 @@
-import type { Logger } from "@cmoniq/cmoniq-logging"
+import { connectTo, type Logger } from "@cmoniq/cmoniq-logging"
 import { defaultCommandRunner, runHealthCheck, type CommandRunner } from "./exec.js"
 import type { HealthCacheMode, HealthCheckCache } from "./health-cache.js"
 import type {
@@ -12,6 +12,9 @@ import type {
 
 /** Consecutive failed probe runs required before CLI `wotter update` and `wotter serve` log `wotter.health.degraded`. */
 export const HEALTH_DEGRADE_THRESHOLD = 2
+
+/** Tools whose optional web interfaces wotter probes via HTTP health checks in User Mode (SRQ-WOT-021). */
+const USER_WEB_UI_HEALTH_PARTNERS = ["benchhound", "rattorney", "reqcoon", "tracehound"] as const
 
 /** Injectable runtime dependencies for read-only health probing. */
 export interface ProbeHealthOptions {
@@ -28,6 +31,9 @@ export async function probeHealthCheckTarget(
   options: ProbeHealthOptions = {},
 ): Promise<TargetSnapshot> {
   const runner = options.runner ?? defaultCommandRunner
+  if (target.optionalWebUi && target.healthCheck.url) {
+    connectTo(target.healthCheck.url, "http", USER_WEB_UI_HEALTH_PARTNERS)
+  }
   const execute = () =>
     runHealthCheck(target.healthCheck, {
       cwd: repoRoot,
@@ -38,6 +44,19 @@ export async function probeHealthCheckTarget(
   const health = options.healthCache
     ? await options.healthCache.resolve(target.name, execute, options.healthCacheMode ?? "reuse")
     : await execute()
+  if (!health.ok && target.optionalWebUi) {
+    return {
+      name: target.name,
+      kind: target.kind,
+      desiredIdentity: "healthy",
+      observedIdentity: "stopped",
+      ...(target.uiUrl ? { uiUrl: target.uiUrl } : {}),
+      ...(target.uiLabel ? { uiLabel: target.uiLabel } : {}),
+      status: "unknown",
+      reason: `web interface does not run (${health.reason})`,
+      dependsOn: target.dependsOn,
+    }
+  }
   return {
     name: target.name,
     kind: target.kind,
@@ -61,6 +80,7 @@ export async function probeRequiredServiceSnapshot(
   if (!target.required || !target.healthCheck || snapshot.status !== "current") return snapshot
   const runner = options.runner ?? defaultCommandRunner
   const healthCheck = target.healthCheck
+  // connection: outside — a target in the settings of wotter
   const execute = () =>
     runHealthCheck(healthCheck, {
       cwd: repoRoot,
@@ -197,7 +217,7 @@ export function recordHealthCheckObservation(
     result: {
       name: probed.name,
       kind: probed.kind,
-      action: probed.status === "current" ? "unchanged" : "failed",
+      action: probed.status === "failed" ? "failed" : "unchanged",
       desiredIdentity: probed.desiredIdentity,
       observedIdentity: probed.observedIdentity,
       status: probed.status,

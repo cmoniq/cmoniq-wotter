@@ -17,6 +17,7 @@
       "layer": "governance",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-rizzstructions && rizzstructions init --yes",
+      "testedVersion": "0.15.0",
       "hasInit": true,
       "hasDaemon": true,
       "daemonCommand": "rizzstructions serve",
@@ -29,6 +30,8 @@
         "rizzstructions --version",
         "rizzstructions doctor --json"
       ],
+      "updateCommand": "rizzstructions update",
+      "doctorCommand": "rizzstructions doctor --json",
       "undoCommand": "rizzstructions uninstall --json",
       "cooperatesWith": [
         "rattorney",
@@ -44,6 +47,7 @@
       "layer": "governance",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-rattorney && rattorney init --yes",
+      "testedVersion": "0.18.0",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -56,6 +60,8 @@
         "rattorney --version",
         "rattorney doctor --json"
       ],
+      "updateCommand": "rattorney update",
+      "doctorCommand": "rattorney doctor --json",
       "undoCommand": "rattorney uninstall",
       "cooperatesWith": [
         "rizzstructions",
@@ -72,6 +78,7 @@
       "layer": "observability",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-tracehound",
+      "testedVersion": "0.7.0",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -85,6 +92,8 @@
         "tracehound summary --json",
         "tracehound export-diagnostics --anonymized --json"
       ],
+      "updateCommand": "tracehound update",
+      "doctorCommand": "tracehound doctor --json",
       "undoCommand": "tracehound uninstall",
       "cooperatesWith": [
         "rizzstructions",
@@ -100,6 +109,7 @@
       "layer": "context",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-squirrelevant && squirrelevant init --yes",
+      "testedVersion": "0.7.2",
       "hasInit": true,
       "hasDaemon": true,
       "daemonCommand": "squirrelevant serve",
@@ -112,6 +122,8 @@
         "squirrelevant check --json",
         "squirrelevant doctor --json"
       ],
+      "updateCommand": "squirrelevant update",
+      "doctorCommand": "squirrelevant doctor --json",
       "undoCommand": "squirrelevant uninstall",
       "cooperatesWith": [
         "rizzstructions",
@@ -127,6 +139,7 @@
       "layer": "requirements",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-reqcoon && reqcoon init --yes",
+      "testedVersion": "0.10.1",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -139,6 +152,8 @@
         "reqcoon --version",
         "reqcoon report --json"
       ],
+      "updateCommand": "reqcoon update",
+      "doctorCommand": "reqcoon doctor --json",
       "undoCommand": "reqcoon uninstall",
       "cooperatesWith": [
         "rattorney",
@@ -154,6 +169,7 @@
       "layer": "requirements",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-reqflect",
+      "testedVersion": "0.5.0",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -166,6 +182,8 @@
         "reqflect version",
         "reqflect --help"
       ],
+      "updateCommand": "reqflect update",
+      "doctorCommand": "reqflect doctor --json",
       "undoCommand": "npm uninstall -g @cmoniq/cmoniq-reqflect",
       "cooperatesWith": [
         "reqcoon",
@@ -180,6 +198,7 @@
       "layer": "context",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-quotapus",
+      "testedVersion": "0.8.0",
       "hasInit": true,
       "hasDaemon": true,
       "daemonCommand": "quotapus serve",
@@ -193,6 +212,8 @@
         "quotapus check",
         "quotapus limits --json"
       ],
+      "updateCommand": "quotapus update",
+      "doctorCommand": "quotapus doctor --json",
       "undoCommand": "quotapus uninstall",
       "cooperatesWith": [
         "rizzstructions",
@@ -208,6 +229,7 @@
       "layer": "collaboration",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-converseal",
+      "testedVersion": "0.3.1",
       "hasInit": false,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -220,6 +242,8 @@
         "converseal --version",
         "converseal status --json"
       ],
+      "updateCommand": null,
+      "doctorCommand": "converseal doctor",
       "undoCommand": "converseal uninstall",
       "cooperatesWith": []
     },
@@ -231,6 +255,7 @@
       "layer": "governance",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-wotter && wotter init --yes",
+      "testedVersion": "0.6.0",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -244,6 +269,8 @@
         "wotter doctor --json",
         "wotter discover --json"
       ],
+      "updateCommand": null,
+      "doctorCommand": "wotter doctor --json",
       "undoCommand": "wotter uninstall",
       "cooperatesWith": [
         "rattorney",

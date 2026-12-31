@@ -314,6 +314,7 @@ export const COCKPIT_SWITCHER_SCRIPT = `
         return;
       }
       const href = safeHttpHref(chosen.item.url);
+      // ajax-reload-allow: cross-tool-navigation — jumps to a sibling Cmoniq cockpit on another origin/port
       if (href) window.location.assign(href);
     }
   });

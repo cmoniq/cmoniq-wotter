@@ -18,7 +18,7 @@ describe("wotter status UI layout stability and clean loading (SRQ-HRN-141)", ()
     assert.match(componentsCss, /@keyframes\s+lc-spin\b/)
   })
 
-  it("renders initial lc-loading indicator and clears stale sections before explicit refresh", () => {
+  it("renders initial lc-loading indicator and clears stale sections before explicit refresh (WF-WOT-01)", () => {
     const html = renderStatusPage("/* tokens */")
     assert.match(html, /id="loading-state" class="lc-loading" role="status"/)
     assert.match(html, /class="lc-loading-icon"/)

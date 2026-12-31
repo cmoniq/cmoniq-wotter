@@ -60,7 +60,7 @@ export function summarizeInventoryGroup(
   } else if (kind === "health-check") {
     const onlineUrls = healthyItems.filter((t) => typeof t.uiUrl === "string" && t.uiUrl.length > 0 && !isLoopback(t)).length
     const localChecks = healthyItems.length - onlineUrls
-    if (onlineUrls > 0) parts.push(`${onlineUrls} board & site endpoint${onlineUrls === 1 ? "" : "s"}`)
+    if (onlineUrls > 0) parts.push(`${onlineUrls} remote & online endpoint${onlineUrls === 1 ? "" : "s"}`)
     if (localChecks > 0) parts.push(`${localChecks} workstation probe${localChecks === 1 ? "" : "s"}`)
     parts.push("healthy")
   } else if (kind === "package-build") {
@@ -72,12 +72,7 @@ export function summarizeInventoryGroup(
   } else if (kind === "ide-plugin-slot") {
     parts.push(`Synced: ${healthyItems.map((t) => t.name.replace(/^slot-/, "")).join(", ")}`)
   } else if (kind === "skills-rizzplay") {
-    const core = healthyItems.filter((t) =>
-      /^deck-(follow-simons-conventions|web-design|networking|documentation|communication|write-good-skills)$/.test(t.name),
-    ).length
-    const tool = healthyItems.length - core
-    if (core > 0 && tool > 0) parts.push(`${core} core · ${tool} tool decks compiled & synced`)
-    else parts.push(`${healthyItems.length} skill deck${healthyItems.length === 1 ? "" : "s"} compiled & synced`)
+    parts.push(`${healthyItems.length} skill deck${healthyItems.length === 1 ? "" : "s"} compiled & synced`)
   } else {
     const sample = healthyItems.map((t) => t.name).slice(0, 4).join(", ")
     const extra = healthyItems.length > 4 ? ` +${healthyItems.length - 4}` : ""

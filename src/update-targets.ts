@@ -1,5 +1,5 @@
 import { resolve } from "node:path"
-import type { Logger } from "@cmoniq/cmoniq-logging"
+import { connectTo, type Logger } from "@cmoniq/cmoniq-logging"
 import { installIdePlugin } from "@cmoniq/cmoniq-ide-adapter"
 import { computeWorkspaceDepsIdentity, dependencyEntries, stampPackageBuild } from "./build-identity.js"
 import { defaultCommandRunner, type CommandRunner, type DetachedStarter } from "./exec.js"
@@ -8,7 +8,8 @@ import { probeHealthCheckTarget, probeRequiredServiceSnapshot, recordHealthCheck
 import { inspectSingleTarget, type InspectDeps } from "./inspect-targets.js"
 import { updateNpmPackageTarget } from "./inspect-npm.js"
 import { clearRenewedApprovals, registeredCopyMatchesSlot, registerPluginInIde } from "./plugin-registration.js"
-import { publishStaleMcpServers, recordMcpServerObservation } from "./publish-mcp-servers.js"
+import { collectStaleMcpServers, publishStaleMcpDiagnosis, recordMcpServerObservation } from "./publish-mcp-servers.js"
+import { diagnoseStaleMcpServers, type PublishedStaleMcpServer } from "./stale-mcp-guidance.js"
 import { acquireSingleFlightLock, readPendingRefresh, readWotterState, writeWotterState } from "./state-lock.js"
 import { buildTargetFailureRecord, checkUnchangedFailureSuppression } from "./retry-backoff.js"
 import { updateSkillsRizzplay } from "./sync-skills-rizzplay.js"
@@ -46,8 +47,11 @@ export interface UpdateSummary {
   readonly results: readonly TargetUpdateResult[]
   /** Number of updates, new failures/deferrals, or health transitions that warrant a serve cycle log. */
   readonly loggableChanges?: number
+  /** Still-stale MCP servers observed in this update cycle for inter-poll recovery watching. */
+  readonly staleMcpServers?: readonly PublishedStaleMcpServer[]
 }
 
+// connection: outside — npm and the build command of a target
 async function updatePackageBuild(
   target: PackageBuildTarget,
   config: WotterConfig,
@@ -96,6 +100,7 @@ async function updateIdePluginSlot(
     const modulePath = resolve(repoRoot, target.modulePath)
     const copyMatchedBefore = registeredCopyMatchesSlot(target.ide, modulePath, env)
     const result = installIdePlugin({ ides: [target.ide], modulePath, env, registerWithIde: false })
+    connectTo("ide-adapter", "file")
     return await registerPluginInIde(target, repoRoot, result.written.length, copyMatchedBefore, state, runner, env)
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : String(err) }
@@ -357,18 +362,31 @@ export async function updateTargets(
 
     writeWotterState(config.stateDir, state)
 
+    let staleMcpServers: readonly PublishedStaleMcpServer[] | undefined
     if (inspectedMcpSnapshots.size > 0) {
       const deferredEnd = readPendingRefresh(config.pendingRefreshFile)
       const allMcpSnapshots = config.targets
         .filter((t) => t.kind === "mcp-server")
         .map((t) => inspectedMcpSnapshots.get(t.name) ?? inspectSingleTarget(t, config.repoRoot, state, deferredEnd, desiredByName, inspectDeps, env, config.targets))
-      await publishStaleMcpServers(allMcpSnapshots, { env, fetchImpl: options.fetchImpl })
+      const diagnosis = diagnoseStaleMcpServers(collectStaleMcpServers(allMcpSnapshots))
+      staleMcpServers = diagnosis.stale
+      await publishStaleMcpDiagnosis(diagnosis, {
+        env,
+        fetchImpl: options.fetchImpl,
+        logger: options.logger,
+      })
     }
 
     const anyFailed = results.some(
       (r) => r.kind !== "health-check" && r.kind !== "mcp-server" && (r.status === "failed" || r.action === "skipped-upstream-failed"),
     )
-    return { ok: !anyFailed, lockedOut: false, results, loggableChanges }
+    return {
+      ok: !anyFailed,
+      lockedOut: false,
+      results,
+      loggableChanges,
+      ...(staleMcpServers !== undefined ? { staleMcpServers } : {}),
+    }
   } finally {
     lock.release()
   }

@@ -1,10 +1,11 @@
 /**
- * Inline browser script fragment mounting `@cmoniq/cmoniq-map` inside wotter's `#map-section`
- * and streaming wotter's live health layer asynchronously from `/api/map/layers/health`.
+ * Inline browser script fragment mounting `@cmoniq/cmoniq-map` inside wotter's `#map-section`,
+ * streaming wotter's live `Health` layer asynchronously on load, and lazily fetching opt-in
+ * sibling layers (such as `reqcoon`'s `Requirements` and `Workflows`) only when switched on.
  *
- * Renders the map structure immediately without waiting for health probes, transitions to
- * "not available" with cleared entries if the health layer fails or times out, and never
- * logs private map names to the browser console.
+ * Renders the map structure immediately without waiting for any layer probe, transitions to
+ * "not available" with cleared entries if a layer fails or times out, and never logs private
+ * map names to the browser console.
  */
 import { HEALTH_LAYER_ENDPOINT, HEALTH_LAYER_ID, HEALTH_LAYER_NAME } from "./ui-map.js"
 
@@ -20,14 +21,21 @@ export const CLIENT_MAP_SCRIPT = `
   let mapModulePromise = null;
   let mapController = null;
   let mapLoadSeq = 0;
-  let mapLayerLoadSeq = 0;
-  let mapLayerAbort = null;
   let mapStructureDigest = "";
   let mapAvailableMarks = new Set();
-  let mapLayerId = DEFAULT_HEALTH_LAYER_ID;
-  let mapLayerName = DEFAULT_HEALTH_LAYER_NAME;
-  let mapLayerEndpoint = DEFAULT_HEALTH_LAYER_ENDPOINT;
-  let mapLayerTimeoutMs = 10000;
+  let mapLayers = [
+    {
+      id: DEFAULT_HEALTH_LAYER_ID,
+      name: DEFAULT_HEALTH_LAYER_NAME,
+      endpoint: DEFAULT_HEALTH_LAYER_ENDPOINT,
+      timeoutMs: 10000,
+      defaultActive: true,
+    },
+  ];
+  let mapActiveLayerIds = new Set([DEFAULT_HEALTH_LAYER_ID]);
+  const mapLayerSeq = new Map();
+  const mapLayerAborts = new Map();
+  const mapLayerLoaded = new Set();
 
   function loadMapLibrary() {
     if (!mapModulePromise) {
@@ -71,81 +79,141 @@ export const CLIENT_MAP_SCRIPT = `
     mapMountEl.replaceChildren(box);
   }
 
-  async function loadHealthLayer(forceRefresh) {
-    if (!mapController) return;
-    const seq = ++mapLayerLoadSeq;
-    if (mapLayerAbort) {
-      try { mapLayerAbort.abort(); } catch { /* ignore */ }
-      mapLayerAbort = null;
+  function abortMapLayerLoad(layerId) {
+    mapLayerSeq.set(layerId, (mapLayerSeq.get(layerId) || 0) + 1);
+    const prevAbort = mapLayerAborts.get(layerId);
+    if (prevAbort) {
+      try { prevAbort.abort(); } catch { /* ignore */ }
+      mapLayerAborts.delete(layerId);
     }
-    if (forceRefresh) {
+  }
+
+  async function loadMapLayer(desc, forceRefresh, showLoading) {
+    if (!mapController || !desc || !desc.id || !desc.endpoint) return;
+    const seq = (mapLayerSeq.get(desc.id) || 0) + 1;
+    mapLayerSeq.set(desc.id, seq);
+
+    const prevAbort = mapLayerAborts.get(desc.id);
+    if (prevAbort) {
+      try { prevAbort.abort(); } catch { /* ignore */ }
+      mapLayerAborts.delete(desc.id);
+    }
+
+    const timeoutMs = typeof desc.timeoutMs === "number" ? desc.timeoutMs : 10000;
+    if (showLoading) {
       mapController.setLayer({
-        id: mapLayerId,
-        name: mapLayerName,
+        id: desc.id,
+        name: desc.name,
         status: "loading",
         startedAtMs: Date.now(),
-        timeoutMs: mapLayerTimeoutMs,
+        timeoutMs,
         entries: [],
       });
     }
+
     const abortCtrl = typeof AbortController === "function" ? new AbortController() : null;
-    mapLayerAbort = abortCtrl;
-    const timeoutId = abortCtrl ? setTimeout(() => abortCtrl.abort(), mapLayerTimeoutMs) : null;
+    if (abortCtrl) mapLayerAborts.set(desc.id, abortCtrl);
+    const timeoutId = abortCtrl ? setTimeout(() => abortCtrl.abort(), timeoutMs) : null;
+
     try {
-      const url = forceRefresh ? mapLayerEndpoint + "?refresh=1" : mapLayerEndpoint;
+      const url = forceRefresh ? desc.endpoint + "?refresh=1" : desc.endpoint;
       const res = await fetch(url, {
         cache: "no-store",
         ...(abortCtrl ? { signal: abortCtrl.signal } : {}),
       });
-      if (seq !== mapLayerLoadSeq) return;
+      if (mapLayerSeq.get(desc.id) !== seq) return;
       let data = null;
       try { data = await res.json(); } catch { data = null; }
-      if (seq !== mapLayerLoadSeq) return;
+      if (mapLayerSeq.get(desc.id) !== seq) return;
       if (!res.ok || !data || data.status !== "ready") {
+        mapLayerLoaded.delete(desc.id);
         const reason = data && typeof data.reason === "string" && data.reason.trim().length > 0
           ? data.reason.trim()
-          : (!res.ok ? "HTTP " + res.status : "Health layer unavailable");
+          : (!res.ok ? "HTTP " + res.status : desc.name + " layer unavailable");
         mapController.setLayer({
-          id: mapLayerId,
-          name: mapLayerName,
+          id: desc.id,
+          name: desc.name,
           status: "unavailable",
           reason,
-          timeoutMs: mapLayerTimeoutMs,
+          timeoutMs,
           entries: [],
         });
         return;
       }
+      mapLayerLoaded.add(desc.id);
       mapController.setLayer({
-        id: typeof data.id === "string" && data.id.length > 0 ? data.id : mapLayerId,
-        name: typeof data.name === "string" && data.name.length > 0 ? data.name : mapLayerName,
+        id: desc.id,
+        name: typeof data.name === "string" && data.name.length > 0 ? data.name : desc.name,
         status: "ready",
         checkedAt: data.checkedAt,
-        timeoutMs: typeof data.timeoutMs === "number" ? data.timeoutMs : mapLayerTimeoutMs,
+        timeoutMs: typeof data.timeoutMs === "number" ? data.timeoutMs : timeoutMs,
         entries: Array.isArray(data.entries) ? data.entries : [],
+        connections: Array.isArray(data.connections) ? data.connections : [],
       });
     } catch (err) {
-      if (seq !== mapLayerLoadSeq) return;
+      if (mapLayerSeq.get(desc.id) !== seq) return;
+      mapLayerLoaded.delete(desc.id);
       const timedOut = Boolean(err && err.name === "AbortError");
       mapController.setLayer({
-        id: mapLayerId,
-        name: mapLayerName,
+        id: desc.id,
+        name: desc.name,
         status: "unavailable",
-        reason: timedOut ? "Timed out after " + mapLayerTimeoutMs + " ms" : "Could not reach health layer",
-        timeoutMs: mapLayerTimeoutMs,
+        reason: timedOut ? "Timed out after " + timeoutMs + " ms" : "Could not reach " + desc.name + " layer",
+        timeoutMs,
         entries: [],
       });
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
-      if (mapLayerAbort === abortCtrl) mapLayerAbort = null;
+      if (mapLayerAborts.get(desc.id) === abortCtrl) mapLayerAborts.delete(desc.id);
     }
+  }
+
+  function handleMapSelectionChange(selectionState) {
+    const prevActive = mapActiveLayerIds;
+    const nextActive = new Set(
+      Array.isArray(selectionState && selectionState.activeLayers) ? selectionState.activeLayers : [],
+    );
+    mapActiveLayerIds = nextActive;
+    for (const desc of mapLayers) {
+      const wasActive = prevActive.has(desc.id);
+      const isActive = nextActive.has(desc.id);
+      if (!wasActive && isActive && !mapLayerLoaded.has(desc.id)) {
+        void loadMapLayer(desc, false, true);
+      } else if (wasActive && !isActive && mapLayerAborts.has(desc.id)) {
+        abortMapLayerLoad(desc.id);
+        if (!mapLayerLoaded.has(desc.id) && mapController) {
+          mapController.setLayer({
+            id: desc.id,
+            name: desc.name,
+            status: "ready",
+            timeoutMs: desc.timeoutMs,
+            entries: [],
+          });
+        }
+      }
+    }
+  }
+
+  async function loadActiveMapLayers(forceRefresh, showLoading) {
+    if (!mapController) return;
+    const controllerState = mapController.getState();
+    const activeIds = new Set(
+      Array.isArray(controllerState && controllerState.activeLayers)
+        ? controllerState.activeLayers
+        : Array.from(mapActiveLayerIds),
+    );
+    mapActiveLayerIds = activeIds;
+    if (forceRefresh) {
+      for (const desc of mapLayers) {
+        if (!activeIds.has(desc.id)) mapLayerLoaded.delete(desc.id);
+      }
+    }
+    const activeDescs = mapLayers.filter((desc) => activeIds.has(desc.id));
+    await Promise.all(activeDescs.map((desc) => loadMapLayer(desc, forceRefresh, showLoading)));
   }
 
   async function refreshSystemMap(forceRefresh) {
     if (!mapSectionEl || !mapMountEl) return;
-    if (mapController && !forceRefresh) {
-      await loadHealthLayer(false);
-      return;
-    }
     const seq = ++mapLoadSeq;
     try {
       const [mapMod, res] = await Promise.all([
@@ -157,45 +225,62 @@ export const CLIENT_MAP_SCRIPT = `
       const payload = await res.json();
       if (seq !== mapLoadSeq) return;
 
-      const healthDesc = Array.isArray(payload.layers) ? payload.layers[0] : null;
-      mapLayerId = healthDesc && typeof healthDesc.id === "string" ? healthDesc.id : DEFAULT_HEALTH_LAYER_ID;
-      mapLayerName = healthDesc && typeof healthDesc.name === "string" ? healthDesc.name : DEFAULT_HEALTH_LAYER_NAME;
-      mapLayerEndpoint = healthDesc && typeof healthDesc.endpoint === "string" ? healthDesc.endpoint : DEFAULT_HEALTH_LAYER_ENDPOINT;
-      mapLayerTimeoutMs =
-        healthDesc && typeof healthDesc.timeoutMs === "number"
-          ? healthDesc.timeoutMs
-          : (typeof mapMod.DEFAULT_LAYER_TIMEOUT_MS === "number" ? mapMod.DEFAULT_LAYER_TIMEOUT_MS : 10000);
+      const fallbackTimeout =
+        typeof mapMod.DEFAULT_LAYER_TIMEOUT_MS === "number" ? mapMod.DEFAULT_LAYER_TIMEOUT_MS : 10000;
+      if (Array.isArray(payload.layers) && payload.layers.length > 0) {
+        mapLayers = payload.layers
+          .filter((item) => item && typeof item.id === "string" && typeof item.endpoint === "string")
+          .map((item) => ({
+            id: item.id,
+            name: typeof item.name === "string" && item.name.length > 0 ? item.name : item.id,
+            endpoint: item.endpoint,
+            timeoutMs: typeof item.timeoutMs === "number" ? item.timeoutMs : fallbackTimeout,
+            defaultActive: item.defaultActive !== false,
+          }));
+      }
       mapAvailableMarks = new Set(Array.isArray(payload.availableMarks) ? payload.availableMarks : []);
       updateMapMetaReadout(payload);
 
       const nextDigest = computeMapStructureDigest(payload);
       if (!mapController) {
         mapStructureDigest = nextDigest;
+        const initialActive = mapLayers.filter((desc) => desc.defaultActive).map((desc) => desc.id);
+        mapActiveLayerIds = new Set(initialActive);
+        const initialLayers = mapLayers.map((desc) =>
+          mapActiveLayerIds.has(desc.id)
+            ? {
+                id: desc.id,
+                name: desc.name,
+                status: "loading",
+                startedAtMs: Date.now(),
+                timeoutMs: desc.timeoutMs,
+                entries: [],
+              }
+            : {
+                id: desc.id,
+                name: desc.name,
+                status: "ready",
+                timeoutMs: desc.timeoutMs,
+                entries: [],
+              },
+        );
         mapController = mapMod.mountMap(mapMountEl, payload.map, {
           initialLevel: "tools",
           warnings: Array.isArray(payload.warnings) ? payload.warnings : [],
           resolveMark: resolveMapPartMark,
-          initialLayers: [
-            {
-              id: mapLayerId,
-              name: mapLayerName,
-              status: "loading",
-              startedAtMs: Date.now(),
-              timeoutMs: mapLayerTimeoutMs,
-              entries: [],
-            },
-          ],
-          activeLayers: [mapLayerId],
+          initialLayers,
+          activeLayers: initialActive,
+          onSelect: handleMapSelectionChange,
         });
       } else if (nextDigest !== mapStructureDigest) {
         mapStructureDigest = nextDigest;
         mapController.updateMap(payload.map, Array.isArray(payload.warnings) ? payload.warnings : []);
       }
-      await loadHealthLayer(Boolean(forceRefresh));
+      await loadActiveMapLayers(Boolean(forceRefresh), Boolean(forceRefresh));
     } catch (err) {
       if (seq !== mapLoadSeq) return;
       if (mapController) {
-        await loadHealthLayer(Boolean(forceRefresh));
+        await loadActiveMapLayers(Boolean(forceRefresh), Boolean(forceRefresh));
         return;
       }
       if (mapMetaEl) mapMetaEl.textContent = "Unavailable";

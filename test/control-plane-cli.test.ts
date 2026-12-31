@@ -76,7 +76,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     let errUnknown = ""
     const codeUnknown = await runCli(["plan", "install", "evil-random-package", "--json"], {
       env,
-      planDeps: { stateDir: join(dir, "state"), probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true },
+      planDeps: { stateDir: join(dir, "state"), probeNpmPrefix: () => ({ prefix: dir, writable: true }), readPublishedVersions: () => [PLANNED_VERSION], readInstalledVersion: () => null, isToolConfigured: () => true },
       io: { out: () => {}, err: (t) => { errUnknown += t } },
     })
     assert.equal(codeUnknown, 2)
@@ -85,7 +85,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     let errPreview = ""
     const codePreview = await runCli(["plan", "install", "reqoncile", "--json"], {
       env,
-      planDeps: { stateDir: join(dir, "state"), probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true },
+      planDeps: { stateDir: join(dir, "state"), probeNpmPrefix: () => ({ prefix: dir, writable: true }), readPublishedVersions: () => [PLANNED_VERSION], readInstalledVersion: () => null, isToolConfigured: () => true },
       io: { out: () => {}, err: (t) => { errPreview += t } },
     })
     assert.equal(codePreview, 2)
@@ -107,7 +107,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
         stateDir,
         cwd: dir,
         nodeVersion: "v22.19.0",
-        probeNpmPrefix: () => ({ prefix: join(dir, "npm"), writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
+        probeNpmPrefix: () => ({ prefix: join(dir, "npm"), writable: true }), readPublishedVersions: () => [PLANNED_VERSION], readInstalledVersion: () => null, isToolConfigured: () => true,
       },
       io: { out: (t) => { planOut += t }, err: () => {} },
     })
@@ -125,7 +125,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     assert.ok(existsSync(join(plansDirectory(stateDir), `${plan.planId}.json`)))
     assert.deepEqual(
       plan.steps.map((s) => s.kind),
-      ["npm-install", "tool-init", "tool-init", "rizzstructions-adopt", "start-daemon", "ide-mcp-wire"],
+      ["npm-install", "tool-init", "tool-init", "rizzstructions-adopt", "start-daemon", "ide-mcp-wire", "ide-mcp-wire"],
     )
 
     const ran: string[][] = []
@@ -159,7 +159,8 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     assert.equal(applied.ok, true)
     assert.deepEqual(daemons, [["rizzstructions", "serve"]])
     assert.ok(ran.some((c) => c[0] === "npm" && c.includes(`@cmoniq/cmoniq-rattorney@${PLANNED_VERSION}`)))
-    assert.ok(ran.some((c) => c.join(" ") === "rattorney ide mcp wire"))
+    assert.ok(ran.some((c) => c.join(" ") === "rattorney ide mcp wire --tool rattorney"))
+    assert.ok(ran.some((c) => c.join(" ") === "rattorney ide mcp wire --tool rizzstructions"))
     assert.ok(applied.verification.every((v) => v.ok))
     assert.ok(applied.reloadInstructions.length > 0)
     assert.match(applied.smokeCheck, /Four-Ears Request Reading/)
@@ -199,7 +200,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
         nowMs: () => now,
         ttlMs: 1_000,
         nodeVersion: "v22.0.0",
-        probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
+        probeNpmPrefix: () => ({ prefix: dir, writable: true }), readPublishedVersions: () => [PLANNED_VERSION], readInstalledVersion: () => null, isToolConfigured: () => true,
       },
     )
     assert.equal(created.ok, true)
@@ -250,7 +251,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
         stateDir,
         nowMs: () => now,
         nodeVersion: "v20.11.0",
-        probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
+        probeNpmPrefix: () => ({ prefix: dir, writable: true }), readPublishedVersions: () => [PLANNED_VERSION], readInstalledVersion: () => null, isToolConfigured: () => true,
       },
     )
     assert.equal(badPreflight.ok, true)
@@ -274,7 +275,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
       stateDir,
       cwd: dir,
       nodeVersion: "v22.19.0",
-      probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
+      probeNpmPrefix: () => ({ prefix: dir, writable: true }), readPublishedVersions: () => [PLANNED_VERSION], readInstalledVersion: () => null, isToolConfigured: () => true,
     }
     const applyDeps = {
       stateDir,
@@ -347,7 +348,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
       stateDir,
       cwd: dir,
       nodeVersion: "v22.19.0",
-      probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
+      probeNpmPrefix: () => ({ prefix: dir, writable: true }), readPublishedVersions: () => [PLANNED_VERSION], readInstalledVersion: () => null, isToolConfigured: () => true,
     }
 
     // Capacity pack starts squirrelevant serve and quotapus serve detached.
@@ -442,7 +443,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
       stateDir,
       cwd: dir,
       nodeVersion: "v22.19.0",
-      probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
+      probeNpmPrefix: () => ({ prefix: dir, writable: true }), readPublishedVersions: () => [PLANNED_VERSION], readInstalledVersion: () => null, isToolConfigured: () => true,
     }
 
     // Refuse --wire-mcp and --approve-settings when no planned tool supports IDE CLI wiring.
@@ -653,7 +654,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
       stateDir: join(dir, "state"),
       nodeVersion: "v22.0.0",
       probeNpmPrefix: () => ({ prefix: dir, writable: true }),
-      readLatestVersion: () => PLANNED_VERSION,
+      readPublishedVersions: () => [PLANNED_VERSION],
     }
 
     // Fresh install: exact version in the step, removal as the undo.
@@ -686,7 +687,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     // The planned version is part of what the hash covers.
     const otherVersion = createControlPlanePlan(
       { action: "install", targets: ["rattorney"] },
-      { ...baseDeps, readLatestVersion: () => "1.5.0", readInstalledVersion: () => null, isToolConfigured: () => true },
+      { ...baseDeps, readPublishedVersions: () => ["1.5.0"], readInstalledVersion: () => null, isToolConfigured: () => true },
     )
     assert.equal(otherVersion.ok, true)
     if (otherVersion.ok) assert.notEqual(otherVersion.plan.planHash, fresh.plan.planHash)
@@ -704,7 +705,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
           stateDir,
           nodeVersion: "v22.0.0",
           probeNpmPrefix: () => ({ prefix: dir, writable: true }),
-          readLatestVersion: () => null,
+          readPublishedVersions: () => null,
           readInstalledVersion: () => PREVIOUS_VERSION,
         },
       )
@@ -716,7 +717,7 @@ describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninsta
     // An uninstall needs no registry answer.
     const uninstall = createControlPlanePlan(
       { action: "uninstall", targets: ["rattorney"] },
-      { env, stateDir, nodeVersion: "v22.0.0", probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => null, readInstalledVersion: () => PREVIOUS_VERSION },
+      { env, stateDir, nodeVersion: "v22.0.0", probeNpmPrefix: () => ({ prefix: dir, writable: true }), readPublishedVersions: () => null, readInstalledVersion: () => PREVIOUS_VERSION },
     )
     assert.equal(uninstall.ok, true)
   })

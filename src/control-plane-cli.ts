@@ -3,7 +3,8 @@
  * `discover`, `plan`, `apply`, `install`, `uninstall <pack>`, and `toggle` (SRQ-WOT-008).
  */
 import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
-import { applyControlPlanePlan, runControlPlaneToggle, type ApplyDeps, type ApplyPlanResult } from "./control-plane-apply.js"
+import { applyControlPlanePlan, type ApplyDeps, type ApplyPlanResult } from "./control-plane-apply.js"
+import { runControlPlaneToggle } from "./control-plane-toggle.js"
 import {
   createControlPlanePlan,
   PLAN_ACTIONS,
@@ -34,6 +35,13 @@ export function renderPlanText(plan: ControlPlanePlan): string {
     `Plan: ${plan.planId} (hash=${plan.planHash})`,
     `Action: ${plan.action} · Tools: ${plan.tools.join(", ")} · Expires: ${plan.expiresAt}`,
     `Preflight: ${plan.preflight.ok ? "ok" : `BLOCKED (${plan.preflight.blockers.join("; ")})`}`,
+  ]
+  if (plan.packageVersions.length > 0) {
+    lines.push(
+      `Versions: ${plan.packageVersions.map((v) => `${v.packageName}@${v.version} (${v.source})`).join(", ")}`,
+    )
+  }
+  lines.push(
     "",
     "Steps:",
     ...plan.steps.map((s, idx) => `  ${idx + 1}. ${s.summary}\n     $ ${s.command.join(" ")}`),
@@ -46,7 +54,7 @@ export function renderPlanText(plan: ControlPlanePlan): string {
     ...(plan.nextSteps.length > 0 ? ["", "Afterwards:", ...plan.nextSteps.map((line) => `  - ${line}`)] : []),
     "",
     `Apply with: wotter apply ${plan.planId} --hash ${plan.planHash}`,
-  ]
+  )
   return `${lines.join("\n")}\n`
 }
 
@@ -101,6 +109,7 @@ export function handlePlanCommand(
     readonly ide?: AgenticIde
     readonly wireMcp: boolean
     readonly approveSettings: boolean
+    readonly newest: boolean
     readonly json: boolean
     readonly out: (text: string) => void
     readonly err: (text: string) => void
@@ -127,6 +136,7 @@ export function handlePlanCommand(
       ...(options.ide ? { ide: options.ide } : {}),
       wireMcp: options.wireMcp,
       approveSettings: options.approveSettings,
+      newest: options.newest,
     },
     deps,
   )
@@ -178,6 +188,7 @@ export async function handleShorthandPlanApply(
     readonly ide?: AgenticIde
     readonly wireMcp: boolean
     readonly approveSettings: boolean
+    readonly newest: boolean
     readonly json: boolean
     readonly out: (text: string) => void
     readonly err: (text: string) => void
@@ -192,6 +203,7 @@ export async function handleShorthandPlanApply(
       ...(options.ide ? { ide: options.ide } : {}),
       wireMcp: options.wireMcp,
       approveSettings: options.approveSettings,
+      newest: options.newest,
     },
     planDeps,
   )

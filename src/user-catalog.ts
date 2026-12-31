@@ -19,6 +19,8 @@ export interface CatalogTool {
   readonly layer: string
   readonly tier: string
   readonly installCommand: string | null
+  /** The version of the tested set of the pack this tool belongs to. */
+  readonly testedVersion: string
   readonly hasInit: boolean
   readonly hasDaemon: boolean
   readonly daemonCommand: string | null
@@ -28,6 +30,10 @@ export interface CatalogTool {
   readonly hasIdeCli: boolean
   readonly modifiesHomeProxySettings: boolean
   readonly verifyCommands: readonly string[]
+  /** The command that refreshes this tool's own installation; `null` when the tool has none. */
+  readonly updateCommand: string | null
+  /** The command that checks this tool's installation; `null` when the tool has none. */
+  readonly doctorCommand: string | null
   readonly undoCommand: string
   readonly cooperatesWith: readonly string[]
 }

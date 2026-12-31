@@ -18,6 +18,7 @@ if (commands.length === 0) {
 
 /** What is wrong with a command, or undefined when it answers. */
 function findProblem(command) {
+  // connection: outside — a command that a target in the settings of wotter names
   const { error, status, signal } = spawnSync(command, ["--version"], { stdio: "ignore", timeout: TIMEOUT_MS })
   if (error?.code === "ENOENT") {
     return `${command} is not on the PATH. Way out: ln -sf <repository>/08_devOps_projects/${command}/dist/src/cli.js ~/.local/bin/${command}`

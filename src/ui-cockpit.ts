@@ -241,7 +241,7 @@ export function renderCockpitInnerHtml(
   const onlineHtml =
     online.length > 0
       ? `<details class="lc-disclosure wot-board-fold">` +
-        `<summary>Board &amp; online services · ${online.length}</summary>` +
+        `<summary>Remote &amp; online services · ${online.length}</summary>` +
         `<div class="lc-disclosure-body"><div class="lc-launcher-grid">${online.map((e) => renderLauncherCellHtml(e, embedPane)).join("")}</div></div>` +
         `</details>`
       : ""

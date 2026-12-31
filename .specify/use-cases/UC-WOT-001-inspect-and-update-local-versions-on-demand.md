@@ -14,4 +14,4 @@ ai_reason: "Updated from the requirements that Simon approved on 2026-12-27 (dra
 
 The developer runs `wotter status` (optionally with `--versions` to identify a recorded `reqcoon` snapshot and check whether `HEAD` is covered offline-safely, or `--check-updates` for npm packages) to see which configured targets are `current`, `outdated`, `stale`, `deferred`, `failed`, or `unknown`, runs `wotter update` to bring outdated targets up to date in dependency order, and runs `wotter init`, `wotter doctor`, `wotter check`, or `wotter uninstall` to manage `wotter` configuration and health. Local inspection and updates remain available offline.
 
-Covered by `SRQ-WOT-001`, `SRQ-WOT-002`, `SRQ-WOT-004`, `SRQ-WOT-005`, `SRQ-WOT-006`, and `SRQ-WOT-010` in [the system requirements](../system-requirements/wotter.md).
+Covered by `SRQ-WOT-001`, `SRQ-WOT-002`, `SRQ-WOT-004`, `SRQ-WOT-005`, `SRQ-WOT-006`, `SRQ-WOT-010`, and `SRQ-WOT-019` in [the system requirements](../system-requirements/wotter.md). `SRQ-WOT-019` is not built yet.

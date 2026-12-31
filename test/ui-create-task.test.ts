@@ -157,7 +157,7 @@ describe("SRQ-WOT-006: Needs Attention rattorney task creation (POST /api/tasks)
     assert.equal(parseCreatedTaskJson('{"title":"missing id"}'), null)
   })
 
-  it("handles POST /api/tasks end-to-end with validation, universal rattorney CLI invocation, and error codes", async () => {
+  it("handles POST /api/tasks end-to-end with validation, universal rattorney CLI invocation, and error codes (WF-WOT-01)", async () => {
     const dir = makeTempDir()
     const port = await findFreePort()
     const registryPath = join(dir, "cmoniq-tools.json")

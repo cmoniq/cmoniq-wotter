@@ -83,6 +83,7 @@ export async function startDetachedProcess(
     }
     try {
       const prepared = prepareCommandInvocation(exe, args, { env })
+      // connection: callers
       const child = spawn(prepared.command, prepared.args, {
         detached: true,
         stdio: "ignore",
@@ -151,6 +152,7 @@ export const defaultCommandRunner: CommandRunner = {
         })
         return
       }
+      // connection: callers
       execFile(
         prepared.command,
         prepared.args,
@@ -267,6 +269,7 @@ export async function runHealthCheck(
         const probeUrl = resolvedUrl.url
         try {
           const reqTimeout = options.singleAttempt ? timeoutMs : Math.min(1500, timeoutMs)
+          // connection: callers
           const response = await fetchFn(probeUrl, { signal: AbortSignal.timeout(reqTimeout) })
           if (response.status === expectedStatus) {
             if (!healthCheck.expectJsonField) {

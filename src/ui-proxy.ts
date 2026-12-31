@@ -103,6 +103,7 @@ export function handleLocalhostProxyRequest(
   outboundHeaders["x-forwarded-proto"] = "http"
   outboundHeaders["x-forwarded-for"] = "127.0.0.1"
 
+  // connection: outside — the page behind a route of the proxy
   const proxyReq = httpRequest(
     {
       host: route.upstreamHost,
@@ -165,6 +166,7 @@ export function handleLocalhostUpgrade(
     return
   }
 
+  // connection: outside — the page behind a route of the proxy
   const upstream = netConnect(route.upstreamPort, route.upstreamHost, () => {
     const lines = [`${req.method ?? "GET"} ${req.url ?? "/"} HTTP/${req.httpVersion}`]
     for (let i = 0; i < req.rawHeaders.length; i += 2) {

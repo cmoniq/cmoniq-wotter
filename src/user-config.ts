@@ -1,9 +1,9 @@
 /**
- * Zero-config User Mode configuration builder (SRQ-WOT-007).
+ * Zero-config User Mode configuration builder (SRQ-WOT-007, SRQ-WOT-021).
  *
- * Derives `npm-package`, `ide-plugin-slot`, `skills-rizzplay`, `service`, and `mcp-server`
- * targets directly from the machine's tools registry and the bundled Cmoniq catalog without
- * requiring a monorepo checkout (`repoRoot`) or a hand-written `config.json`.
+ * Derives `npm-package`, `ide-plugin-slot`, `skills-rizzplay`, `service`, `mcp-server`, and
+ * `health-check` targets directly from the machine's tools registry and the bundled Cmoniq catalog
+ * without requiring a monorepo checkout (`repoRoot`) or a hand-written `config.json`.
  */
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -30,6 +30,7 @@ import { rizzstructionsServiceAddressFile } from "./publish-mcp-servers.js"
 import { formatRefusal } from "./refusal.js"
 import type { ServiceHealthCheck, WotterConfig, WotterTarget } from "./types.js"
 import { loadBundledCatalog, type BundledCatalog, type CatalogTool } from "./user-catalog.js"
+import { deriveUserModeHealthChecks } from "./user-health-checks.js"
 
 const require = createRequire(import.meta.url)
 
@@ -244,6 +245,8 @@ function buildUserModeConfigFromRegistry(
       })
     }
   }
+
+  targets.push(...deriveUserModeHealthChecks(registry, targets))
 
   const sorted = sortTargets(targets, "<user-mode>")
   return {

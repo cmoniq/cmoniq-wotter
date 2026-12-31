@@ -185,6 +185,10 @@ export interface McpServerProcessSnapshot {
 export interface HealthCheckTarget extends TargetBase {
   readonly kind: "health-check"
   readonly healthCheck: ServiceHealthCheck
+  /** Cmoniq tool key from the tools registry when derived in User Mode (SRQ-WOT-021). */
+  readonly tool?: string
+  /** When true, an unanswered probe reports `unknown` ("web interface does not run") without failing wotter. */
+  readonly optionalWebUi?: boolean
   /** Optional HTTP(S) Web UI URL displayed in wotter's read-only Service Cockpit. */
   readonly uiUrl?: string
   /** Optional human-readable label paired with `uiUrl` in wotter's Service Cockpit. */

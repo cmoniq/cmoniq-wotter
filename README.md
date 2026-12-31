@@ -66,7 +66,7 @@ No. `wotter` installs, updates and removes Cmoniq tools together and shows you w
 | Step | With `wotter` | Without `wotter` |
 |---|---|---|
 | Install | `wotter plan install core`, then `wotter apply` | `npm install -g` and `<tool> init --yes` for each tool, or a [setup prompt](https://cmoniq.eu/install/) for your agent |
-| Update | `wotter plan update`, then `wotter apply` | `npm install -g <package>@latest`, `<tool> update` where the tool has it, and a restart of its service |
+| Update | `wotter plan update`, then `wotter apply` | `npm install -g <package>@latest`, `<tool> update` and `<tool> doctor` where the tool has them, and a restart of its service |
 | See what is out of date | `wotter status --check-updates` | `npm outdated -g` |
 | Remove | `wotter uninstall <tool> --yes` | `<tool> uninstall`, then `npm uninstall -g <package>` |
 
@@ -138,7 +138,7 @@ Browse the `wotter` listing on [Glama](https://glama.ai/mcp/servers/cmoniq/cmoni
 | Command | Purpose |
 | :--- | :--- |
 | `wotter discover` | Match a problem statement to free Cmoniq packs and published CLIs read-only |
-| `wotter plan` | Preflight Node/npm + editor SHA-256 baseline and save a 15-minute TTL plan with `planId` and `planHash` |
+| `wotter plan` | Preflight Node/npm + editor SHA-256 baseline and save a 15-minute TTL plan with `planId` and `planHash`; the plan names the versions of the tested set (`--newest` names the newest published versions) |
 | `wotter apply` | Verify `planId` + `--hash`, run only the allowlisted steps recorded in the plan, and print what is left to do |
 | `wotter install` | Shorthand for `wotter plan install` (pass `--yes` to apply immediately) |
 | `wotter projects` | List the projects in which your agent sessions ran in the last 90 days, so that you can choose the ones to onboard |

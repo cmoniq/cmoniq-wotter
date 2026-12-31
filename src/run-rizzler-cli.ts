@@ -9,6 +9,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { dirname, extname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
+import { connectTo } from "@cmoniq/cmoniq-logging"
 import { runRizzler } from "@cmoniq/cmoniq-rizzler"
 import { readPackageBuildIdentity } from "./build-identity.js"
 import { spawnSyncCommand } from "./spawn-command.js"
@@ -196,6 +197,7 @@ export function runFreshRizzler(args: readonly string[], options: RunFreshRizzle
     const exitCode = runRizzler(args, { out: (t) => { stdout += t }, err: (t) => { stderr += t } })
     return { exitCode, stdout, stderr, source: "in-process" }
   }
+  connectTo("rizzler", "cli")
   const res = spawnSyncCommand(process.execPath, [resolved.cliPath, ...args], {
     env: options.env ?? process.env,
     encoding: "utf8",

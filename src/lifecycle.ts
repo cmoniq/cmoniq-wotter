@@ -8,12 +8,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
-  cmoniqToolsPath,
-  readCmoniqToolsRegistry,
-  removeCmoniqToolEntry,
-  upsertCmoniqToolEntry,
-  type CmoniqPushFunction,
+  cmoniqToolsPath, readCmoniqToolsRegistry, readConnectionData, readMapExtension,
+  removeCmoniqToolEntry, upsertCmoniqToolEntry, type CmoniqPushFunction,
 } from "@cmoniq/cmoniq-config"
+import { inspectDoctorConnections, type DoctorConnectionsReport } from "@cmoniq/cmoniq-map"
 import {
   checkToolSkills,
   formatToolSkillDrift,
@@ -221,6 +219,7 @@ export interface WotterDoctorResult {
   readonly configPath: string
   readonly registryPath: string
   readonly checks: readonly WotterDoctorCheck[]
+  readonly connections: DoctorConnectionsReport
 }
 
 /** Inspect wotter config, Cmoniq registry entry, bundled skills, and target state read-only. */
@@ -348,6 +347,7 @@ export function runWotterDoctor(options: WotterDoctorOptions): WotterDoctorResul
     configPath: options.configPath,
     registryPath,
     checks,
+    connections: inspectDoctorConnections(WOTTER_TOOL, () => readConnectionData(env), () => readMapExtension(env)),
   }
 }
 

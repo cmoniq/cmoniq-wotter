@@ -7,7 +7,10 @@ import { defaultCommandRunner, type CommandRunner } from "./exec.js"
 import { createHealthCheckCache, HEALTH_CACHE_MAX_AGE_MULTIPLIER } from "./health-cache.js"
 import { HEALTH_DEGRADE_THRESHOLD } from "./inspect-health.js"
 import { WOTTER_TOOL } from "./lifecycle.js"
+import type { PublishedStaleMcpServer } from "./stale-mcp-guidance.js"
+import { startStaleMcpRecoveryWatcher } from "./stale-mcp-recovery-watcher.js"
 import { updateTargets, type UpdateOptions, type UpdateSummary } from "./update-targets.js"
+import { createMapConnectionCheckStore, type MapConnectionCheckStore } from "./ui-map-check.js"
 import { DEFAULT_PROXY_PORT } from "./ui-proxy.js"
 import { startStatusUiServer, type StatusUiOptions, type StatusUiServer } from "./ui-server.js"
 import type { WotterConfig } from "./types.js"
@@ -26,6 +29,14 @@ export interface ServeOptions {
   readonly checkSelfReplaced?: () => boolean
   readonly triggerSelfRestart?: () => Promise<void>
   readonly startUi?: (options: StatusUiOptions) => Promise<StatusUiServer | null>
+  /** Environment passed to cyclic connection-map checks (defaults to `process.env`). */
+  readonly env?: NodeJS.ProcessEnv
+  /** Optional fetch implementation forwarded to update cycles and inter-poll stale-MCP recovery publication. */
+  readonly fetchImpl?: typeof fetch
+  /** Interval in milliseconds between inter-poll stale-MCP recovery checks while stale servers remain. */
+  readonly staleMcpRecheckIntervalMs?: number
+  /** Optional injected connection-map check store (SRQ-WOT-020). */
+  readonly connectionCheckStore?: MapConnectionCheckStore
   /** Clock function (epoch ms) shared across the update cycle and status UI cache. */
   readonly nowMs?: () => number
 }
@@ -91,6 +102,7 @@ export async function scheduleSelfRestart(
   runner: CommandRunner = defaultCommandRunner,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<boolean> {
+  // connection: outside — the service manager of the operating system
   const res = await runner.run([...buildSelfRestartCommand(readOwnUnit(env))])
   if (res.exitCode !== 0) {
     logger.warn("failed to schedule wotter.service self-restart", {
@@ -117,13 +129,18 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
     maxAgeMs: intervalMs * HEALTH_CACHE_MAX_AGE_MULTIPLIER,
     nowMs: options.nowMs,
   })
+  const connectionCheckStore =
+    options.connectionCheckStore ??
+    createMapConnectionCheckStore({ env: options.env, nowMs: options.nowMs })
   const proxyPort = config.proxyPort ?? DEFAULT_PROXY_PORT
   const uiServer = await startUi({
     config,
     logger,
+    env: options.env,
     // One poll interval: a shorter time than the page reload reruns every health check on each reload.
     snapshotCacheTtlMs: intervalMs,
     healthCache,
+    connectionCheckStore,
     nowMs: options.nowMs,
     proxyPort,
     prettyUrls: proxyPort !== 0,
@@ -137,10 +154,12 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
   })
 
   let cycles = 0
+  let staleMcpServers: readonly PublishedStaleMcpServer[] = []
   try {
     while (!signal?.aborted) {
       cycles += 1
       try {
+        connectionCheckStore.refresh()
         const summary = await runUpdate(config, {
           skipUnchangedFailures: true,
           healthDegradeThreshold: SERVE_HEALTH_DEGRADE_THRESHOLD,
@@ -148,7 +167,11 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
           healthCache,
           nowMs: options.nowMs,
           logger,
+          ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
         })
+        if (!summary.lockedOut) {
+          staleMcpServers = summary.staleMcpServers ?? []
+        }
         const updated = summary.results.filter((r) => r.action === "updated").length
         const deferred = summary.results.filter((r) => r.action === "deferred").length
         const failed = summary.results.filter((r) => r.action === "failed").length
@@ -192,7 +215,21 @@ export async function serveLoop(options: ServeOptions): Promise<number> {
 
       if (maxCycles !== undefined && cycles >= maxCycles) break
       if (signal?.aborted) break
-      await sleep(intervalMs, signal)
+      const recoveryWatcher =
+        staleMcpServers.length > 0
+          ? startStaleMcpRecoveryWatcher(staleMcpServers, {
+              env: options.env,
+              fetchImpl: options.fetchImpl,
+              logger,
+              signal,
+              recheckIntervalMs: options.staleMcpRecheckIntervalMs,
+            })
+          : null
+      try {
+        await sleep(intervalMs, signal)
+      } finally {
+        await recoveryWatcher?.stop()
+      }
     }
   } finally {
     await uiServer?.close()

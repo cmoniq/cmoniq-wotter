@@ -67,6 +67,8 @@ If a step fails, `wotter apply` stops, keeps the earlier steps and prints the co
 
 Pass `--wire-mcp` to `wotter plan install` if you also want `wotter` to wire tool MCP entries (such as `rattorney` or `reqcoon`) for your IDE, or run `wotter install core --yes` from a terminal when you want to plan and apply in one step.
 
+The plan names the versions of the tested set of the pack. Pass `--newest` when you want the newest published versions instead.
+
 ---
 
 ## Onboard Your Projects
@@ -142,6 +144,8 @@ wotter toggle enable --ide codex rattorney
 # or http://<tool>.localhost:4176/ with zero sudo or /etc/hosts edits
 wotter serve
 ```
+
+An update plan installs the packages, runs `<tool> update` and then `<tool> doctor` for every planned tool, and reports failure when a doctor of a planned tool fails.
 
 An update restarts a service only when that cuts off no session. When a service keeps its old version, `wotter apply` says so and names the command to restart it.
 

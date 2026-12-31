@@ -86,7 +86,7 @@ describe("SRQ-WOT-009: 5-tool control-plane stdio MCP server (wotter mcp) and se
         stateDir,
         cwd: dir,
         nodeVersion: "v22.19.0",
-        probeNpmPrefix: () => ({ prefix: dir, writable: true }), readLatestVersion: () => PLANNED_VERSION, readInstalledVersion: () => null, isToolConfigured: () => true,
+        probeNpmPrefix: () => ({ prefix: dir, writable: true }), readPublishedVersions: () => [PLANNED_VERSION], readInstalledVersion: () => null, isToolConfigured: () => true,
       },
       applyDeps: {
         stateDir,

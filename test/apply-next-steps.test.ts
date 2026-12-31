@@ -38,7 +38,7 @@ async function applyPlan(home: string, request: CreatePlanInput, cwd: string, in
   const planned = createControlPlanePlan(request, {
     env, stateDir, cwd, nodeVersion: "v22.19.0",
     probeNpmPrefix: () => ({ prefix: home, writable: true }),
-    readLatestVersion: () => "1.4.0", readInstalledVersion: () => (request.action === "uninstall" ? "1.4.0" : null), isToolConfigured: () => true,
+    readPublishedVersions: () => ["1.4.0"], readInstalledVersion: () => (request.action === "uninstall" ? "1.4.0" : null), isToolConfigured: () => true,
   })
   assert.ok(planned.ok, planned.ok ? "" : planned.reason)
   const applied = await applyControlPlanePlan({ planId: planned.plan.planId, expectedHash: planned.plan.planHash }, {

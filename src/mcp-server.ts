@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url"
 import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { AGENTIC_IDES } from "@cmoniq/cmoniq-ide-adapter"
 import { defaultConfigPath } from "./config.js"
-import { applyControlPlanePlan, runControlPlaneToggle, type ApplyDeps } from "./control-plane-apply.js"
+import { applyControlPlanePlan, type ApplyDeps } from "./control-plane-apply.js"
+import { runControlPlaneToggle } from "./control-plane-toggle.js"
 import { createControlPlanePlan, PLAN_ACTIONS, type PlanAction, type PlanDeps } from "./control-plane-plan.js"
 import { probeHealthTargets } from "./inspect-health.js"
 import { inspectTargets, type InspectDeps } from "./inspect-targets.js"
@@ -159,7 +160,7 @@ async function dispatchToolCall(
   }
 
   if (toolName === TOOL_WOTTER_PLAN) {
-    const extra = rejectExtraArgs(args, ["action", "target", "ide", "wireMcp", "approveSettings"], toolName)
+    const extra = rejectExtraArgs(args, ["action", "target", "ide", "wireMcp", "approveSettings", "newest"], toolName)
     if (extra) return toolErr(extra)
     if (typeof args.action !== "string" || !(PLAN_ACTIONS as readonly string[]).includes(args.action)) {
       return toolErr(`REFUSED: "action" must be one of: ${PLAN_ACTIONS.join(", ")}.`)
@@ -179,6 +180,9 @@ async function dispatchToolCall(
     if (args.approveSettings !== undefined && typeof args.approveSettings !== "boolean") {
       return toolErr(`REFUSED: "approveSettings" must be a boolean.`)
     }
+    if (args.newest !== undefined && typeof args.newest !== "boolean") {
+      return toolErr(`REFUSED: "newest" must be a boolean.`)
+    }
 
     const res = createControlPlanePlan(
       {
@@ -187,6 +191,7 @@ async function dispatchToolCall(
         ...(args.ide ? { ide: args.ide as AgenticIde } : {}),
         wireMcp: Boolean(args.wireMcp),
         approveSettings: Boolean(args.approveSettings),
+        newest: Boolean(args.newest),
       },
       { env, catalog, ...deps.planDeps },
     )

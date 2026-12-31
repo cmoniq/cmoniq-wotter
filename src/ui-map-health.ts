@@ -7,6 +7,7 @@
 import {
   DEFAULT_LAYER_TIMEOUT_MS,
   findWorstLayerState,
+  type ConnectionLayerEntry,
   type LayerDetail,
   type LayerEntry,
   type LayerSnapshot,
@@ -95,7 +96,11 @@ function inferPartIdForSnapshot(
     case "ide-plugin-slot":
       return pick("ide-adapter")
     case "health-check":
-      return pick(snapshot.name)
+      return (
+        pick(targetConfig?.kind === "health-check" ? targetConfig.tool : undefined) ??
+        pick(snapshot.name) ??
+        pick(snapshot.name.replace(/^health-/, ""))
+      )
   }
 }
 
@@ -136,6 +141,7 @@ export function buildHealthLayerSnapshot(
   config: WotterConfig,
   snapshots: readonly TargetSnapshot[],
   checkedAt: string,
+  connections?: readonly ConnectionLayerEntry[],
 ): LayerSnapshot {
   const validPartIds = new Set<string>([
     ...map.tools.components.map((part) => part.id),
@@ -215,6 +221,7 @@ export function buildHealthLayerSnapshot(
     checkedAt,
     timeoutMs: DEFAULT_LAYER_TIMEOUT_MS,
     entries,
+    ...(connections && connections.length > 0 ? { connections: [...connections] } : {}),
   }
 }
 

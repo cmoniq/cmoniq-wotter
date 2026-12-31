@@ -34,6 +34,7 @@ export function parseSystemdProperties(stdout: string): Record<string, string> {
  * For `.timer` units (or any unit reporting `Triggers=<unit>`), also inspects each triggered
  * unit so a timer whose last oneshot execution failed is reported as unhealthy.
  */
+// connection: outside — systemd
 export async function runSystemdUnitHealthCheck(
   unit: string,
   options: {

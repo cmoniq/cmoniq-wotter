@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { cmoniqToolsPath, readCmoniqToolsRegistry } from "@cmoniq/cmoniq-config"
+import { connectTo } from "@cmoniq/cmoniq-logging"
 import type { Logger } from "@cmoniq/cmoniq-logging"
 import { defaultCommandRunner, type CommandRunner } from "./exec.js"
 import type { TargetSnapshot, WotterTarget } from "./types.js"
@@ -111,6 +112,7 @@ export async function createRattorneyTaskForTarget(
 
   let result
   try {
+    connectTo("rattorney", "cli")
     result = await runner.run(argv, {
       ...(options.repoRoot ? { cwd: options.repoRoot } : {}),
       env: options.env,

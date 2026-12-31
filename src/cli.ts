@@ -27,6 +27,7 @@ import {
   renderWotterUninstall,
 } from "./lifecycle-render.js"
 import { runWotterMcpStdio } from "./mcp-server.js"
+import { handleMapCommand } from "./map-check-cli.js"
 import { handleProjectsCommand } from "./projects-cli.js"
 import { formatRefusal } from "./refusal.js"
 import { serveLoop } from "./serve.js"
@@ -113,6 +114,7 @@ export async function runCli(
     readonly planDeps?: PlanDeps
     readonly applyDeps?: ApplyDeps
     readonly inspectDeps?: InspectDeps
+    readonly fetchImpl?: typeof fetch
   } = {},
 ): Promise<number> {
   const io: CliIo = options.io ?? {
@@ -150,6 +152,7 @@ export async function runCli(
         ide: parsed.ides?.[0],
         wireMcp: parsed.wireMcp,
         approveSettings: parsed.approveSettings,
+        newest: parsed.newest,
         json: parsed.json,
         out: io.out,
         err: io.err,
@@ -180,6 +183,7 @@ export async function runCli(
         ide: parsed.ides?.[0],
         wireMcp: parsed.wireMcp,
         approveSettings: parsed.approveSettings,
+        newest: parsed.newest,
         json: parsed.json,
         out: io.out,
         err: io.err,
@@ -202,6 +206,10 @@ export async function runCli(
 
   if (parsed.command === "projects") {
     return handleProjectsCommand({ json: parsed.json, env, nowMs: Date.now(), out: io.out, err: io.err })
+  }
+
+  if (parsed.command === "map") {
+    return handleMapCommand({ positionals: parsed.targets, json: parsed.json, env, out: io.out, err: io.err })
   }
 
   if (parsed.command === "mcp") {
@@ -256,6 +264,7 @@ export async function runCli(
           ide: parsed.ides?.[0],
           wireMcp: false,
           approveSettings: false,
+          newest: false,
           json: parsed.json,
           out: io.out,
           err: io.err,
@@ -313,7 +322,7 @@ export async function runCli(
       filterNames: parsed.targets,
       deps: { ...options.inspectDeps, env, checkNpmUpdates: parsed.checkUpdates },
     })
-    const probed = await probeHealthTargets(config, local)
+    const probed = await probeHealthTargets(config, local, { fetchImpl: options.fetchImpl })
     const snapshots = parsed.versions ? await withVersions(config, probed, env) : probed
     if (parsed.json) {
       io.out(`${JSON.stringify({ command: "status", mode: config.mode ?? "workstation", targets: attachWotterTargetUiLinks(snapshots, env) }, null, 2)}\n`)
@@ -332,6 +341,7 @@ export async function runCli(
       healthDegradeThreshold: HEALTH_DEGRADE_THRESHOLD,
       filterNames: parsed.targets,
       logger,
+      fetchImpl: options.fetchImpl,
       inspectDeps: { ...options.inspectDeps, env },
     })
     if (summary.lockedOut) {

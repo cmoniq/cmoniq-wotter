@@ -1,7 +1,13 @@
 import type { Logger } from "@cmoniq/cmoniq-logging"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { connectTo } from "@cmoniq/cmoniq-logging"
 import { isProcessAlive } from "./state-lock.js"
+import {
+  diagnoseStaleMcpServers,
+  type PublishedStaleMcpServer,
+  type StaleMcpDiagnosis,
+} from "./stale-mcp-guidance.js"
 import type { TargetLogState, TargetSnapshot, TargetUpdateResult } from "./types.js"
 
 /** Namespace under which wotter publishes stale MCP servers to rizzstructions. */
@@ -10,19 +16,12 @@ const MCP_SERVERS_NAMESPACE = "mcp-servers"
 /** Timeout in milliseconds for best-effort loopback publication to rizzstructions. */
 const PUBLISH_TIMEOUT_MS = 1000
 
-/** One stale MCP server entry published to rizzstructions. */
-export interface PublishedStaleMcpServer {
-  readonly tool: string
-  readonly pid: number
-  readonly idePid: number | null
-  readonly desiredIdentity: string | null
-}
-
 /** Injectable options for publishing stale MCP servers to rizzstructions. */
 export interface PublishMcpServersOptions {
   readonly env?: NodeJS.ProcessEnv
   readonly fetchImpl?: typeof fetch
   readonly timeoutMs?: number
+  readonly logger?: Logger
 }
 
 function rizzstructionsStateDir(env: NodeJS.ProcessEnv): string | undefined {
@@ -118,12 +117,14 @@ export function recordMcpServerObservation(
 }
 
 /**
- * Publish the latest stale MCP server snapshot to the local rizzstructions service.
+ * Publish an already-computed stale MCP server diagnosis to the local rizzstructions service.
  *
- * Best-effort and fail-open: an unreachable rizzstructions service never fails a wotter update.
+ * The snapshot carries the stale entries and the guidance wotter renders for the sessions of
+ * the owning IDE. Best-effort and fail-open: an unreachable rizzstructions service never fails
+ * a wotter update or recovery check.
  */
-export async function publishStaleMcpServers(
-  snapshots: readonly TargetSnapshot[],
+export async function publishStaleMcpDiagnosis(
+  diagnosis: StaleMcpDiagnosis,
   options: PublishMcpServersOptions = {},
 ): Promise<boolean> {
   const env = options.env ?? process.env
@@ -132,11 +133,19 @@ export async function publishStaleMcpServers(
 
   const fetchImpl = options.fetchImpl ?? fetch
   const timeoutMs = options.timeoutMs ?? PUBLISH_TIMEOUT_MS
-  const stale = collectStaleMcpServers(snapshots)
+  for (const cleared of diagnosis.cleared) {
+    options.logger?.info("wotter cleared stale MCP server guidance", {
+      event: "wotter.mcp.guidance.cleared",
+      tool: cleared.entry.tool,
+      pid: cleared.entry.pid,
+      reason: cleared.reason,
+    })
+  }
 
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
+    connectTo("rizzstructions", "http")
     const res = await fetchImpl(`${url}/state`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -144,7 +153,7 @@ export async function publishStaleMcpServers(
         program: "wotter",
         scope: "machine",
         namespace: MCP_SERVERS_NAMESPACE,
-        value: { stale },
+        value: { stale: diagnosis.stale, guidance: diagnosis.guidance },
       }),
       signal: controller.signal,
     })
@@ -154,4 +163,14 @@ export async function publishStaleMcpServers(
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * Diagnose and publish the latest stale MCP server snapshot to the local rizzstructions service.
+ */
+export async function publishStaleMcpServers(
+  snapshots: readonly TargetSnapshot[],
+  options: PublishMcpServersOptions = {},
+): Promise<boolean> {
+  return publishStaleMcpDiagnosis(diagnoseStaleMcpServers(collectStaleMcpServers(snapshots)), options)
 }

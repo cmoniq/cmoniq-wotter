@@ -54,11 +54,17 @@ export const CLIENT_ATTENTION_SCRIPT = `
   const remediationGuide = remediationGuideForTarget;
   ${formatAttentionReason.toString()}
 
-  function renderTaskybaraPause(tp) {
+  function renderTaskybaraPause(tp, taskybaraRegistered) {
     if (!pauseEl || !tp) return;
     pauseEl.replaceChildren();
     pauseEl.className = "lc-batch-gate";
     pauseEl.setAttribute("data-state", tp.state);
+    if (tp.state === "running" && taskybaraRegistered === false) {
+      pauseEl.removeAttribute("data-tone");
+      pauseEl.hidden = true;
+      return;
+    }
+    pauseEl.hidden = false;
     if (tp.state === "running") {
       pauseEl.removeAttribute("data-tone");
       const dot = el("span", "lc-dot");
@@ -142,7 +148,7 @@ export const CLIENT_ATTENTION_SCRIPT = `
     }
     if (onlineUis.length > 0) {
       const onlineOk = onlineUis.filter((t) => t.status === "current").length;
-      addCell(onlineOk + "/" + onlineUis.length, "Board & Online", groupTone(onlineUis), () => {
+      addCell(onlineOk + "/" + onlineUis.length, "Remote & Online", groupTone(onlineUis), () => {
         boardManuallyToggled = true;
         boardOpenState = true;
         renderLauncher(targets);

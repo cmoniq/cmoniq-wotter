@@ -56,6 +56,7 @@ function blockerLabelsFromArray(items: readonly unknown[]): string[] {
 }
 
 /** Check whether a service target is currently busy and must defer restart. */
+// connection: outside — the commands and the addresses of a target in the settings of wotter
 async function checkServiceBusy(
   target: ServiceTarget,
   repoRoot: string,
@@ -164,6 +165,7 @@ async function checkServiceBusy(
 }
 
 /** Refresh a service target (systemd restart or command reload), verify health and loaded build identity. */
+// connection: outside — the commands and the addresses of a target in the settings of wotter
 export async function updateServiceTarget(
   configured: ServiceTarget,
   desiredIdentity: string | null,

@@ -8,7 +8,7 @@ import {
 import { summarizeInventoryGroup } from "../src/ui-client-sections.js"
 
 describe("SRQ-WOT-006: operator remediation directions and Healthy Inventory category summaries", () => {
-  it("produces concrete plain-language operator directions per target kind and blast radius", () => {
+  it("produces concrete plain-language operator directions per target kind and blast radius (WF-WOT-01)", () => {
     const wt = remediationGuideForTarget({
       name: "worktrees-attention",
       kind: "health-check",
@@ -44,7 +44,7 @@ describe("SRQ-WOT-006: operator remediation directions and Healthy Inventory cat
     assert.match(deferredSvc.heading, /Wait for active session/i)
 
     const failedUrl = remediationGuideForTarget({
-      name: "board-outbox",
+      name: "remote-outbox",
       kind: "health-check",
       status: "failed",
       reason: "HTTP 502",
@@ -53,7 +53,7 @@ describe("SRQ-WOT-006: operator remediation directions and Healthy Inventory cat
     assert.match(failedUrl.instruction, /Open the UI/i)
   })
 
-  it("summarizes each Healthy Inventory category with accurate ratios, breakdown, and attention cross-links", () => {
+  it("summarizes each Healthy Inventory category with accurate ratios, breakdown, and attention cross-links (WF-WOT-01)", () => {
     const svcSummary = summarizeInventoryGroup(
       "service",
       [
@@ -110,7 +110,7 @@ describe("SRQ-WOT-006: operator remediation directions and Healthy Inventory cat
         { name: "deck-wotter", kind: "skills-rizzplay", status: "current" },
       ],
     )
-    assert.equal(deckSummary.summaryNote, "1 core · 1 tool decks compiled & synced")
+    assert.equal(deckSummary.summaryNote, "2 skill decks compiled & synced")
   })
 
   it("strips duplicate trailing run commands from attention reasons and keeps cards free of nested explain boxes", () => {

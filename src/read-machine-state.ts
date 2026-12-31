@@ -1,6 +1,8 @@
 /** What a plan asks the machine before it chooses its steps (SRQ-WOT-008). */
 import { existsSync } from "node:fs"
 import { cmoniqToolsPath, readCmoniqServiceOwner, readCmoniqToolsRegistry, supervisorCommand, type CmoniqServiceVerb } from "@cmoniq/cmoniq-config"
+import { connectTo } from "@cmoniq/cmoniq-logging"
+import { isOtherCatalogTool } from "./catalog-tools.js"
 import { spawnSyncCommand } from "./spawn-command.js"
 
 const CONFIG_CHECK_TIMEOUT_MS = 5000
@@ -12,7 +14,9 @@ export const RIZZSTRUCTIONS_TOOL = "rizzstructions"
 export function defaultIsToolConfigured(binName: string, env: NodeJS.ProcessEnv): boolean {
   try {
     const res = spawnSyncCommand(binName, ["check"], { encoding: "utf8", timeout: CONFIG_CHECK_TIMEOUT_MS, env })
-    return !res.error && res.status === 0
+    if (res.error) return false
+    if (isOtherCatalogTool(binName)) connectTo(binName, "cli")
+    return res.status === 0
   } catch {
     return false
   }

@@ -1,5 +1,6 @@
 /** The `start-daemon` step of a plan: the service of one tool, through its owner (SRQ-WOT-008, SRQ-RZL-015). */
 import { homeDir } from "@cmoniq/cmoniq-config"
+import { connectTo } from "@cmoniq/cmoniq-logging"
 import { defaultPendingRefreshPath, defaultStateDir } from "./config.js"
 import type { ApplyDeps, StepExecutionResult } from "./control-plane-apply.js"
 import type { ControlPlaneStep } from "./control-plane-types.js"
@@ -19,6 +20,7 @@ export async function startPlannedService(
   env: NodeJS.ProcessEnv,
 ): Promise<{ readonly result: StepExecutionResult; readonly nextSteps: readonly string[]; readonly refreshed: boolean }> {
   const healthCheck = (deps.serviceHealthCheck ?? defaultDaemonHealthCheck)(step.tool, env)
+  if (healthCheck) connectTo(step.tool, "http", ["rizzstructions", "squirrelevant", "quotapus"])
   const startDetached = deps.startDetached ?? startDetachedProcess
   const restart = readSupervisorCommand(step.tool, "restart", env)
   let started: string | null = null

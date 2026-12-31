@@ -116,6 +116,7 @@ export function acquireSingleFlightLock(
       waitSeconds !== undefined && Number.isFinite(waitSeconds) && waitSeconds > 0
         ? ["-w", String(Math.ceil(waitSeconds)), "3"]
         : ["-n", "3"]
+    // connection: outside — flock
     const lock = spawnSync(options.flockBinary ?? "flock", flockArgs, { stdio: ["ignore", "ignore", "pipe", fd] })
     if (lock.error) {
       if ((lock.error as NodeJS.ErrnoException).code === "ENOENT") {

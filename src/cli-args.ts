@@ -16,6 +16,7 @@ export const COMMANDS = [
   "install",
   "toggle",
   "projects",
+  "map",
   "mcp",
   "help",
 ] as const
@@ -31,22 +32,24 @@ const COMMAND_FLAGS: Record<Exclude<WotterCommand, "help">, readonly string[]> =
   doctor: ["--config", "--ide", "--json", "--help", "-h"],
   uninstall: ["--config", "--purge", "--yes", "--ide", "--json", "--help", "-h"],
   discover: ["--json", "--help", "-h"],
-  plan: ["--ide", "--wire-mcp", "--approve-settings", "--json", "--help", "-h"],
+  plan: ["--ide", "--wire-mcp", "--approve-settings", "--newest", "--json", "--help", "-h"],
   apply: ["--hash", "--json", "--help", "-h"],
-  install: ["--yes", "--ide", "--wire-mcp", "--approve-settings", "--json", "--help", "-h"],
+  install: ["--yes", "--ide", "--wire-mcp", "--approve-settings", "--newest", "--json", "--help", "-h"],
   toggle: ["--ide", "--json", "--help", "-h"],
   projects: ["--json", "--help", "-h"],
+  map: ["--json", "--help", "-h"],
   mcp: ["--config", "--help", "-h"],
 }
 
 /** Single-line usage synopsis per subcommand. */
 const COMMAND_SYNOPSIS: Record<Exclude<WotterCommand, "help">, string> = {
   discover: "wotter discover  [problem] [--json]",
-  plan: "wotter plan      <install|update|uninstall> [pack|tool...] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]",
+  plan: "wotter plan      <install|update|uninstall> [pack|tool...] [--ide <name>] [--wire-mcp] [--approve-settings] [--newest] [--json]",
   apply: "wotter apply     <planId> [--hash <planHash>] [--json]",
-  install: "wotter install   <pack|tool...> [--yes] [--ide <name>] [--wire-mcp] [--approve-settings] [--json]",
+  install: "wotter install   <pack|tool...> [--yes] [--ide <name>] [--wire-mcp] [--approve-settings] [--newest] [--json]",
   toggle: "wotter toggle    <enable|disable> [--ide <name>] [<tool>] [--json]",
   projects: "wotter projects  [--json]",
+  map: "wotter map       check [--json]",
   mcp: "wotter mcp       [--config <path>]",
   init: "wotter init      [--config <path>] [--yes] [--force] [--ide <name>] [--json]",
   status: "wotter status    [--versions] [--check-updates] [--config <path>] [--json] [<target>...]",
@@ -66,6 +69,7 @@ export const USAGE = [
   `  ${COMMAND_SYNOPSIS.install}`,
   `  ${COMMAND_SYNOPSIS.toggle}`,
   `  ${COMMAND_SYNOPSIS.projects}`,
+  `  ${COMMAND_SYNOPSIS.map}`,
   `  ${COMMAND_SYNOPSIS.mcp}`,
   `  ${COMMAND_SYNOPSIS.init}`,
   `  ${COMMAND_SYNOPSIS.status}`,
@@ -101,6 +105,7 @@ export type ParsedCli =
       readonly checkUpdates: boolean
       readonly wireMcp: boolean
       readonly approveSettings: boolean
+      readonly newest: boolean
       readonly hash?: string
       readonly json: boolean
       readonly force: boolean
@@ -186,6 +191,7 @@ export function parseCliArgs(argv: readonly string[], defaultConfigPath: string)
   let checkUpdates = false
   let wireMcp = false
   let approveSettings = false
+  let newest = false
   let hash: string | undefined
   let json = false
   let force = false
@@ -266,6 +272,7 @@ export function parseCliArgs(argv: readonly string[], defaultConfigPath: string)
       if (arg === "--check-updates") { checkUpdates = true; continue }
       if (arg === "--wire-mcp") { wireMcp = true; continue }
       if (arg === "--approve-settings") { approveSettings = true; continue }
+      if (arg === "--newest") { newest = true; continue }
       if (arg === "--json") { json = true; continue }
       if (arg === "--force") { force = true; continue }
       if (arg === "--wait") { wait = true; continue }
@@ -328,6 +335,7 @@ export function parseCliArgs(argv: readonly string[], defaultConfigPath: string)
     checkUpdates,
     wireMcp,
     approveSettings,
+    newest,
     ...(hash ? { hash } : {}),
     force,
     wait,

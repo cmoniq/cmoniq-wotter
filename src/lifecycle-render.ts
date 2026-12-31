@@ -1,6 +1,7 @@
 /**
  * Human-readable text formatters for wotter lifecycle commands (`init`, `doctor`, `uninstall`).
  */
+import { formatDoctorConnectionLines } from "@cmoniq/cmoniq-map"
 import {
   WOTTER_TOOL,
   type WotterDoctorResult,
@@ -35,6 +36,7 @@ export function renderWotterDoctor(result: WotterDoctorResult): string {
       ? `  [ok]   ${check.name}: ${check.detail}`
       : `  [fail] ${check.name}: ${check.detail}${check.remediation ? ` -> run: ${check.remediation}` : ""}`,
   )
+  for (const line of formatDoctorConnectionLines(result.connections)) lines.push(`  [map]  ${line}`)
   return [head, ...lines].join("\n")
 }
 

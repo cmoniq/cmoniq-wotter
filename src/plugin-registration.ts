@@ -7,6 +7,7 @@
  * keeps its name; an IDE without a record of approvals never gets an entry in it.
  */
 import { existsSync, readFileSync } from "node:fs"
+import { connectTo } from "@cmoniq/cmoniq-logging"
 import { IDE_PLUGIN_DESCRIPTIONS, type AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import type { CommandRunner } from "./exec.js"
 import type { WotterState } from "./types.js"
@@ -75,6 +76,7 @@ export async function registerPluginInIde(
 
   const approvalsBefore = readApprovals(target.ide, env)
   for (const command of commands) {
+    connectTo("agents", "cli")
     const run = await runner.run([...command], { cwd: repoRoot, env })
     if (run.exitCode === 0) continue
     const detail = (run.stderr || run.stdout).trim().slice(0, 400)

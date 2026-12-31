@@ -9,6 +9,7 @@ import { resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { pathToFileURL } from "node:url"
 import { cmoniqToolsPath, readCmoniqServiceOwner, supervisorCommand } from "@cmoniq/cmoniq-config"
+import { connectTo } from "@cmoniq/cmoniq-logging"
 
 const LOCK_ACQUIRE_TIMEOUT_MS = 6_000
 const STOP_TIMEOUT_MS = 10_000
@@ -68,6 +69,7 @@ export async function restartRizzstructions(options = {}) {
     throw new Error(`Current rizzstructions CLI build not found at ${cliPath}`)
   }
 
+  connectTo("rizzstructions", "cli")
   const { readServiceAddress, addressIsAlive, serviceStartLockPath } = await import(
     pathToFileURL(resolve(srcDir, "service/address.js")).href
   )

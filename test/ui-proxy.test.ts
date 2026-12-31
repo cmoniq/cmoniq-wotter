@@ -140,7 +140,7 @@ describe("SRQ-WOT-006 & SRQ-WOT-007: built-in zero-dependency *.localhost pretty
     }
   })
 
-  it("proxies sibling *.localhost HTTP requests, preserves wotter.localhost read-only 405, rewrites redirects/UI links, and validates proxyPort", async () => {
+  it("proxies sibling *.localhost HTTP requests, preserves wotter.localhost read-only 405, rewrites redirects/UI links, and validates proxyPort (WF-WOT-02)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "wot-proxy-live-"))
     mkdirSync(join(dir, "repo"), { recursive: true })
     const registryPath = join(dir, "cmoniq-tools.json")

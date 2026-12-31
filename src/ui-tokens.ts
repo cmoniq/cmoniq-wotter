@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import { loadCmoniqMapCss } from "./ui-map.js"
 import { resolveBundledAssetPath } from "./user-catalog.js"
 
-/** Canonical repository-relative path to Simon's shared W3C DTCG design tokens (SRQ-HRN-109). */
+/** Canonical repository-relative path to the shared W3C DTCG design tokens (SRQ-HRN-109). */
 export const DESIGN_TOKENS_REL_PATH = "05_documentation/00_site/static/design-system/tokens.json"
 const DESIGN_SYSTEM_DIR = "05_documentation/00_site/static/design-system"
 const DESIGN_SYSTEM_FILES: readonly (readonly [string, string])[] = [

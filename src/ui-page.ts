@@ -27,12 +27,14 @@ export function renderStatusPage(
   tokenCss: string,
   initialPause?: TaskybaraPauseSnapshot,
   initialCockpitEntries: readonly CockpitUiEntry[] = [],
-  options: { readonly embedPane?: boolean } = {},
+  options: { readonly embedPane?: boolean; readonly taskybaraRegistered?: boolean } = {},
 ): string {
   const embedPane = Boolean(options.embedPane)
   const pauseState = initialPause?.state ?? "running"
+  const hidePauseWidget = pauseState === "running" && options.taskybaraRegistered === false
   const pauseToneAttr = pauseState === "paused" ? ' data-tone="warn"' : pauseState === "error" ? ' data-tone="bad"' : ""
-  const initialPauseHtml = initialPause ? renderTaskybaraPauseInnerHtml(initialPause) : ""
+  const pauseHiddenAttr = hidePauseWidget ? " hidden" : ""
+  const initialPauseHtml = initialPause && !hidePauseWidget ? renderTaskybaraPauseInnerHtml(initialPause) : ""
   const initialCockpitHtml = renderCockpitInnerHtml(initialCockpitEntries, { embedPane })
   return `<!doctype html>
 <html lang="en"${embedPane ? ' data-embed="pane"' : ""}>
@@ -97,7 +99,7 @@ ${PAGE_STYLES}
 
     <div id="overview-band" class="wot-overview-band" hidden>
       <section id="overview-strip" class="lc-summary-strip" aria-label="Quick overview" hidden></section>
-      <section id="taskybara-pause" class="lc-batch-gate" data-state="${pauseState}"${pauseToneAttr} aria-label="taskybara batch pause">${initialPauseHtml}</section>
+      <section id="taskybara-pause" class="lc-batch-gate" data-state="${pauseState}"${pauseToneAttr}${pauseHiddenAttr} aria-label="taskybara batch pause">${initialPauseHtml}</section>
     </div>
 
     <section id="attention-section" class="wot-attention-section" aria-label="Targets needing attention" hidden></section>

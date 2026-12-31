@@ -2,6 +2,32 @@
 
 All notable changes to `@cmoniq/cmoniq-wotter` are documented in this file.
 
+## 0.7.0 - 2026-12-31
+
+### added
+
+- update every planned tool with its doctor, plan the versions of the tested set, and wire the MCP server of wotter only when it is planned (SRQ-WOT-011, SRQ-WOT-012, SRQ-WOT-013)
+- proxy opt-in reqcoon Requirements and Workflows layers on shared map (SRQ-WOT-006)
+- own the stale mcp server diagnosis and guidance (SRQ-WOT-001)
+- add wotter WORKFLOWS.md, DESIGN.md link, and proof tags (SRQ-WOT-001, SRQ-WOT-004, SRQ-WOT-006, SRQ-WOT-007)
+
+### changed
+
+- update interface map, packed integration check, and SRQ verification cells (SRQ-WOT-001, SRQ-WOT-003, SRQ-RIZ-040)
+- cut over runtime to wotter-owned stale MCP guidance and remove old policy (SRQ-WOT-001, SRQ-RIZ-040, SRQ-RIZ-086)
+- hide taskybara batch-pause widget when taskybara is unregistered (SRQ-WOT-006)
+
+### fixed
+
+- build the sensitive environment fixture at runtime so the public leak scan stays clean (SRQ-HRN-116, SRQ-WOT-001)
+
+### Documentation
+
+- document wotter stale MCP ownership, inter-poll clearing facts, and generic runtime routing (SRQ-WOT-001, SRQ-WOT-003, SRQ-RIZ-040)
+- name the tested versions and the doctor of every planned tool in the docs (SRQ-WOT-011, SRQ-WOT-012, SRQ-WOT-013)
+- document opt-in reqcoon map layer proxy routes in wotter reference (SRQ-WOT-006)
+- record the stale mcp server decision, its silence cases and its build and process facts (SRQ-WOT-001)
+
 ## 0.6.0 - 2026-12-30
 
 ### Added

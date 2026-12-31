@@ -60,12 +60,13 @@ function resolveUiTestRepoRoot(tempDir: string): string {
 interface StatusPayload {
   checkedAt: string
   pollIntervalSeconds: number
+  taskybaraRegistered?: boolean
   taskybaraPause: TaskybaraPauseSnapshot
   targets: { name: string; kind: string; status: string; uiUrl?: string; uiLabel?: string }[]
 }
 
 describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () => {
-  it("serves GET / and GET /api/status with inactive, active, and error taskybara pause states and rejects mutating methods", async () => {
+  it("serves GET / and GET /api/status with inactive, active, and error taskybara pause states and rejects mutating methods (WF-WOT-01)", async () => {
     const dir = makeTempDir()
     const repoRoot = resolveUiTestRepoRoot(dir)
     const port = await findFreePort()
@@ -163,17 +164,34 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       const localDemo = inactivePayload.targets.find((t) => t.name === "local-demo-ui")
       assert.equal(localDemo?.uiUrl, "http://127.0.0.1:4173/")
       assert.equal(localDemo?.uiLabel, "Demo Cockpit")
+      assert.equal(inactivePayload.taskybaraRegistered, false)
       assert.deepEqual(inactivePayload.taskybaraPause, {
         state: "running",
         paused: false,
         registryPath,
       })
 
-      // Absent taskybara entry in existing registry -> still inactive.
+      // Unregistered taskybara -> SSR hides empty #taskybara-pause element
+      const unregisteredHtml = await (await fetch(`http://127.0.0.1:${port}/`)).text()
+      assert.match(unregisteredHtml, /<section id="taskybara-pause"[^>]*\bhidden\b[^>]*><\/section>/)
+
+      // Absent taskybara entry in existing registry -> still inactive and unregistered.
       writeFileSync(registryPath, JSON.stringify({ version: 1, tools: { wotter: { enabled: true } } }), "utf8")
       const absentEntryPayload = (await (await fetch(`http://127.0.0.1:${port}/api/status`)).json()) as StatusPayload
+      assert.equal(absentEntryPayload.taskybaraRegistered, false)
       assert.equal(absentEntryPayload.taskybaraPause.state, "running")
       assert.equal(absentEntryPayload.taskybaraPause.paused, false)
+
+      // Registered taskybara (running, not paused) -> visible in SSR with "Batch active"
+      writeFileSync(
+        registryPath,
+        JSON.stringify({ version: 1, tools: { wotter: { enabled: true }, taskybara: { enabled: true } } }),
+        "utf8",
+      )
+      const registeredPayload = (await (await fetch(`http://127.0.0.1:${port}/api/status`)).json()) as StatusPayload
+      assert.equal(registeredPayload.taskybaraRegistered, true)
+      const registeredHtml = await (await fetch(`http://127.0.0.1:${port}/`)).text()
+      assert.match(registeredHtml, /<section id="taskybara-pause"(?![^>]*\bhidden\b)[^>]*>[\s\S]*?Batch active[\s\S]*?<\/section>/)
 
       // 2. Active tools.taskybara.paused -> included in GET /api/status and displayed in GET /.
       setCmoniqToolPause(registryPath, "taskybara", {
@@ -240,7 +258,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
     for (const file of [
       "src/ui-tokens.ts", "src/ui-styles.ts", "src/ui-brands.ts", "src/ui-cockpit.ts", "src/ui-cockpit-switcher.ts",
       "src/ui-client-script.ts", "src/ui-client-attention.ts", "src/ui-remediation.ts", "src/ui-client-sections.ts",
-      "src/ui-client-map.ts", "src/ui-map.ts", "src/ui-map-health.ts", "src/ui-map-private.ts", "src/ui-info-dialog.ts",
+      "src/ui-client-map.ts", "src/ui-map.ts", "src/ui-map-health.ts", "src/ui-info-dialog.ts",
       "src/ui-page.ts", "src/ui-proxy.ts", "src/ui-task-draft.ts", "src/ui-create-task.ts", "src/ui-server.ts", "src/taskybara-pause.ts",
     ]) {
       const content = readFileSync(join(PKG_ROOT, file), "utf8")
@@ -388,7 +406,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
     assert.equal(await startStatusUiServer({ config: loaded.config, logger }), null)
   })
 
-  it("registers wotter in cmoniq-tools.json and serves live read-only GET /api/cockpits that expands and shrinks", async () => {
+  it("registers wotter in cmoniq-tools.json and serves live read-only GET /api/cockpits that expands and shrinks (WF-WOT-02)", async () => {
     const dir = makeTempDir()
     const repoRoot = resolveUiTestRepoRoot(dir)
     const port = await findFreePort()
@@ -647,7 +665,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
     }
   })
 
-  it("implements Layout A local vs folded board launchers, quiet healthy inventory, remediation commands, and TTL snapshot cache", async () => {
+  it("implements Layout A local vs folded board launchers, quiet healthy inventory, remediation commands, and TTL snapshot cache (WF-WOT-01, WF-WOT-02)", async () => {
     assert.equal(isLocalUiTarget("service", "http://127.0.0.1:4173/"), true)
     assert.equal(isLocalUiTarget("health-check", "http://127.0.0.1:4177/design-preview/"), true)
     assert.equal(isLocalUiTarget("health-check", "https://forgejo.example/"), false)
@@ -713,7 +731,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       const html = await (await fetch(`http://127.0.0.1:${port}/`)).text()
       const bodyHtml = html.slice(html.indexOf("<body"))
       assert.match(bodyHtml, /<a class="lc-launcher-tile"[^>]*href="http:\/\/127\.0\.0\.1:4173\/"/, "Workspace Launchers must render as wotter-specific physical tactile <a class='lc-launcher-tile'> keycaps")
-      assert.ok(bodyHtml.includes("wot-board-fold"), "Board & online services must fold inside lc-disclosure")
+      assert.ok(bodyHtml.includes("wot-board-fold"), "Remote & online services must fold inside lc-disclosure")
       assert.equal(bodyHtml.includes("lc-card"), false, "Layout A must nest zero lc-card inside lc-panel")
       for (const token of ["lc-triage-card", "lc-triage-stub", "lc-button-accent", "lc-launcher-tile", "lc-batch-gate", "lc-inventory-group", "lc-identity-diff", "Create task", "/api/tasks", "wot-toast", "remediationGuide", "formatAttentionReason", "summarizeGroup", "buildReverseDepsMap", "formatAge"]) {
         assert.ok(html.includes(token), `UI script must include ${token}`)

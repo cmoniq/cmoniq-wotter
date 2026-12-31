@@ -14,4 +14,4 @@ ai_reason: "Updated from the requirements that Simon approved on 2026-12-27 (dra
 
 The developer runs `wotter` (or the `cmoniq` CLI alias) in zero-config User Mode, or connects an agentic IDE to the 5-tool `wotter mcp` control plane, to match problems to allowlisted free Cmoniq packs (`discover`), preview verified plans (`plan`), apply only approved unexpired plans (`apply`), keep installed npm packages, IDE slots, skills, and daemons current (`status`, `update`, `serve`), toggle tools or IDEs atomically (`toggle`), and manage `wotter` setup and diagnostics (`init`, `doctor`, `uninstall`).
 
-Covered by `SRQ-WOT-007`, `SRQ-WOT-008`, `SRQ-WOT-009`, and `SRQ-WOT-010` in [the system requirements](../system-requirements/wotter.md).
+Covered by `SRQ-WOT-007`, `SRQ-WOT-008`, `SRQ-WOT-009`, `SRQ-WOT-010`, and `SRQ-WOT-021` in [the system requirements](../system-requirements/wotter.md). `SRQ-WOT-021` is not built yet.

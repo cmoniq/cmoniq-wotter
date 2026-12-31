@@ -4,6 +4,9 @@
  * Keeps User Mode offline-capable by default: checks local CLI version via `<bin> --version`
  * without hitting the network unless `desiredVersion` is configured or `checkUpdates` is requested.
  */
+import { connectTo } from "@cmoniq/cmoniq-logging"
+import { isOtherCatalogTool } from "./catalog-tools.js"
+import { compareSemverVersions } from "./compare-semver-versions.js"
 import type { CommandRunner } from "./exec.js"
 import { spawnSyncCommand } from "./spawn-command.js"
 import type { NpmPackageTarget, TargetSnapshot, TargetStatus, TargetUpdateResult, WotterState } from "./types.js"
@@ -33,6 +36,7 @@ export function defaultReadInstalledVersion(
   try {
     const res = spawnSyncCommand(binName, ["--version"], { encoding: "utf8", timeout: 4000, env })
     if (res.error || res.status !== 0) return null
+    if (isOtherCatalogTool(binName)) connectTo(binName, "cli")
     return parseSemver(`${res.stdout ?? ""}\n${res.stderr ?? ""}`)
   } catch {
     return null
@@ -45,9 +49,37 @@ export function defaultReadLatestVersion(
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
   try {
+    // connection: outside — npm
     const res = spawnSyncCommand("npm", ["view", packageName, "version"], { encoding: "utf8", timeout: 6000, env })
     if (res.error || res.status !== 0) return null
     return parseSemver(res.stdout ?? "")
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Read every published version of a package from the npm registry, oldest first.
+ *
+ * The answer is `null` when the registry is silent (offline or an unknown package).
+ */
+export function defaultReadPublishedVersions(
+  packageName: string,
+  env: NodeJS.ProcessEnv = process.env,
+): readonly string[] | null {
+  try {
+    // connection: outside — npm
+    const res = spawnSyncCommand("npm", ["view", packageName, "versions", "--json"], {
+      encoding: "utf8",
+      timeout: 6000,
+      env,
+    })
+    if (res.error || res.status !== 0) return null
+    const parsed = JSON.parse(res.stdout ?? "") as unknown
+    const versions = typeof parsed === "string" ? [parsed] : Array.isArray(parsed) ? parsed : []
+    const clean = versions.filter((item): item is string => typeof item === "string" && item.length > 0)
+    if (clean.length === 0) return null
+    return [...clean].sort(compareSemverVersions)
   } catch {
     return null
   }
@@ -106,6 +138,7 @@ export async function updateNpmPackageTarget(
   deps: NpmPackageInspectDeps = {},
 ): Promise<TargetUpdateResult> {
   const spec = target.desiredVersion ? `${target.packageName}@${target.desiredVersion}` : `${target.packageName}@latest`
+  // connection: outside — npm
   const res = await runner.run(["npm", "install", "-g", spec], { env })
   if (res.exitCode !== 0) {
     const detail = (res.stderr || res.stdout).trim().slice(0, 300) || `exit ${res.exitCode}`

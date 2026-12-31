@@ -299,8 +299,8 @@ export function buildClientScript(): string {
       const initialOpen = boardManuallyToggled ? boardOpenState : onlineNonCurrent > 0;
       fold.open = initialOpen;
       fold.appendChild(el("summary", "", onlineNonCurrent > 0
-        ? "Board & online services · " + onlineNonCurrent + " need attention · " + (online.length - onlineNonCurrent) + " healthy"
-        : "Board & online services · " + online.length + " healthy"));
+        ? "Remote & online services · " + onlineNonCurrent + " need attention · " + (online.length - onlineNonCurrent) + " healthy"
+        : "Remote & online services · " + online.length + " healthy"));
       fold.addEventListener("toggle", () => {
         if (!boardManuallyToggled && fold.open === initialOpen) return;
         boardManuallyToggled = true;
@@ -324,7 +324,7 @@ export function buildClientScript(): string {
     const targets = lastPayload.targets || [];
     lastReverseDeps = buildReverseDepsMap(targets);
     renderOverviewStrip(targets);
-    renderTaskybaraPause(lastPayload.taskybaraPause);
+    renderTaskybaraPause(lastPayload.taskybaraPause, lastPayload.taskybaraRegistered);
     renderLauncher(targets);
     renderAttentionSection(targets);
     renderHealthyInventory(targets);
@@ -337,7 +337,7 @@ export function buildClientScript(): string {
   }
 
   function computeStatusDigest(p) {
-    return p ? JSON.stringify({ pause: p.taskybaraPause || null, targets: (p.targets || []).map((t) => [t.name, t.status, t.installedSha, t.sourceSha, t.reason || "", t.running]) }) : "";
+    return p ? JSON.stringify({ reg: p.taskybaraRegistered ?? null, pause: p.taskybaraPause || null, targets: (p.targets || []).map((t) => [t.name, t.status, t.installedSha, t.sourceSha, t.reason || "", t.running]) }) : "";
   }
   function setReadyVisible(v) { if (overviewBandEl) overviewBandEl.hidden = !v; if (cockpitEl) cockpitEl.hidden = !v; }
   function showLoadingState(label) {

@@ -44,7 +44,7 @@ function makeMachine(installed: readonly string[], registered: readonly string[]
       cwd: join(dir, "project"),
       nodeVersion: "v22.19.0",
       probeNpmPrefix: () => ({ prefix: dir, writable: true }),
-      readLatestVersion: () => null,
+      readPublishedVersions: () => null,
       readInstalledVersion: (binName) => (installed.includes(binName) ? "1.3.0" : null),
     })
   return { env, stateDir, ran, runner, planUninstall }

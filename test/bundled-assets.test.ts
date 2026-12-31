@@ -3,6 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
+import { CATALOG_TOOLS, isOtherCatalogTool } from "../src/catalog-tools.js"
+import { loadBundledCatalog } from "../src/user-catalog.js"
 
 const PKG_ROOT = resolve(fileURLToPath(new URL("../../", import.meta.url)))
 const MONOREPO_ROOT = resolve(PKG_ROOT, "../..")
@@ -54,3 +56,12 @@ test(
     }
   },
 )
+
+test("the declared tools are the other tools of the bundled catalog", () => {
+  const others = loadBundledCatalog().tools.map(({ tool }) => tool).filter((tool) => tool !== "wotter")
+  assert.deepEqual([...CATALOG_TOOLS].sort(), others.sort())
+  assert.equal(isOtherCatalogTool("rattorney"), true)
+  assert.equal(isOtherCatalogTool("wotter"), false)
+  assert.equal(isOtherCatalogTool("npm"), false)
+  assert.equal(isOtherCatalogTool(undefined), false)
+})

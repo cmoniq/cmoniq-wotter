@@ -23,7 +23,7 @@ async function applyInstall(answer: (command: readonly string[]) => Partial<Exec
   const planned = createControlPlanePlan({ action: "install", targets: ["rizzstructions"], ide: "claude-code" }, {
     env, stateDir, cwd: home, nodeVersion: "v22.19.0",
     probeNpmPrefix: () => ({ prefix: home, writable: true }),
-    readLatestVersion: () => "1.4.0", readInstalledVersion: () => null, isToolConfigured: () => true,
+    readPublishedVersions: () => ["1.4.0"], readInstalledVersion: () => null, isToolConfigured: () => true,
   })
   assert.ok(planned.ok, planned.ok ? "" : planned.reason)
   const applied = await applyControlPlanePlan({ planId: planned.plan.planId, expectedHash: planned.plan.planHash }, {

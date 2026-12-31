@@ -12,11 +12,11 @@ import { loadConfig } from "../src/config.js"
 import type { TargetSnapshot, WotterConfig } from "../src/types.js"
 import {
   buildHealthLayerSnapshot,
+  buildWotterMapPayload,
   HEALTH_LAYER_ENDPOINT,
   HEALTH_LAYER_ID,
   targetStatusToLayerState,
 } from "../src/ui-map.js"
-import { cmoniqMapPath, loadPrivateMapOverlay } from "../src/ui-map-private.js"
 import { startStatusUiServer, UI_BIND_HOST } from "../src/ui-server.js"
 import { resolveWotterConfig } from "../src/user-config.js"
 
@@ -234,46 +234,48 @@ describe("Shared interface map and health layer in wotter", () => {
     assert.equal(byPart.has("reqcoon"), false)
   })
 
-  it("reads optional private map overlays from ~/.config/cmoniq/map.json without leaking malformed content", () => {
+  it("shows the personal extension on the map and reports an unusable one without any of its text", () => {
     const cleanHome = makeTempDir("wotter-clean-home-")
     const env: NodeJS.ProcessEnv = { HOME: cleanHome }
-
-    assert.equal(cmoniqMapPath(env), join(cleanHome, ".config", "cmoniq", "map.json"))
-    assert.deepEqual(loadPrivateMapOverlay(env), { status: "absent", overlay: null })
+    const config: WotterConfig = {
+      mode: "workstation",
+      repoRoot: cleanHome,
+      pollIntervalSeconds: 60,
+      uiPort: 4176,
+      stateDir: join(cleanHome, "state"),
+      pendingRefreshFile: join(cleanHome, "pending.json"),
+      targets: [],
+    }
+    const readPayload = () => {
+      const { map, hasPrivateOverlay, privateMapError } = buildWotterMapPayload(config, env)
+      const { components, interfaces } = map.tools
+      return { own: components.find((part) => part.id === "canary-node"), interfaces, hasPrivateOverlay, privateMapError }
+    }
+    const publicOnly = readPayload()
+    assert.deepEqual([publicOnly.own, publicOnly.hasPrivateOverlay, publicOnly.privateMapError], [undefined, false, null])
 
     const cfgDir = join(cleanHome, ".config", "cmoniq")
     mkdirSync(cfgDir, { recursive: true })
     const mapFile = join(cfgDir, "map.json")
+    const connection = { from: "canary-node", to: "wotter", type: "http" }
+    writeFileSync(mapFile, JSON.stringify({ tools: { components: [{ id: "canary-node" }], interfaces: [connection] } }), "utf8")
+    const loaded = readPayload()
+    assert.deepEqual([loaded.own?.name, loaded.own?.scope], ["canary-node", "personal"])
+    assert.ok(loaded.interfaces.some((edge) => edge.from === connection.from && edge.to === connection.to))
+    assert.deepEqual([loaded.hasPrivateOverlay, loaded.privateMapError], [true, null])
 
-    // Valid overlay omitting scope defaults custom part to personal.
-    writeFileSync(
-      mapFile,
-      JSON.stringify({
-        tools: {
-          components: [{ id: "canary-node", name: "CanaryPrivateNode" }],
-          interfaces: [{ from: "canary-node", to: "wotter", type: "http" }],
-        },
-      }),
-      "utf8",
-    )
-    const loaded = loadPrivateMapOverlay(env)
-    assert.equal(loaded.status, "loaded")
-    if (loaded.status === "loaded") {
-      assert.equal(loaded.overlay.tools?.components?.[0]?.scope, "personal")
+    for (const [text, reason] of [
+      ['{ "tools": { "components": [ "BrokenCanaryMarker7744" ', "invalid_json"],
+      [JSON.stringify({ tools: { components: [{ id: 123, name: "BrokenCanaryMarker7744" }] } }), "invalid_shape"],
+    ] as const) {
+      writeFileSync(mapFile, text, "utf8")
+      const broken = buildWotterMapPayload(config, env)
+      assert.deepEqual([broken.hasPrivateOverlay, broken.privateMapError], [false, reason])
+      assert.equal(JSON.stringify(broken).includes("BrokenCanaryMarker7744"), false)
     }
-
-    // Broken JSON containing a marker must return only a sanitized reason code with zero content snippet.
-    writeFileSync(mapFile, '{ "tools": { "components": [ "BrokenCanaryMarker7744" ', "utf8")
-    const broken = loadPrivateMapOverlay(env)
-    assert.deepEqual(broken, { status: "invalid", overlay: null, reason: "invalid_json" })
-    assert.equal(JSON.stringify(broken).includes("BrokenCanaryMarker7744"), false)
-
-    // Invalid shape returns sanitized invalid_shape.
-    writeFileSync(mapFile, JSON.stringify({ tools: { components: [{ id: 123 }] } }), "utf8")
-    assert.deepEqual(loadPrivateMapOverlay(env), { status: "invalid", overlay: null, reason: "invalid_shape" })
   })
 
-  it("exposes GET /api/map immediately, serves /assets/cmoniq-map/*.js safely, and enforces GET/HEAD only", async () => {
+  it("exposes GET /api/map immediately, serves /assets/cmoniq-map/*.js safely, and enforces GET/HEAD only (WF-WOT-03)", async () => {
     const cleanHome = makeTempDir("wotter-http-map-")
     const cfgDir = join(cleanHome, ".config", "cmoniq")
     mkdirSync(cfgDir, { recursive: true })
@@ -327,10 +329,10 @@ describe("Shared interface map and health layer in wotter", () => {
         mapPayload.map.tools.components.map((c) => c.id).sort(),
         ["agents", "logs", "providers", "rattorney", "registry", "user", "wotter"],
       )
-      assert.equal(mapPayload.map.tools.interfaces.length, 10)
+      assert.equal(mapPayload.map.tools.interfaces.length, 12)
       assert.ok(
         mapPayload.map.tools.interfaces.some((edge) => edge.from === "wotter" && edge.to === "registry" && edge.type === "file"),
-        "clean 10-connection public map must include wotter -> registry",
+        "clean 12-connection public map must include wotter -> registry",
       )
       assert.equal(mapPayload.layers[0]?.endpoint, HEALTH_LAYER_ENDPOINT)
 
@@ -355,7 +357,7 @@ describe("Shared interface map and health layer in wotter", () => {
     }
   })
 
-  it("matches wotter status on outdated & failed targets, leaves untargeted parts unmarked, and reports 'not available' when stopped (live Chromium)", async (t) => {
+  it("matches wotter status on outdated & failed targets, leaves untargeted parts unmarked, and reports 'not available' when stopped (live Chromium, WF-WOT-03)", async (t) => {
     const browser = await getBrowser()
     if (!browser) {
       t.skip(browserSkipReason || "Browser unavailable")
@@ -556,7 +558,7 @@ describe("Shared interface map and health layer in wotter", () => {
     }
   })
 
-  it("shows wotter, rattorney, neutral parts and 10 connections in a clean HOME, and renders a private marker without logging it (live Chromium)", async (t) => {
+  it("shows wotter, rattorney, neutral parts and 12 connections in a clean HOME, and renders a private marker without logging it (live Chromium, WF-WOT-03)", async (t) => {
     const browser = await getBrowser()
     if (!browser) {
       t.skip(browserSkipReason || "Browser unavailable")
@@ -628,7 +630,7 @@ describe("Shared interface map and health layer in wotter", () => {
     })
 
     try {
-      // Part A: Clean home, no private map -> wotter + rattorney + 5 neutral parts + 10 connections.
+      // Part A: Clean home, no private map -> wotter + rattorney + 5 neutral parts + 12 connections.
       await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" })
       await page.waitForFunction(() => document.querySelectorAll("#map-mount .lc-map-node").length === 7)
 
@@ -647,8 +649,8 @@ describe("Shared interface map and health layer in wotter", () => {
       })
 
       assert.deepEqual(cleanMetrics.partIds, ["agents", "logs", "providers", "rattorney", "registry", "user", "wotter"])
-      assert.equal(cleanMetrics.lineCount, 10)
-      assert.equal(cleanMetrics.validPaths, 10)
+      assert.equal(cleanMetrics.lineCount, 12)
+      assert.equal(cleanMetrics.validPaths, 12)
       assert.equal(cleanMetrics.emptyLists, 0)
 
       // Part B: Add private overlay in ~/.config/cmoniq/map.json with unique marker name.
@@ -698,7 +700,7 @@ describe("Shared interface map and health layer in wotter", () => {
       assert.equal(privateMetrics.nodeNameText, MARKER_NAME)
       assert.equal(privateMetrics.panelTitle, MARKER_NAME)
       assert.equal(privateMetrics.badgeHidden, true, "private part without a target must show no health sign")
-      assert.equal(privateMetrics.lineCount, 11)
+      assert.equal(privateMetrics.lineCount, 13)
 
       // Part C: Malformed private overlay containing another marker must never log that marker either.
       const BROKEN_MARKER = "BrokenCanaryMarker5512"

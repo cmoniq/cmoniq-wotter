@@ -102,6 +102,10 @@ export const WOTTER_MCP_TOOLS: readonly McpToolDefinition[] = [
           type: "boolean",
           description: "Include `<tool> ide settings approve` permission wiring.",
         },
+        newest: {
+          type: "boolean",
+          description: "Name the newest published versions instead of the versions of the tested set.",
+        },
       },
     },
   },

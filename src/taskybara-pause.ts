@@ -1,4 +1,4 @@
-import { cmoniqToolsPath, readCmoniqToolPause } from "@cmoniq/cmoniq-config"
+import { cmoniqToolsPath, readCmoniqToolEntry, readCmoniqToolPause } from "@cmoniq/cmoniq-config"
 
 /** Tool key in `cmoniq-tools.json` whose batch pause state wotter displays read-only. */
 const TASKYBARA_TOOL = "taskybara"
@@ -24,6 +24,16 @@ export type TaskybaraPauseSnapshot =
       readonly registryPath: string
       readonly error: string
     }
+
+/** Return true when `taskybara` is registered in `cmoniq-tools.json` (false when file/entry is absent or unreadable). */
+export function isTaskybaraRegistered(env: NodeJS.ProcessEnv = process.env): boolean {
+  const registryPath = cmoniqToolsPath(env)
+  try {
+    return readCmoniqToolEntry(registryPath, TASKYBARA_TOOL) !== undefined
+  } catch {
+    return false
+  }
+}
 
 /**
  * Read `tools.taskybara.paused` from `$CMONIQ_TOOLS_FILE` or `<config root>/cmoniq/cmoniq-tools.json`.

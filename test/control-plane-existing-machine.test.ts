@@ -46,7 +46,7 @@ function makeMachine(): { env: NodeJS.ProcessEnv; stateDir: string; planDeps: Pl
       cwd: join(dir, "project"),
       nodeVersion: "v22.19.0",
       probeNpmPrefix: () => ({ prefix: dir, writable: true }),
-      readLatestVersion: () => PLANNED_VERSION,
+      readPublishedVersions: () => [PLANNED_VERSION],
       readInstalledVersion: () => null,
       isToolConfigured: () => false,
     },

@@ -28,7 +28,7 @@ import { startStatusUiServer } from "../src/ui-server.js"
 import type { TargetSnapshot, WotterConfig } from "../src/types.js"
 
 describe("wotter ?embed=pane, #target=<name> deep link & target uiLink handoffs (T4)", () => {
-  it("propagates ?embed=pane and _self targets in SSR cockpit HTML when embedded, and keeps _blank in full mode", () => {
+  it("propagates ?embed=pane and _self targets in SSR cockpit HTML when embedded, and keeps _blank in full mode (WF-WOT-02)", () => {
     assert.equal(appendEmbedPaneParam("http://127.0.0.1:4175/"), "http://127.0.0.1:4175/?embed=pane")
     assert.equal(appendEmbedPaneParam("http://127.0.0.1:4175/?embed=pane"), "http://127.0.0.1:4175/?embed=pane")
 
@@ -92,7 +92,7 @@ describe("wotter ?embed=pane, #target=<name> deep link & target uiLink handoffs 
     assert.match(scriptMatch[1], /applyTargetDeepLink/)
   })
 
-  it("serves <html data-embed='pane'> on GET /?embed=pane via startStatusUiServer", async () => {
+  it("serves <html data-embed='pane'> on GET /?embed=pane via startStatusUiServer (WF-WOT-02)", async () => {
     const port = await findFreePort()
     const repoRoot = resolve(import.meta.dirname, "../../../..")
     const config: WotterConfig = {
@@ -143,7 +143,7 @@ describe("wotter ?embed=pane, #target=<name> deep link & target uiLink handoffs 
     }
   })
 
-  it("emits target-specific uiLink on failed/outdated/stale/deferred targets in wotter MCP and CLI JSON when registered", async (t) => {
+  it("emits target-specific uiLink on failed/outdated/stale/deferred targets in wotter MCP and CLI JSON when registered (WF-WOT-01)", async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "wotter-uilink-"))
     t.after(() => rmSync(dir, { recursive: true, force: true }))
     const toolsFile = join(dir, "cmoniq-tools.json")

@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process"
 import { resolve } from "node:path"
 import { promisify } from "node:util"
+import { connectTo } from "@cmoniq/cmoniq-logging"
 import { prepareCommandInvocation } from "./spawn-command.js"
 import type { TargetSnapshot, WotterConfig } from "./types.js"
 
@@ -13,6 +14,7 @@ export interface SystemVersion {
 
 async function report(root: string, env: NodeJS.ProcessEnv): Promise<string> {
   const prepared = prepareCommandInvocation("reqcoon", ["report", "--root", root, "--json"], { env, cwd: root })
+  connectTo("reqcoon", "cli")
   const result = await promisify(execFile)(prepared.command, prepared.args, {
     cwd: root,
     env,

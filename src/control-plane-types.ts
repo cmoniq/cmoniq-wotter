@@ -25,6 +25,7 @@ export type PlanStepKind =
   | "npm-update"
   | "npm-uninstall"
   | "tool-init"
+  | "tool-update"
   | "rizzstructions-adopt"
   | "start-daemon"
   | "ide-mcp-wire"
@@ -59,6 +60,14 @@ export interface PreflightReport {
   readonly blockers: readonly string[]
 }
 
+/** The version a plan names for one package and where that version comes from. */
+export interface PlannedPackage {
+  readonly packageName: string
+  readonly version: string
+  /** `tested-set`: the version of the tested set; `newest-published`: the newest version on npm. */
+  readonly source: "tested-set" | "newest-published"
+}
+
 /** Persisted plan file written under `<stateDir>/plans/<planId>.json`. */
 export interface ControlPlanePlan {
   readonly schemaVersion: 1
@@ -68,6 +77,8 @@ export interface ControlPlanePlan {
   readonly packSlug: string | null
   readonly tools: readonly string[]
   readonly packages: readonly string[]
+  /** The version every planned package carries, with the source of that version. */
+  readonly packageVersions: readonly PlannedPackage[]
   readonly ide?: AgenticIde
   readonly wireMcp: boolean
   readonly approveSettings: boolean
@@ -96,8 +107,8 @@ export interface PlanDeps {
   readonly ttlMs?: number
   readonly nodeVersion?: string
   readonly probeNpmPrefix?: (env: NodeJS.ProcessEnv) => { readonly prefix: string | null; readonly writable: boolean }
-  /** Reads the newest published version of a package; `null` when the registry gives no answer. */
-  readonly readLatestVersion?: (packageName: string, env: NodeJS.ProcessEnv) => string | null
+  /** Reads every published version of a package, oldest first; `null` when the registry gives no answer. */
+  readonly readPublishedVersions?: (packageName: string, env: NodeJS.ProcessEnv) => readonly string[] | null
   /** Reads the version installed before the plan; `null` when the tool is not installed. */
   readonly readInstalledVersion?: (binName: string, packageName: string, env: NodeJS.ProcessEnv) => string | null
   /** Says whether a tool that needs its configuration first accepts the configuration on this machine. */
@@ -212,6 +223,7 @@ export function captureEditorBaselines(
 
 function defaultProbeNpmPrefix(env: NodeJS.ProcessEnv): { readonly prefix: string | null; readonly writable: boolean } {
   try {
+    // connection: outside — npm
     const res = spawnSyncCommand("npm", ["prefix", "-g"], { encoding: "utf8", timeout: 5000, env })
     if (res.error || res.status !== 0) return { prefix: null, writable: false }
     const prefix = (res.stdout ?? "").trim()

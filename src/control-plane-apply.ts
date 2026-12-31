@@ -1,12 +1,13 @@
 /**
- * Plan-gated control-plane executor and atomic registry toggle handler (SRQ-WOT-008, SRQ-WOT-009).
+ * Plan-gated control-plane executor (SRQ-WOT-008, SRQ-WOT-009).
  *
  * Executes ONLY unexpired, unconsumed, hash-verified plans created by `createControlPlanePlan`
- * under a single-flight lock, verifies post-install health + editor SHA-256 preservation, and
- * delegates runtime toggles to `@cmoniq/cmoniq-ide-adapter` (`applyToolToggle`).
+ * under a single-flight lock, and verifies post-install health + editor SHA-256 preservation.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { connectTo } from "@cmoniq/cmoniq-logging"
+import { isOtherCatalogTool } from "./catalog-tools.js"
 import { defaultStateDir } from "./config.js"
 import {
   canonicalEditorPathKey,
@@ -28,13 +29,12 @@ import { startPlannedService } from "./start-planned-service.js"
 import { acquireSingleFlightLock, readWotterState, writeWotterState } from "./state-lock.js"
 import type { ServiceHealthCheck } from "./types.js"
 
-export { runControlPlaneToggle, type ToggleResult } from "./control-plane-toggle.js"
-
 const ALLOWED_STEP_KINDS: ReadonlySet<PlanStepKind> = new Set([
   "npm-install",
   "npm-update",
   "npm-uninstall",
   "tool-init",
+  "tool-update",
   "rizzstructions-adopt",
   "start-daemon",
   "ide-mcp-wire",
@@ -111,13 +111,7 @@ function plannedVersionForTool(plan: ControlPlanePlan, tool: string): string | n
   if (index < 0) return null
   const packageName = plan.packages[index]
   if (!packageName) return null
-  const npmStep = plan.steps.find((s) => s.kind === "npm-install" || s.kind === "npm-update")
-  if (!npmStep) return null
-  const prefix = `${packageName}@`
-  const spec = npmStep.command.find((arg) => arg.startsWith(prefix))
-  if (!spec) return null
-  const version = spec.slice(prefix.length).trim()
-  return version.length > 0 ? version : null
+  return plan.packageVersions.find((entry) => entry.packageName === packageName)?.version ?? null
 }
 
 function recordAppliedServices(stateDir: string, plan: ControlPlanePlan, tools: readonly string[]): void {
@@ -296,12 +290,15 @@ export async function applyControlPlanePlan(
   const initNextSteps: InitNextStep[] = []
   const serviceNextSteps: string[] = []
   const warnings: ToolWarning[] = []
-  // The stderr of a command that failed is in the result of its step already.
-  const collectWarnings = (tool: string, command: readonly string[], { exitCode, stderr }: ExecResult): void => {
-    if (exitCode !== 0 || command[0] === "npm") return
-    for (const text of readWarnings(stderr)) {
+  const runToolCommand = async (tool: string, command: readonly string[]): Promise<ExecResult> => {
+    const res = await runner.run(command, { env })
+    if (isOtherCatalogTool(command[0])) connectTo(command[0], "cli")
+    // The stderr of a command that failed is in the result of its step already.
+    const texts = res.exitCode === 0 && command[0] !== "npm" ? readWarnings(res.stderr) : []
+    for (const text of texts) {
       if (!warnings.some((known) => known.tool === tool && known.text === text)) warnings.push({ tool, text })
     }
+    return res
   }
 
   try {
@@ -325,8 +322,7 @@ export async function applyControlPlanePlan(
         if (!service.result.ok) { failed = true; break }
         continue
       }
-      const res = await runner.run(step.command, { env })
-      collectWarnings(step.tool, step.command, res)
+      const res = await runToolCommand(step.tool, step.command)
       const ok = res.exitCode === 0
       const isInitialized = ok && step.kind === "tool-init"
       if (isInitialized) initNextSteps.push(...readInitNextSteps(res.stdout))
@@ -348,8 +344,7 @@ export async function applyControlPlanePlan(
     const verification: VerifyCheckResult[] = []
     if (!failed) {
       for (const check of plan.verifyCommands) {
-        const res = await runner.run(check.command, { env })
-        collectWarnings(check.tool, check.command, res)
+        const res = await runToolCommand(check.tool, check.command)
         verification.push({
           name: `${check.tool}: ${check.command.join(" ")}`,
           ok: res.exitCode === 0,

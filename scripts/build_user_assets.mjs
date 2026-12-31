@@ -119,6 +119,22 @@ function buildTokensCss(parsed) {
   return `:root {\n${[...shared, ...dark].join("\n")}\n}\n:root[data-theme="light"] {\n${light.join("\n")}\n}\n`
 }
 
+/**
+ * The version of a tool that Cmoniq tested together with the rest of the pack.
+ *
+ * The version of the tool's own package is the one the monorepo builds, tests, and releases;
+ * the install prompts record the same versions as the tested set of every pack.
+ */
+function readTestedVersion(tool) {
+  const pkgPath = join(REPO_ROOT, "08_devOps_projects", tool, "package.json")
+  if (!existsSync(pkgPath)) throw new Error(`Missing package.json of tool "${tool}" (${pkgPath})`)
+  const pkg = JSON.parse(readFileSync(pkgPath, "utf8"))
+  if (typeof pkg.version !== "string" || pkg.version.length === 0) {
+    throw new Error(`The package.json of tool "${tool}" holds no version.`)
+  }
+  return pkg.version
+}
+
 function buildCatalog() {
   const umbrella = JSON.parse(readFileSync(UMBRELLA_JSON, "utf8"))
   const bundlesData = JSON.parse(readFileSync(BUNDLES_JSON, "utf8"))
@@ -138,6 +154,7 @@ function buildCatalog() {
         layer: entry.layer,
         tier: entry.tier,
         installCommand: entry.installCommand ?? null,
+        testedVersion: readTestedVersion(entry.tool),
         hasInit: Boolean(rel.hasInit),
         hasDaemon: Boolean(rel.hasDaemon),
         daemonCommand: typeof rel.daemonCommand === "string" ? rel.daemonCommand : null,
@@ -147,6 +164,8 @@ function buildCatalog() {
         hasIdeCli: Boolean(rel.hasIdeCli),
         modifiesHomeProxySettings: Boolean(rel.modifiesHomeProxySettings),
         verifyCommands: Array.isArray(rel.nonBlockingVerify) ? rel.nonBlockingVerify : (Array.isArray(rel.verify) ? rel.verify : [`${entry.tool} --version`]),
+        updateCommand: typeof rel.updateCommand === "string" ? rel.updateCommand : null,
+        doctorCommand: typeof rel.doctorCommand === "string" ? rel.doctorCommand : null,
         undoCommand: typeof rel.undo === "string" ? rel.undo : `npm uninstall -g ${brand.packageName}`,
         cooperatesWith: Array.isArray(entry.cooperatesWith) ? entry.cooperatesWith : [],
       }
