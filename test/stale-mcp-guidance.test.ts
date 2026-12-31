@@ -33,12 +33,21 @@ const IDE_GAMMA = 41_003
 /** The running fixtures of the test run. */
 const fixtures: ChildProcess[] = []
 
+/** Stop a fixture child process and wait for exit while keeping the event loop referenced. */
+async function killAndWait(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return
+  child.ref()
+  await new Promise<void>((resolve) => {
+    child.once("exit", () => resolve())
+    child.kill("SIGKILL")
+  })
+}
+
 afterEach(async () => {
   while (fixtures.length > 0) {
     const child = fixtures.pop()!
-    child.kill("SIGKILL")
+    await killAndWait(child)
   }
-  await new Promise((resolve) => setTimeout(resolve, 20))
 })
 
 /** Start a process that serves the given build identity and keeps running. */
@@ -317,8 +326,7 @@ describe("stale MCP server diagnosis, revalidation and guidance in wotter", () =
     const entries = [entry("rattorney", deadPid, IDE_ALPHA)]
     assert.deepEqual(currentRouting(entries, IDE_ALPHA)?.tools, ["rattorney"])
 
-    dead.kill("SIGKILL")
-    await new Promise((resolve) => dead.once("exit", resolve))
+    await killAndWait(dead)
 
     assert.equal(currentRouting(entries, IDE_ALPHA), undefined)
     assertSameRouting(entries, IDE_ALPHA)
@@ -360,8 +368,7 @@ describe("stale MCP server diagnosis, revalidation and guidance in wotter", () =
     assert.equal(queued.value.guidance.length, 1)
     assert.deepEqual(queued.value.guidance[0].tools, ["rattorney"])
 
-    server.kill("SIGKILL")
-    await new Promise((resolve) => server.once("exit", resolve))
+    await killAndWait(server)
 
     await publishStaleMcpServers(snapshots, { env, fetchImpl })
     const cleared = JSON.parse(bodies[1]) as {
@@ -437,8 +444,7 @@ describe("stale MCP server diagnosis, revalidation and guidance in wotter", () =
       assert.equal(bodies[0].value.guidance.length, 1)
 
       // Simulate /mcp reconnect replacing the old process while serveLoop is sleeping for 60s.
-      server.kill("SIGKILL")
-      await new Promise((resolveExit) => server.once("exit", resolveExit))
+      await killAndWait(server)
 
       await waitUntil(() => bodies.length >= 2)
       assert.equal(cycleCount, 1, "clearing publication must happen before the next 60s poll cycle")
@@ -525,8 +531,7 @@ describe("stale MCP server diagnosis, revalidation and guidance in wotter", () =
     })
 
     try {
-      server.kill("SIGKILL")
-      await new Promise((resolveExit) => server.once("exit", resolveExit))
+      await killAndWait(server)
 
       await waitUntil(() => !watcher.active)
       assert.ok(attempts >= 2, "watcher should retry clearing publication until accepted")
@@ -657,8 +662,7 @@ describe("stale MCP server diagnosis, revalidation and guidance in wotter", () =
       assert.match((await askRuntime("live-beta", IDE_BETA)) ?? "", /Your reqcoon MCP server runs an outdated build/)
 
       // Reconnect (process exit) clears IDE_ALPHA while IDE_BETA still awaits its self-reload.
-      reconnectProc.kill("SIGKILL")
-      await new Promise((resolveExit) => reconnectProc.once("exit", resolveExit))
+      await killAndWait(reconnectProc)
 
       await waitUntil(async () => {
         const alphaText = await askRuntime("live-alpha", IDE_ALPHA)
