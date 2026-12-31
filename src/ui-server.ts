@@ -13,7 +13,7 @@ import { isTaskybaraRegistered, readTaskybaraPauseSnapshot } from "./taskybara-p
 import { loadBrandAssetSvg } from "./ui-brands.js"
 import { extractCockpitEntries, type CockpitUiEntry } from "./ui-cockpit.js"
 import { handleCreateTaskRequest, type AttentionTaskCreator } from "./ui-create-task.js"
-import { handleMapRouteRequest } from "./ui-map.js"
+import { handleMapRouteRequest, type TracehoundCliResult } from "./ui-map.js"
 import { createMapConnectionCheckStore, type MapConnectionCheckStore } from "./ui-map-check.js"
 import { renderStatusPage } from "./ui-page.js"
 import {
@@ -25,12 +25,7 @@ import {
   resolveLocalProxyRoutes,
 } from "./ui-proxy.js"
 import {
-  DEFAULT_WOTTER_UI_PORT,
-  registerWotterUiFromConfig,
-  UI_BIND_HOST,
-  WOTTER_TOOL_KEY,
-  WOTTER_UI_HEALTH_PATH,
-  WOTTER_UI_LABEL,
+  DEFAULT_WOTTER_UI_PORT, registerWotterUiFromConfig, UI_BIND_HOST, WOTTER_TOOL_KEY, WOTTER_UI_HEALTH_PATH, WOTTER_UI_LABEL,
 } from "./register-ui.js"
 import { buildDesignSystemBundle } from "./ui-tokens.js"
 import { advertisedUiHost } from "./ui-host.js"
@@ -72,9 +67,9 @@ export interface StatusUiOptions {
   readonly prettyUrls?: boolean
   /** Optional injectable task creator for `POST /api/tasks` (tests and live previews). */
   readonly createTask?: AttentionTaskCreator
-  /** Optional injectable health-layer provider for `GET /api/map/layers/health`. */
   readonly getHealthLayer?: (forceRefresh: boolean) => Promise<LayerSnapshot>
-  /** Shared connection-map check store refreshed each `wotter serve` cycle (SRQ-WOT-020). */
+  readonly getActivityLayer?: (forceRefresh: boolean) => Promise<LayerSnapshot>
+  readonly runTracehoundCli?: (args: readonly string[], timeoutMs: number, env: NodeJS.ProcessEnv) => Promise<TracehoundCliResult>
   readonly connectionCheckStore?: MapConnectionCheckStore
 }
 
@@ -261,7 +256,7 @@ export async function startStatusUiServer(options: StatusUiOptions): Promise<Sta
         return
       }
     }
-    if (handleMapRouteRequest(req, res, parsedUrl, { config, env, logger, getSnapshots, getHealthLayer: options.getHealthLayer, fetchImpl: options.fetchImpl, connectionCheckStore })) {
+    if (handleMapRouteRequest(req, res, parsedUrl, { config, env, logger, getSnapshots, getHealthLayer: options.getHealthLayer, getActivityLayer: options.getActivityLayer, fetchImpl: options.fetchImpl, runTracehoundCli: options.runTracehoundCli, connectionCheckStore })) {
       return
     }
     if (urlPath === "/healthz") {

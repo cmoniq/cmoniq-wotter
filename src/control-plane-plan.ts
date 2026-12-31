@@ -18,6 +18,7 @@ import {
   PLAN_ACTIONS,
   plansDirectory,
   runPreflightChecks,
+  userNpmGlobalPrefix,
   type ControlPlanePlan,
   type PlanAction,
   type PlanDeps,
@@ -133,7 +134,11 @@ export function createControlPlanePlan(input: CreatePlanInput, deps: PlanDeps = 
       : ({ ok: true, installed: resolved.tools, missing: [] } as const)
   if (!selected.ok) return selected
   const tools = selected.installed
-  const preflight = runPreflightChecks(deps)
+  const preflight = runPreflightChecks(deps, { allowUserPrefixSetup: input.action !== "uninstall" })
+  const userNpmPrefix =
+    input.action !== "uninstall" && preflight.npmPrefix !== null && !preflight.npmPrefixWritable
+      ? userNpmGlobalPrefix(env)
+      : null
   const resolvedVersions =
     input.action === "uninstall"
       ? ({ ok: true, versions: [] } as const)
@@ -150,6 +155,7 @@ export function createControlPlanePlan(input: CreatePlanInput, deps: PlanDeps = 
     approveSettings,
     env,
     unconfigured,
+    ...(userNpmPrefix !== null ? { userNpmPrefix } : {}),
   })
   const toolNames = tools.map((t) => t.tool)
   const packages = tools.map((t) => t.packageName)
@@ -215,7 +221,9 @@ export function createControlPlanePlan(input: CreatePlanInput, deps: PlanDeps = 
     requiresReload: built.requiresReload,
     expectedSettingsChanges: tools.some((t) => t.modifiesHomeProxySettings) ? homeProxySettingsPaths(env) : [],
     nextSteps:
-      input.action === "uninstall" ? buildRemovalNextSteps(tools, selected.missing, env) : buildNextSteps(tools, unconfigured, env),
+      input.action === "uninstall"
+        ? buildRemovalNextSteps(tools, selected.missing, env)
+        : buildNextSteps(tools, unconfigured, env, { ...(userNpmPrefix !== null ? { userNpmPrefix } : {}) }),
   }
 
   const stateDir = deps.stateDir ?? defaultStateDir(env)

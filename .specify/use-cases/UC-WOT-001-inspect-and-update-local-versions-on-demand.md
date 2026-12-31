@@ -3,7 +3,7 @@ title: "UC-WOT-001 — Inspect and update local versions on demand"
 sidebar_position: 1
 description: "Inspect configured targets with wotter status, bring outdated targets up to date with wotter update, and manage wotter setup and health."
 draft_state: ai-generated
-ai_reason: "Updated from the requirements that Simon approved on 2026-12-27 (draft v1, 1A/2A/3A/4A/5A), not yet reviewed as a page."
+ai_reason: "Updated from the requirements that the developer approved on 2026-12-27 (draft v1, 1A/2A/3A/4A/5A), not yet reviewed as a page."
 ---
 
 # UC-WOT-001 — Inspect and update local versions on demand

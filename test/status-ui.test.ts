@@ -197,7 +197,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       setCmoniqToolPause(registryPath, "taskybara", {
         reason: "interactive board cutover",
         since: "2026-12-24T01:30:00Z",
-        by: "simon",
+        by: "operator",
       })
       const activeSnapshot = readFileSync(registryPath, "utf8")
       const pausedStatus = (await (await fetch(`http://127.0.0.1:${port}/api/status`)).json()) as StatusPayload
@@ -207,13 +207,13 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
         registryPath,
         reason: "interactive board cutover",
         since: "2026-12-24T01:30:00Z",
-        by: "simon",
+        by: "operator",
       })
 
       const pausedHtml = await (await fetch(`http://127.0.0.1:${port}/`)).text()
       assert.ok(pausedHtml.includes("interactive board cutover"))
       assert.ok(pausedHtml.includes("2026-12-24T01:30:00Z"))
-      assert.ok(pausedHtml.includes("simon"))
+      assert.ok(pausedHtml.includes("operator"))
       assert.equal(/<form\b/i.test(pausedHtml), false)
       assert.equal(/<button[^>]*>(?:pause|resume)/i.test(pausedHtml), false)
 
@@ -654,7 +654,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       setCmoniqToolPause(registryPath, "taskybara", {
         reason: "maintenance window",
         since: "2026-12-28T00:00:00Z",
-        by: "simon",
+        by: "operator",
       })
       const pausedHtml = await (await fetch(`http://127.0.0.1:${port}/`)).text()
       assert.match(pausedHtml, /id="taskybara-pause"[^>]*class="lc-batch-gate[^"]*"[^>]*data-state="paused"/)

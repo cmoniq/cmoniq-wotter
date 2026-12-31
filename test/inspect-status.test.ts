@@ -180,7 +180,7 @@ describe("SRQ-WOT-001: wotter status inspects all kinds and statuses without mut
     const pendingFile = join(dir, "pending-refresh.json")
     const homeDir = join(dir, "home")
     const xdgConfig = join(homeDir, ".config")
-    const realOpencodeDir = join(repo, "02_configs", "opencode", "simon-harness", ".opencode")
+    const realOpencodeDir = join(repo, "02_configs", "opencode", "agent-harness", ".opencode")
     mkdirSync(join(repo, "ide-dist"), { recursive: true })
     mkdirSync(join(realOpencodeDir, "plugins"), { recursive: true })
     mkdirSync(xdgConfig, { recursive: true })
@@ -199,7 +199,7 @@ describe("SRQ-WOT-001: wotter status inspects all kinds and statuses without mut
           {
             name: "opencode",
             kind: "service",
-            watchPaths: ["02_configs/opencode/simon-harness/.opencode"],
+            watchPaths: ["02_configs/opencode/agent-harness/.opencode"],
             dependsOn: ["slot-opencode"],
             refreshCommand: ["opencode", "api", "location.reload"],
           },

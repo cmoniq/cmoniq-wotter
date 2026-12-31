@@ -55,13 +55,27 @@ import {
   WORKFLOWS_LAYER_NAME,
   type ReqcoonMapLayerId,
 } from "./ui-map-reqcoon.js"
+import {
+  ACTIVITY_LAYER_ENDPOINT,
+  ACTIVITY_LAYER_ID,
+  ACTIVITY_LAYER_NAME,
+  buildUnavailableTracehoundLayer,
+  fetchTracehoundActivityLayer,
+  resolveTracehoundActivitySource,
+  type TracehoundCliResult,
+} from "./ui-map-tracehound.js"
 import type { StatusSnapshotEntry } from "./ui-snapshot-cache.js"
 
 export {
+  ACTIVITY_LAYER_ENDPOINT,
+  ACTIVITY_LAYER_ID,
+  ACTIVITY_LAYER_NAME,
   buildHealthLayerSnapshot,
   buildUnavailableHealthLayer,
   buildUnavailableReqcoonLayer,
+  buildUnavailableTracehoundLayer,
   fetchReqcoonMapLayer,
+  fetchTracehoundActivityLayer,
   HEALTH_LAYER_ENDPOINT,
   HEALTH_LAYER_ID,
   HEALTH_LAYER_NAME,
@@ -71,12 +85,13 @@ export {
   REQUIREMENTS_LAYER_ID,
   REQUIREMENTS_LAYER_NAME,
   resolveReqcoonUiUrl,
+  resolveTracehoundActivitySource,
   targetStatusToLayerState,
   WORKFLOWS_LAYER_ENDPOINT,
   WORKFLOWS_LAYER_ID,
   WORKFLOWS_LAYER_NAME,
 }
-export type { ReqcoonMapLayerId }
+export type { ReqcoonMapLayerId, TracehoundCliResult }
 
 const WOTTER_PART_ID = "wotter"
 const MAP_JS_ASSET_RE = /^[a-z0-9-]+\.js$/
@@ -110,7 +125,9 @@ export interface MapRouteContext {
   readonly getSnapshots: (forceRefresh: boolean) => Promise<StatusSnapshotEntry>
   readonly getHealthLayer?: (forceRefresh: boolean) => Promise<LayerSnapshot>
   readonly getReqcoonLayer?: (layerId: ReqcoonMapLayerId, forceRefresh: boolean) => Promise<LayerSnapshot>
+  readonly getActivityLayer?: (forceRefresh: boolean) => Promise<LayerSnapshot>
   readonly fetchImpl?: typeof fetch
+  readonly runTracehoundCli?: (args: readonly string[], timeoutMs: number, env: NodeJS.ProcessEnv) => Promise<TracehoundCliResult>
   readonly layerTimeoutMs?: number
   readonly connectionCheckStore?: MapConnectionCheckStore
 }
@@ -239,20 +256,9 @@ export function buildWotterMapPayload(
     hasPrivateOverlay: extension.state === "loaded",
     privateMapError: extension.state === "invalid" ? extension.reason : null,
     layers: [
-      {
-        id: HEALTH_LAYER_ID,
-        name: HEALTH_LAYER_NAME,
-        endpoint: HEALTH_LAYER_ENDPOINT,
-        timeoutMs: DEFAULT_LAYER_TIMEOUT_MS,
-        defaultActive: true,
-      },
-      ...REQCOON_MAP_LAYERS.map((spec) => ({
-        id: spec.id,
-        name: spec.name,
-        endpoint: spec.endpoint,
-        timeoutMs: DEFAULT_LAYER_TIMEOUT_MS,
-        defaultActive: false,
-      })),
+      { id: HEALTH_LAYER_ID, name: HEALTH_LAYER_NAME, endpoint: HEALTH_LAYER_ENDPOINT, timeoutMs: DEFAULT_LAYER_TIMEOUT_MS, defaultActive: true },
+      ...REQCOON_MAP_LAYERS.map((spec) => ({ id: spec.id, name: spec.name, endpoint: spec.endpoint, timeoutMs: DEFAULT_LAYER_TIMEOUT_MS, defaultActive: false })),
+      { id: ACTIVITY_LAYER_ID, name: ACTIVITY_LAYER_NAME, endpoint: ACTIVITY_LAYER_ENDPOINT, timeoutMs: DEFAULT_LAYER_TIMEOUT_MS, defaultActive: false },
     ],
   }
 }
@@ -345,6 +351,32 @@ export function handleMapRouteRequest(
         const unavailable = buildUnavailableReqcoonLayer(
           reqcoonLayerSpec,
           "Could not load layer from reqcoon",
+          ctx.layerTimeoutMs ?? DEFAULT_LAYER_TIMEOUT_MS,
+        )
+        writeMapResponse(res, 503, "application/json; charset=utf-8", isHead ? "" : JSON.stringify(unavailable))
+      })
+    return true
+  }
+
+  if (urlPath === ACTIVITY_LAYER_ENDPOINT) {
+    const forceRefresh = parsedUrl.searchParams.get("refresh") === "1"
+    const loadActivityLayer = ctx.getActivityLayer
+      ? ctx.getActivityLayer(forceRefresh)
+      : fetchTracehoundActivityLayer({
+          env: ctx.env,
+          forceRefresh,
+          fetchImpl: ctx.fetchImpl,
+          timeoutMs: ctx.layerTimeoutMs,
+          runTracehoundCli: ctx.runTracehoundCli,
+        })
+    loadActivityLayer
+      .then((snapshot) => {
+        const statusCode = snapshot.status === "unavailable" ? 503 : 200
+        writeMapResponse(res, statusCode, "application/json; charset=utf-8", isHead ? "" : JSON.stringify(snapshot))
+      })
+      .catch(() => {
+        const unavailable = buildUnavailableTracehoundLayer(
+          "Could not load Activity layer from tracehound",
           ctx.layerTimeoutMs ?? DEFAULT_LAYER_TIMEOUT_MS,
         )
         writeMapResponse(res, 503, "application/json; charset=utf-8", isHead ? "" : JSON.stringify(unavailable))

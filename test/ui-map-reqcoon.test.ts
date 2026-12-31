@@ -7,6 +7,8 @@ import { after, afterEach, describe, it } from "node:test"
 import { createLogger } from "@cmoniq/cmoniq-logging"
 import type { WotterConfig } from "../src/types.js"
 import {
+  ACTIVITY_LAYER_ENDPOINT,
+  ACTIVITY_LAYER_ID,
   fetchReqcoonMapLayer,
   HEALTH_LAYER_ENDPOINT,
   HEALTH_LAYER_ID,
@@ -194,7 +196,17 @@ describe("Cross-tool reqcoon map layers in wotter", () => {
           entries: [{
             part: "wotter", state: "ok", text: "3 workflows aligned", link: "#project=wotter",
             details: [
-              { label: "WF-WOT-03", text: "System map", state: "ok", link: "#workflow=WF-WOT-03" },
+              {
+                label: "WF-WOT-03",
+                text: "System map",
+                state: "ok",
+                link: "#workflow=WF-WOT-03",
+                lens: {
+                  id: "wotter:WF-WOT-03",
+                  title: "WF-WOT-03 — System map",
+                  edges: [{ from: "user", to: "wotter", type: "http", step: "1" }],
+                },
+              },
               { label: "Unsafe", text: "Ignored scheme", link: "javascript:alert(1)" },
             ],
           }],
@@ -207,6 +219,7 @@ describe("Cross-tool reqcoon map layers in wotter", () => {
     assert.equal(readySnap.status, "ready")
     assert.equal(readySnap.entries[0]?.link, "http://127.0.0.1:4173/#project=wotter")
     assert.equal(readySnap.entries[0]?.details?.[0]?.link, "http://127.0.0.1:4173/#workflow=WF-WOT-03")
+    assert.equal(readySnap.entries[0]?.details?.[0]?.lens?.id, "wotter:WF-WOT-03")
     assert.equal(readySnap.entries[0]?.details?.[1]?.link, undefined)
     assert.equal(readySnap.connections?.length, 1)
 
@@ -296,6 +309,7 @@ describe("Cross-tool reqcoon map layers in wotter", () => {
           { id: HEALTH_LAYER_ID, endpoint: HEALTH_LAYER_ENDPOINT, defaultActive: true },
           { id: REQUIREMENTS_LAYER_ID, endpoint: REQUIREMENTS_LAYER_ENDPOINT, defaultActive: false },
           { id: WORKFLOWS_LAYER_ID, endpoint: WORKFLOWS_LAYER_ENDPOINT, defaultActive: false },
+          { id: ACTIVITY_LAYER_ID, endpoint: ACTIVITY_LAYER_ENDPOINT, defaultActive: false },
         ],
       )
       for (const route of [REQUIREMENTS_LAYER_ENDPOINT, WORKFLOWS_LAYER_ENDPOINT]) {

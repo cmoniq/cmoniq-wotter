@@ -18,6 +18,11 @@ import type {
   TargetSnapshot, TargetUpdateResult, WotterConfig, WotterState,
 } from "./types.js"
 import { updateServiceTarget } from "./update-service.js"
+import {
+  canRecoverMissingExternalNodeModules,
+  ensureWorkspaceDepsReady,
+  resolveWorkspaceDepsMode,
+} from "./workspace-deps.js"
 
 /** Options controlling an update run. */
 export interface UpdateOptions {
@@ -64,18 +69,8 @@ async function updatePackageBuild(
   const absPkg = resolve(config.repoRoot, target.packageDir)
 
   if (!desired) return { ok: false, observed: null, reason: "missing package inputs" }
-  if (depsContext.error) return { ok: false, observed: null, reason: depsContext.error }
-  if (depsContext.currentDepsHash && state.workspaceDepsHash !== depsContext.currentDepsHash) {
-    const ciRes = await runner.run(["npm", "install", "--offline", "--no-audit", "--no-fund", "--no-package-lock"], {
-      cwd: config.repoRoot,
-    })
-    if (ciRes.exitCode !== 0) {
-      const detail = (ciRes.stderr || ciRes.stdout).trim().slice(0, 400)
-      depsContext.error = `offline workspace dependency refresh failed: ${detail}`
-      return { ok: false, observed: null, reason: depsContext.error }
-    }
-    state.workspaceDepsHash = depsContext.currentDepsHash
-  }
+  const depsError = await ensureWorkspaceDepsReady(config, state, depsContext, runner)
+  if (depsError) return { ok: false, observed: null, reason: depsError }
 
   const buildCmd = target.buildCommand ?? ["npm", "run", "build"]
   const buildRes = await runner.run(buildCmd, { cwd: absPkg })
@@ -216,8 +211,9 @@ export async function updateTargets(
         continue
       }
 
-      const depsChanged = target.kind === "package-build" && depsContext.currentDepsHash !== null
-        && state.workspaceDepsHash !== depsContext.currentDepsHash
+      const workspaceDepsMode = resolveWorkspaceDepsMode(config)
+      const depsChanged = workspaceDepsMode !== "external" && target.kind === "package-build"
+        && depsContext.currentDepsHash !== null && state.workspaceDepsHash !== depsContext.currentDepsHash
       if (!force && !depsChanged && snapshot.status === "current") {
         delete state.failures[target.name]
         if (state.fallbackRestartedIdentity) delete state.fallbackRestartedIdentity[target.name]
@@ -250,7 +246,9 @@ export async function updateTargets(
       }
 
       const priorFailure = state.failures[target.name]
-      const suppression = !force && options.skipUnchangedFailures
+      const canRecoverExternalDeps = target.kind === "package-build"
+        && canRecoverMissingExternalNodeModules(workspaceDepsMode, priorFailure, config.repoRoot)
+      const suppression = !force && options.skipUnchangedFailures && !canRecoverExternalDeps
         ? checkUnchangedFailureSuppression(target, priorFailure, snapshot, depsContext.currentDepsHash, nowMs())
         : { suppressed: false }
       if (suppression.suppressed) {

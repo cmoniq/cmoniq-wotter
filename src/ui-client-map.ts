@@ -149,6 +149,7 @@ export const CLIENT_MAP_SCRIPT = `
         timeoutMs: typeof data.timeoutMs === "number" ? data.timeoutMs : timeoutMs,
         entries: Array.isArray(data.entries) ? data.entries : [],
         connections: Array.isArray(data.connections) ? data.connections : [],
+        ...(Array.isArray(data.lenses) ? { lenses: data.lenses } : {}),
       });
     } catch (err) {
       if (mapLayerSeq.get(desc.id) !== seq) return;

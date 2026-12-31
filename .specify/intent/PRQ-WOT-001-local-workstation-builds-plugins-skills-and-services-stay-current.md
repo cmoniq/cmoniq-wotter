@@ -3,7 +3,7 @@ title: "PRQ-WOT-001 — Local workstation builds, plugins, skills, and services 
 sidebar_position: 1
 description: "wotter keeps managed local DevOps package builds, npm-published Cmoniq CLI packs, IDE plugin slots, compiled skills and rizzplays, and running services aligned with the desired version across Workstation Mode and zero-config User Mode."
 draft_state: ai-generated
-ai_reason: "Updated from the requirements that Simon approved on 2026-12-27 (draft v1, 1A/2A/3A/4A/5A), not yet reviewed as a page."
+ai_reason: "Updated from the requirements that the developer approved on 2026-12-27 (draft v1, 1A/2A/3A/4A/5A), not yet reviewed as a page."
 ---
 
 # PRQ-WOT-001 — Local workstation builds, plugins, skills, and services stay current

@@ -2,6 +2,17 @@
 
 All notable changes to `@cmoniq/cmoniq-wotter` are documented in this file.
 
+## 0.8.0 - 2026-12-31
+
+### Added
+
+- Automatically fall back to a user-owned npm prefix when the global npm prefix is read-only.
+- Add an explicit `workspaceDepsMode` option for host-managed dependencies.
+
+### Documentation
+
+- Document the `workspaceDepsMode` option in the reference docs.
+
 ## 0.7.0 - 2026-12-31
 
 ### added

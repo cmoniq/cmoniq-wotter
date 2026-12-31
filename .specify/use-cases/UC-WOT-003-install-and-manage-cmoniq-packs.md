@@ -3,7 +3,7 @@ title: "UC-WOT-003 — Discover, install, update, and manage Cmoniq packs"
 sidebar_position: 3
 description: "Run wotter (or the cmoniq alias) in zero-config User Mode or over stdio MCP to discover packs, preview and apply verified installs/updates/uninstalls, toggle IDEs/tools, inspect the Service Cockpit, and manage wotter setup."
 draft_state: ai-generated
-ai_reason: "Updated from the requirements that Simon approved on 2026-12-27 (draft v1, 1A/2A/3A/4A/5A), not yet reviewed as a page."
+ai_reason: "Updated from the requirements that the developer approved on 2026-12-27 (draft v1, 1A/2A/3A/4A/5A), not yet reviewed as a page."
 ---
 
 # UC-WOT-003 — Discover, install, update, and manage Cmoniq packs

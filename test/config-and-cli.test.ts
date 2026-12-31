@@ -381,4 +381,54 @@ describe("SRQ-WOT-004: strict configuration and CLI validation", () => {
     assert.equal(probeCalled, true)
     assert.equal(JSON.parse(updateOut).results[0]?.action, "unchanged")
   })
+
+  it("validates workspaceDepsMode strictly and accepts offline-install, external, or omitted", () => {
+    const dir = makeTempDir()
+    const repo = join(dir, "repo")
+    mkdirSync(repo)
+
+    for (const mode of ["offline-install", "external"] as const) {
+      const cfgPath = join(dir, `mode-${mode}.json`)
+      writeFileSync(
+        cfgPath,
+        JSON.stringify({
+          repoRoot: repo,
+          workspaceDepsMode: mode,
+          targets: [{ name: "a", kind: "package-build", packageDir: "pkg-a" }],
+        }),
+      )
+      const loaded = loadConfig(cfgPath)
+      assert.equal(loaded.ok, true)
+      if (loaded.ok) assert.equal(loaded.config.workspaceDepsMode, mode)
+    }
+
+    const badPath = join(dir, "bad-deps-mode.json")
+    writeFileSync(
+      badPath,
+      JSON.stringify({
+        repoRoot: repo,
+        workspaceDepsMode: "externl",
+        targets: [{ name: "a", kind: "package-build", packageDir: "pkg-a" }],
+      }),
+    )
+    const bad = loadConfig(badPath)
+    assert.equal(bad.ok, false)
+    assert.match(bad.reason, /REFUSED:.*"workspaceDepsMode"/)
+    assert.match(bad.reason, /received: "externl"/)
+    assert.match(bad.reason, /nearest valid option: external/)
+    assert.match(bad.reason, /way out:/)
+
+    const nonStringPath = join(dir, "non-string-deps-mode.json")
+    writeFileSync(
+      nonStringPath,
+      JSON.stringify({
+        repoRoot: repo,
+        workspaceDepsMode: true,
+        targets: [{ name: "a", kind: "package-build", packageDir: "pkg-a" }],
+      }),
+    )
+    const nonString = loadConfig(nonStringPath)
+    assert.equal(nonString.ok, false)
+    assert.match(nonString.reason, /REFUSED:.*"workspaceDepsMode"/)
+  })
 })

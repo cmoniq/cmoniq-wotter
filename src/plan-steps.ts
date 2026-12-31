@@ -6,6 +6,7 @@ import { cmoniqToolsPath, xdgConfigHome } from "@cmoniq/cmoniq-config"
 import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import {
   homeProxySettingsPaths,
+  userNpmrcPath,
   type ControlPlaneStep,
   type PlanAction,
   type PlanStepKind,
@@ -36,7 +37,14 @@ export function buildStepsForAction(
   action: PlanAction,
   tools: readonly CatalogTool[],
   versions: readonly PlannedPackageVersion[],
-  options: { readonly ide?: AgenticIde; readonly wireMcp: boolean; readonly approveSettings: boolean; readonly env: NodeJS.ProcessEnv; readonly unconfigured: ReadonlySet<string> },
+  options: {
+    readonly ide?: AgenticIde
+    readonly wireMcp: boolean
+    readonly approveSettings: boolean
+    readonly env: NodeJS.ProcessEnv
+    readonly unconfigured: ReadonlySet<string>
+    readonly userNpmPrefix?: string
+  },
 ): {
   readonly steps: readonly ControlPlaneStep[]
   readonly rollbackCommands: readonly string[]
@@ -47,6 +55,14 @@ export function buildStepsForAction(
   const packages = tools.map((t) => t.packageName)
 
   if (action === "install" || action === "update") {
+    if (options.userNpmPrefix) {
+      steps.push({
+        kind: "npm-prefix-setup",
+        tool: "npm",
+        command: ["npm", "config", "set", "prefix", options.userNpmPrefix],
+        summary: `Configure user-owned global npm prefix "${options.userNpmPrefix}" (current prefix is not writable without sudo)`,
+      })
+    }
     const stepKind: PlanStepKind = action === "install" ? "npm-install" : "npm-update"
     const specs = versions.map((v) => `${v.packageName}@${v.targetVersion}`)
     steps.push({
@@ -164,6 +180,7 @@ export function buildStepsForAction(
     const cfgRoot = xdgConfigHome(options.env)
     const touchedPaths = [
       ...new Set([
+        ...(options.userNpmPrefix ? [userNpmrcPath(options.env), options.userNpmPrefix] : []),
         registryPath,
         ...tools.map((t) => join(cfgRoot, t.tool)),
         ...(hasAdoptStep ? [join(cfgRoot, RIZZSTRUCTIONS_TOOL)] : []),

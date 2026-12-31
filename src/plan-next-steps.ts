@@ -1,10 +1,28 @@
 /** The lines of a plan that tell the operator what is left after `wotter apply` (SRQ-WOT-008). */
+import { isDirOnPath, userNpmGlobalBinDir } from "./control-plane-types.js"
 import { readSupervisorCommand } from "./read-machine-state.js"
 import type { CatalogTool } from "./user-catalog.js"
 
 /** What the operator still has to do or know after the plan, in the order of the tools. */
-export function buildNextSteps(tools: readonly CatalogTool[], unconfigured: ReadonlySet<string>, env: NodeJS.ProcessEnv): readonly string[] {
-  return tools.flatMap((t) => {
+export function buildNextSteps(
+  tools: readonly CatalogTool[],
+  unconfigured: ReadonlySet<string>,
+  env: NodeJS.ProcessEnv,
+  options: { readonly userNpmPrefix?: string } = {},
+): readonly string[] {
+  const pathHint: string[] = []
+  if (options.userNpmPrefix) {
+    const binDir = userNpmGlobalBinDir(options.userNpmPrefix)
+    if (!isDirOnPath(binDir, env)) {
+      const isWin = binDir.includes("\\") || /^[a-zA-Z]:/.test(binDir)
+      pathHint.push(
+        isWin
+          ? `Add "${binDir}" to your user PATH environment variable and open a new terminal so global Cmoniq CLIs are on PATH.`
+          : `Add "${binDir}" to your shell PATH (e.g. export PATH="${binDir}:$PATH" in ~/.bashrc or ~/.zshrc) and open a new shell so global Cmoniq CLIs are on PATH.`,
+      )
+    }
+  }
+  const toolSteps = tools.flatMap((t) => {
     if (unconfigured.has(t.tool)) {
       return [
         `${t.tool} is installed but needs its configuration before it can run: complete ~/.config/${t.tool}/config.json, check it with "${t.binName} check", then start "${t.daemonCommand ?? t.binName}".`,
@@ -22,6 +40,7 @@ export function buildNextSteps(tools: readonly CatalogTool[], unconfigured: Read
     }
     return []
   })
+  return [...pathHint, ...toolSteps]
 }
 
 /**

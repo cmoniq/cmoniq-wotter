@@ -3,7 +3,7 @@
  */
 import { createHash } from "node:crypto"
 import { accessSync, constants, existsSync, readFileSync, realpathSync } from "node:fs"
-import { basename, dirname, join, resolve, win32 } from "node:path"
+import { basename, delimiter, dirname, join, resolve, win32 } from "node:path"
 import { homeDir, xdgConfigHome } from "@cmoniq/cmoniq-config"
 import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { spawnSyncCommand } from "./spawn-command.js"
@@ -19,8 +19,12 @@ export const DEFAULT_PLAN_TTL_MS = 15 * 60 * 1000
 /** Minimum supported Node.js major version across Cmoniq CLIs. */
 export const MIN_NODE_MAJOR = 22
 
+/** Standard user-owned global npm prefix folder name under the user's home directory. */
+export const USER_NPM_GLOBAL_DIR_NAME = ".npm-global"
+
 /** Strictly allowlisted step kinds that `applyControlPlanePlan` may execute. */
 export type PlanStepKind =
+  | "npm-prefix-setup"
   | "npm-install"
   | "npm-update"
   | "npm-uninstall"
@@ -242,8 +246,48 @@ function defaultProbeNpmPrefix(env: NodeJS.ProcessEnv): { readonly prefix: strin
   }
 }
 
+/** User-owned global npm prefix fallback directory (`~/.npm-global`). */
+export function userNpmGlobalPrefix(env: NodeJS.ProcessEnv = process.env): string {
+  return joinPlatformPath(homeDir(env), USER_NPM_GLOBAL_DIR_NAME)
+}
+
+/** Directory where npm installs global CLI binaries for a given prefix (`<prefix>/bin` on POSIX, `<prefix>` on Windows). */
+export function userNpmGlobalBinDir(prefix: string): string {
+  return isWindowsPathSyntax(prefix) ? prefix : join(prefix, "bin")
+}
+
+/** Path of the user's npmrc file (`~/.npmrc`). */
+export function userNpmrcPath(env: NodeJS.ProcessEnv = process.env): string {
+  return joinPlatformPath(homeDir(env), ".npmrc")
+}
+
+/** Whether `dir` is already present in `PATH`. */
+export function isDirOnPath(dir: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const isWin = isWindowsPathSyntax(dir)
+  const rawPath = env.PATH ?? env.Path ?? ""
+  if (!rawPath) return false
+  const sep = isWin ? ";" : delimiter
+  const normalize = (value: string): string => {
+    const trimmed = value.trim().replace(/[\\/]+$/, "")
+    return isWin ? trimmed.toLowerCase() : trimmed
+  }
+  const target = normalize(dir)
+  return rawPath.split(sep).some((entry) => entry.trim().length > 0 && normalize(entry) === target)
+}
+
+/** Return a copy of `env` with the global npm bin directory of `prefix` prepended to `PATH` when absent. */
+export function envWithNpmPrefixBin(env: NodeJS.ProcessEnv, prefix: string): NodeJS.ProcessEnv {
+  const binDir = userNpmGlobalBinDir(prefix)
+  if (isDirOnPath(binDir, env)) return env
+  const currentPath = env.PATH ?? env.Path ?? ""
+  return { ...env, PATH: currentPath ? `${binDir}${delimiter}${currentPath}` : binDir }
+}
+
 /** Run read-only preflight checks without mutating disk. */
-export function runPreflightChecks(deps: PlanDeps = {}): PreflightReport {
+export function runPreflightChecks(
+  deps: PlanDeps = {},
+  options: { readonly allowUserPrefixSetup?: boolean } = {},
+): PreflightReport {
   const env = deps.env ?? process.env
   const nodeVersion = deps.nodeVersion ?? process.version
   const match = nodeVersion.match(/v?(\d+)/)
@@ -254,7 +298,8 @@ export function runPreflightChecks(deps: PlanDeps = {}): PreflightReport {
   if (nodeMajor < MIN_NODE_MAJOR) {
     blockers.push(`Node.js >= ${MIN_NODE_MAJOR} is required (observed ${nodeVersion}).`)
   }
-  if (!npmProbe.prefix || !npmProbe.writable) {
+  const canAutoConfigurePrefix = Boolean(options.allowUserPrefixSetup) && npmProbe.prefix !== null
+  if (!npmProbe.prefix || (!npmProbe.writable && !canAutoConfigurePrefix)) {
     blockers.push(
       npmProbe.prefix
         ? `Global npm prefix "${npmProbe.prefix}" is not writable without sudo. Set a user prefix (e.g. npm config set prefix ~/.npm-global).`

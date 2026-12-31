@@ -87,6 +87,7 @@ Every command accepts `-h` / `--help`, and `wotter --version` prints the install
 | Key | Default | Meaning |
 | :--- | :--- | :--- |
 | `mode` | inferred | `"user"` (zero-config or user-managed targets) or `"workstation"` (repository-backed targets) |
+| `workspaceDepsMode` | `"offline-install"` | How `package-build` targets handle workspace dependency refreshes: `"offline-install"` runs `npm install --offline --no-audit --no-fund --no-package-lock` in `repoRoot` when `package.json` or `package-lock.json` changes; `"external"` declares host-managed dependencies (never runs `npm install`, fails with `external workspace dependency refresh required` if `node_modules` is absent in `repoRoot`, skips deps-only rebuilds of already-`current` targets, and compiles outdated targets directly) |
 | `repoRoot` | required in Workstation Mode | Readable repository checkout path (`${REPO_ROOT}`, `${HOME}`, and `~` supported) |
 | `pollIntervalSeconds` | `60` | Positive integer interval between `wotter serve` cycles |
 | `uiPort` | `4176` | Loopback (`127.0.0.1`) port for the Service Cockpit Web UI (`0` disables) |

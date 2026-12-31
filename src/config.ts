@@ -2,6 +2,7 @@ import { accessSync, constants, statSync } from "node:fs"
 import { isAbsolute, join, resolve } from "node:path"
 import { homeDir, isPlainObject, readJsonConfig, xdgConfigHome, xdgStateHome } from "@cmoniq/cmoniq-config"
 import { parseUiHost } from "./ui-host.js"
+import { parseWorkspaceDepsMode } from "./workspace-deps.js"
 import {
   configVars,
   expandConfigString,
@@ -22,6 +23,7 @@ export const DEFAULT_UI_PORT = 4176
 /** Top-level keys allowed in wotter configuration. */
 export const CONFIG_KEYS = [
   "mode",
+  "workspaceDepsMode",
   "repoRoot",
   "pollIntervalSeconds",
   "uiPort",
@@ -319,6 +321,10 @@ export function loadConfig(
   if (!parsedUiHost.ok) return parsedUiHost
   const uiHost = parsedUiHost.value
 
+  const parsedWorkspaceDepsMode = parseWorkspaceDepsMode(raw.workspaceDepsMode, configPath)
+  if (!parsedWorkspaceDepsMode.ok) return parsedWorkspaceDepsMode
+  const workspaceDepsMode = parsedWorkspaceDepsMode.value
+
   let proxyPort: number | undefined
   if (raw.proxyPort !== undefined) {
     const parsedProxyPort = parsePort("proxyPort", raw.proxyPort, `80 (default), another loopback port, or 0 to disable`)
@@ -375,6 +381,7 @@ export function loadConfig(
     ok: true,
     config: {
       mode: mode ?? (needsRepoRoot ? "workstation" : "user"),
+      ...(workspaceDepsMode !== undefined ? { workspaceDepsMode } : {}),
       repoRoot: resolvedRepoRoot,
       pollIntervalSeconds,
       uiPort,

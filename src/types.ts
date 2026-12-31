@@ -207,9 +207,16 @@ export type WotterTarget =
 /** Operating mode of a loaded wotter configuration. */
 export type WotterMode = "workstation" | "user"
 
+/** How wotter handles workspace dependency refreshes before compiling package-build targets. */
+export const WORKSPACE_DEPS_MODES = ["offline-install", "external"] as const
+
+export type WorkspaceDepsMode = (typeof WORKSPACE_DEPS_MODES)[number]
+
 /** Top-level validated configuration for wotter. */
 export interface WotterConfig {
   readonly mode?: WotterMode
+  /** How workspace dependencies are refreshed for package-build targets (default "offline-install"). */
+  readonly workspaceDepsMode?: WorkspaceDepsMode
   readonly repoRoot: string
   readonly pollIntervalSeconds: number
   /** Loopback HTTP port for the read-only status Web UI served by wotter serve (0 disables). */

@@ -4,7 +4,7 @@
  * Executes ONLY unexpired, unconsumed, hash-verified plans created by `createControlPlanePlan`
  * under a single-flight lock, and verifies post-install health + editor SHA-256 preservation.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { connectTo } from "@cmoniq/cmoniq-logging"
 import { isOtherCatalogTool } from "./catalog-tools.js"
@@ -12,6 +12,7 @@ import { defaultStateDir } from "./config.js"
 import {
   canonicalEditorPathKey,
   computePlanHash,
+  envWithNpmPrefixBin,
   hashFileOrNull,
   plansDirectory,
   type ControlPlanePlan,
@@ -30,6 +31,7 @@ import { acquireSingleFlightLock, readWotterState, writeWotterState } from "./st
 import type { ServiceHealthCheck } from "./types.js"
 
 const ALLOWED_STEP_KINDS: ReadonlySet<PlanStepKind> = new Set([
+  "npm-prefix-setup",
   "npm-install",
   "npm-update",
   "npm-uninstall",
@@ -136,27 +138,13 @@ function loadValidatedPlan(
   requireHash: boolean,
   nowMs: number,
 ): { readonly ok: true; readonly plan: ControlPlanePlan; readonly planPath: string } | { readonly ok: false; readonly reason: string } {
-  if (!validateSafePlanId(planId)) {
-    return {
-      ok: false,
-      reason: formatRefusal({
-        verdict: `REFUSED: invalid planId "${planId}".`,
-        received: planId,
-        wayOut: 'Generate a plan first via "wotter plan <install|update|uninstall> <pack>" and pass its planId.',
-      }),
+    if (!validateSafePlanId(planId)) {
+      return { ok: false, reason: formatRefusal({ verdict: `REFUSED: invalid planId "${planId}".`, received: planId, wayOut: 'Generate a plan first via "wotter plan <install|update|uninstall> <pack>" and pass its planId.' }) }
     }
-  }
-  const planPath = join(plansDirectory(stateDir), `${planId}.json`)
-  if (!existsSync(planPath)) {
-    return {
-      ok: false,
-      reason: formatRefusal({
-        verdict: `REFUSED: plan "${planId}" was not found.`,
-        received: planId,
-        wayOut: 'Run "wotter plan <install|update|uninstall> <pack>" to generate a fresh plan.',
-      }),
+    const planPath = join(plansDirectory(stateDir), `${planId}.json`)
+    if (!existsSync(planPath)) {
+      return { ok: false, reason: formatRefusal({ verdict: `REFUSED: plan "${planId}" was not found.`, received: planId, wayOut: 'Run "wotter plan <install|update|uninstall> <pack>" to generate a fresh plan.' }) }
     }
-  }
 
   let plan: ControlPlanePlan
   try {
@@ -290,8 +278,9 @@ export async function applyControlPlanePlan(
   const initNextSteps: InitNextStep[] = []
   const serviceNextSteps: string[] = []
   const warnings: ToolWarning[] = []
+  let execEnv: NodeJS.ProcessEnv = env
   const runToolCommand = async (tool: string, command: readonly string[]): Promise<ExecResult> => {
-    const res = await runner.run(command, { env })
+    const res = await runner.run(command, { env: execEnv })
     if (isOtherCatalogTool(command[0])) connectTo(command[0], "cli")
     // The stderr of a command that failed is in the result of its step already.
     const texts = res.exitCode === 0 && command[0] !== "npm" ? readWarnings(res.stderr) : []
@@ -315,15 +304,21 @@ export async function applyControlPlanePlan(
     const refreshedServices: string[] = []
     for (const step of plan.steps) {
       if (step.kind === "start-daemon") {
-        const service = await startPlannedService(step, deps, runner, env)
+        const service = await startPlannedService(step, deps, runner, execEnv)
         stepResults.push(service.result)
         serviceNextSteps.push(...service.nextSteps)
         if (service.refreshed) refreshedServices.push(step.tool)
         if (!service.result.ok) { failed = true; break }
         continue
       }
+      if (step.kind === "npm-prefix-setup" && step.command[4]) {
+        mkdirSync(step.command[4], { recursive: true })
+      }
       const res = await runToolCommand(step.tool, step.command)
       const ok = res.exitCode === 0
+      if (ok && step.kind === "npm-prefix-setup" && step.command[4]) {
+        execEnv = envWithNpmPrefixBin(execEnv, step.command[4])
+      }
       const isInitialized = ok && step.kind === "tool-init"
       if (isInitialized) initNextSteps.push(...readInitNextSteps(res.stdout))
       // The JSON of an `init` is read above; the start of it would tell a reader nothing.
