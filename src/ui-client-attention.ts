@@ -169,6 +169,7 @@ export const CLIENT_ATTENTION_SCRIPT = `
       const bldOk = buildGroup.filter((t) => t.status === "current").length;
       addCell(bldOk + "/" + buildGroup.length, "Builds & Decks", groupTone(buildGroup), () => {
         openInventoryKinds.add("package-build");
+        openInventoryKinds.add("npm-package");
         openInventoryKinds.add("skills-rizzplay");
         openInventoryKinds.add("ide-plugin-slot");
         renderHealthyInventory(targets);
@@ -324,7 +325,7 @@ export const CLIENT_ATTENTION_SCRIPT = `
       actions.appendChild(makeCreateTaskControl(item));
 
       const hasUi = typeof item.uiUrl === "string" && item.uiUrl.length > 0;
-      const actionsSec = el("div", hasUi ? "lc-triage-actions-sec" : "lc-triage-actions-sec is-single");
+      const actionsSec = el("div", "lc-triage-actions-sec");
       if (hasUi) {
         const openLink = el("a", "lc-button lc-button-small");
         openLink.href = decorateCockpitUrl(item.uiUrl);
@@ -333,6 +334,13 @@ export const CLIENT_ATTENTION_SCRIPT = `
         openLink.insertAdjacentHTML("beforeend", OPEN_SVG);
         actionsSec.appendChild(openLink);
       }
+      const mapBtn = el("button", "lc-button lc-button-small", "Map");
+      mapBtn.type = "button";
+      mapBtn.title = "Focus " + item.name + " on the System Map";
+      mapBtn.addEventListener("click", () => {
+        if (typeof openSystemMapForTarget === "function") openSystemMapForTarget(item);
+      });
+      actionsSec.appendChild(mapBtn);
       const inspectBtn = el("button", "lc-button lc-button-small", "Details");
       inspectBtn.type = "button";
       inspectBtn.addEventListener("click", () => openDetailDrawer(item, inspectBtn));

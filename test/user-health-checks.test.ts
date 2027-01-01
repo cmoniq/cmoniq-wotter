@@ -21,7 +21,7 @@ afterEach(() => {
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
 })
 
-describe("SRQ-WOT-021: User Mode health-check targets derived from tools registry", () => {
+describe("SRQ-WOT-021: User Mode health-check targets derived from tools registry (WF-WOT-04)", () => {
   it("derives health-check targets only for enabled non-wotter tools with uiUrl + uiHealthPath and no service target", () => {
     const dir = makeTempDir()
     const registryPath = join(dir, "cmoniq-tools.json")

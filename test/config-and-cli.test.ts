@@ -21,7 +21,7 @@ afterEach(() => {
   }
 })
 
-describe("SRQ-WOT-004: strict configuration and CLI validation", () => {
+describe("SRQ-WOT-004: strict configuration and CLI validation (WF-WOT-04)", () => {
   it("refuses unknown top-level config key with nearest valid option and way out", () => {
     const dir = makeTempDir()
     const repo = join(dir, "repo")

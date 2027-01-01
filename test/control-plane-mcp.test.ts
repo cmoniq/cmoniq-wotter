@@ -32,7 +32,7 @@ function makeIsolatedEnv(dir: string): NodeJS.ProcessEnv {
   }
 }
 
-describe("SRQ-WOT-009: 5-tool control-plane stdio MCP server (wotter mcp) and server.json", () => {
+describe("SRQ-WOT-009: 5-tool control-plane stdio MCP server (wotter mcp) and server.json (WF-WOT-07)", () => {
   it("ships valid server.json matching io.github.cmoniq/wotter and exposes exactly 5 annotated tools", async () => {
     const serverJsonPath = resolve(import.meta.dirname, "../../server.json")
     const pkgJsonPath = resolve(import.meta.dirname, "../../package.json")

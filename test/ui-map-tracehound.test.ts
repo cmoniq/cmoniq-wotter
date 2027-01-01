@@ -172,7 +172,7 @@ describe("Cross-tool tracehound Activity layer in wotter (t-e49c18)", () => {
     assert.deepEqual(cliFail.entries, [])
   })
 
-  it("serves /api/map/layers/activity in wotter server and returns 503 unavailable when tracehound-pro stops", async () => {
+  it("serves /api/map/layers/activity in wotter server and returns 503 unavailable when tracehound-pro stops (WF-WOT-03)", async () => {
     const stubPro = await startStubTracehoundServer(() => ({
       status: 200,
       body: JSON.stringify({

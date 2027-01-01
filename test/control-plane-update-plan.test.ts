@@ -26,7 +26,7 @@ afterEach(() => {
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
 })
 
-describe("SRQ-WOT-011: an update plan installs the packages, updates every planned tool, and checks every doctor", () => {
+describe("SRQ-WOT-011: an update plan installs the packages, updates every planned tool, and checks every doctor (WF-WOT-06)", () => {
   it("runs `<tool> update` before `<tool> doctor` for every planned tool", async () => {
     const dir = makeTempDir()
     const env = makeIsolatedEnv(dir)

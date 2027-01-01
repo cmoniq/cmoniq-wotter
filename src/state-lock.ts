@@ -180,6 +180,9 @@ export function readWotterState(stateDir: string): WotterState {
     const parsed = JSON.parse(readFileSync(statePath, "utf8")) as Partial<WotterState>
     return {
       workspaceDepsHash: typeof parsed.workspaceDepsHash === "string" ? parsed.workspaceDepsHash : undefined,
+      ...(parsed.standaloneDepsHashes && typeof parsed.standaloneDepsHashes === "object"
+        ? { standaloneDepsHashes: { ...parsed.standaloneDepsHashes } }
+        : {}),
       appliedIdentity: parsed.appliedIdentity && typeof parsed.appliedIdentity === "object" ? { ...parsed.appliedIdentity } : {},
       failures: parsed.failures && typeof parsed.failures === "object" ? { ...parsed.failures } : {},
       lastLogged: parsed.lastLogged && typeof parsed.lastLogged === "object" ? { ...parsed.lastLogged } : {},

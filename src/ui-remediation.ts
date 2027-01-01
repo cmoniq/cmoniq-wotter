@@ -91,6 +91,13 @@ export function remediationGuideForTarget(
           "This health check reported an actionable issue with a suggested command. Run the command below in a terminal, or click Details to see full diagnostics.",
       }
     }
+    if (/\bLoadState=not-found\b/.test(reason)) {
+      return {
+        heading: "Install missing systemd unit",
+        instruction:
+          "This systemd user unit is not installed on this host (LoadState=not-found). Install or reconcile the missing unit via your workstation setup or upgrade script, then re-check with the command below.",
+      }
+    }
     if (target.uiUrl) {
       return {
         heading: "Inspect failing endpoint",

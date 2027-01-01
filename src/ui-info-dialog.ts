@@ -27,7 +27,7 @@ export const WOTTER_INFO_FLAVORS: readonly WotterInfoFlavorMeta[] = [
     name: "Operator Cockpit",
     summary: "Attention-first view of every local service, board target, and Cmoniq UI on this machine.",
     explanation:
-      "wotter's cockpit is strictly read-only and scans top to bottom in priority order: live health counts and batch pause status first, broken or outdated targets next, one-click service launchers third, and quiet healthy inventory folded at the bottom.",
+      "wotter's cockpit never mutates targets, services, or the tools registry (its only write action is Create task, which files a rattorney investigation task) and scans top to bottom in priority order: live health counts and batch pause status first, broken or outdated targets next, one-click service launchers third, the System Map fourth, and quiet healthy inventory folded at the bottom.",
     anchor: "#overview-band",
     children: [
       "wotter.overview",
@@ -77,10 +77,10 @@ export const WOTTER_INFO_FLAVORS: readonly WotterInfoFlavorMeta[] = [
     kind: "leaf",
     coreComponent: "lc-map",
     name: "System Map",
-    summary: "Interactive interface map of installed Cmoniq tools and optional private systems with wotter's live health layer.",
+    summary: "Pop-up interface map of installed Cmoniq tools and optional private systems with live Health, connection marks, and opt-in sibling layers.",
     explanation:
-      "Mounts the shared Cmoniq interface map directly inside wotter so you can inspect how installed tools connect and see wotter's live health badges on each part. When a private overlay exists in ~/.config/cmoniq/map.json, wotter merges it in memory without logging private names; when the health layer is unavailable, the map reports 'not available' and clears healthy signs.",
-    anchor: "#map-section",
+      "Opened from the header Map button (or directly from any target card or drawer), the shared Cmoniq interface map shows how installed tools connect, displays wotter's live Health badges and cyclic connection-check marks, and lets you toggle sibling Requirements, Workflows (reqcoon), and Activity (tracehound) layers. When a private overlay exists in ~/.config/cmoniq/map.json, wotter merges it in memory without logging private names; when any layer is unavailable, the map reports 'not available' and clears healthy signs.",
+    anchor: "#map-open-btn",
   },
   {
     id: "wotter.inventory",

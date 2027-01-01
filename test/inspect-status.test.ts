@@ -62,7 +62,7 @@ function writeFixtureDeck(deckRoot: string): void {
   )
 }
 
-describe("SRQ-WOT-001: wotter status inspects all kinds and statuses without mutating", () => {
+describe("SRQ-WOT-001: wotter status inspects all kinds and statuses without mutating (WF-WOT-04)", () => {
   it("reports all 4 target kinds and all 5 statuses (current, outdated, deferred, failed, unknown) with zero mutations", async () => {
     const dir = makeTempDir()
     const repo = join(dir, "repo")

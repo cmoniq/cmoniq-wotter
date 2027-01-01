@@ -8,7 +8,7 @@ import { systemdUserEnv } from "./config-env.js"
 export const BUILD_IDENTITY_FILE = "build-identity.json"
 
 /** Default package-relative paths whose contents define a package's build identity. */
-export const DEFAULT_BUILD_INPUT_PATHS = ["src", "page", "tui", "programs", "skills", "rizzdeck", "package.json", "tsconfig.json"] as const
+export const DEFAULT_BUILD_INPUT_PATHS = ["src", "page", "tui", "programs", "skills", "rizzdeck", "package.json", "package-lock.json", "tsconfig.json"] as const
 
 /** Kernel clock ticks per second used to interpret /proc/<pid>/stat start time. */
 const CLOCK_TICKS_PER_SECOND = 100
@@ -119,17 +119,37 @@ export function computePathsIdentity(repoRoot: string, watchPaths: readonly stri
   return hashEntries(entries)
 }
 
-/** Compute hash of root package.json, package-lock.json, and all configured package manifests. */
+/** Compute hash of root package.json, package-lock.json, and all configured package manifests and standalone lockfiles. */
 export function computeWorkspaceDepsIdentity(repoRoot: string, packageDirs: readonly string[]): string | null {
   const candidates = [
     join(repoRoot, "package.json"),
     join(repoRoot, "package-lock.json"),
-    ...packageDirs.map((dir) => join(resolve(repoRoot, dir), "package.json")),
+    ...packageDirs.flatMap((dir) => {
+      const absDir = resolve(repoRoot, dir)
+      return [join(absDir, "package.json"), join(absDir, "package-lock.json")]
+    }),
   ]
   const entries: [string, Buffer][] = []
   for (const filePath of [...new Set(candidates)]) {
     if (!existsSync(filePath)) continue
     entries.push([toPosix(relative(repoRoot, filePath)), readFileSync(filePath)])
+  }
+  if (entries.length === 0) return null
+  return hashEntries(entries)
+}
+
+/** Compute hash of a standalone package's own package.json and package-lock.json when it maintains a separate lockfile. */
+export function computeStandalonePackageDepsIdentity(repoRoot: string, packageDir: string): string | null {
+  const absRoot = resolve(repoRoot)
+  const absPkg = resolve(absRoot, packageDir)
+  if (absPkg === absRoot) return null
+  const lockPath = join(absPkg, "package-lock.json")
+  if (!existsSync(lockPath)) return null
+  const entries: [string, Buffer][] = []
+  for (const name of ["package.json", "package-lock.json"]) {
+    const filePath = join(absPkg, name)
+    if (!existsSync(filePath)) continue
+    entries.push([toPosix(relative(absRoot, filePath)), readFileSync(filePath)])
   }
   if (entries.length === 0) return null
   return hashEntries(entries)

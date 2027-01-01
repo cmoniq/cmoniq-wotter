@@ -20,7 +20,10 @@ import type {
 import { updateServiceTarget } from "./update-service.js"
 import {
   canRecoverMissingExternalNodeModules,
+  ensureStandalonePackageDepsReady,
   ensureWorkspaceDepsReady,
+  hasPackageNodeModules,
+  hasStandalonePackageLock,
   resolveWorkspaceDepsMode,
 } from "./workspace-deps.js"
 
@@ -71,6 +74,8 @@ async function updatePackageBuild(
   if (!desired) return { ok: false, observed: null, reason: "missing package inputs" }
   const depsError = await ensureWorkspaceDepsReady(config, state, depsContext, runner)
   if (depsError) return { ok: false, observed: null, reason: depsError }
+  const standaloneDepsError = await ensureStandalonePackageDepsReady(config, target.packageDir, state, runner)
+  if (standaloneDepsError) return { ok: false, observed: null, reason: standaloneDepsError }
 
   const buildCmd = target.buildCommand ?? ["npm", "run", "build"]
   const buildRes = await runner.run(buildCmd, { cwd: absPkg })
@@ -214,7 +219,10 @@ export async function updateTargets(
       const workspaceDepsMode = resolveWorkspaceDepsMode(config)
       const depsChanged = workspaceDepsMode !== "external" && target.kind === "package-build"
         && depsContext.currentDepsHash !== null && state.workspaceDepsHash !== depsContext.currentDepsHash
-      if (!force && !depsChanged && snapshot.status === "current") {
+      const standaloneMissing = target.kind === "package-build"
+        && hasStandalonePackageLock(config.repoRoot, target.packageDir)
+        && !hasPackageNodeModules(resolve(config.repoRoot, target.packageDir))
+      if (!force && !depsChanged && !standaloneMissing && snapshot.status === "current") {
         delete state.failures[target.name]
         if (state.fallbackRestartedIdentity) delete state.fallbackRestartedIdentity[target.name]
         if (target.kind === "ide-plugin-slot") clearRenewedApprovals(state, target.name, target.ide, env)
@@ -247,7 +255,7 @@ export async function updateTargets(
 
       const priorFailure = state.failures[target.name]
       const canRecoverExternalDeps = target.kind === "package-build"
-        && canRecoverMissingExternalNodeModules(workspaceDepsMode, priorFailure, config.repoRoot)
+        && canRecoverMissingExternalNodeModules(workspaceDepsMode, priorFailure, config.repoRoot, target.packageDir)
       const suppression = !force && options.skipUnchangedFailures && !canRecoverExternalDeps
         ? checkUnchangedFailureSuppression(target, priorFailure, snapshot, depsContext.currentDepsHash, nowMs())
         : { suppressed: false }

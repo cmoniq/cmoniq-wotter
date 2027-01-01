@@ -54,7 +54,7 @@ async function applyPlan(home: string, request: CreatePlanInput, cwd: string, in
 const INSTALL: CreatePlanInput = { action: "install", targets: ["rizzstructions"], ide: "claude-code" }
 const PROJECT_STEP = JSON.stringify({ ok: true, nextSteps: [{ scope: "project", command: "rizzstructions onboard" }] })
 
-describe("the next steps of an init in the result of wotter apply", () => {
+describe("the next steps of an init in the result of wotter apply (WF-WOT-06)", () => {
   it("name the command with the project of the current directory, and wotter projects for all others", async () => {
     const home = makeHome()
     const shop = makeProject(home, "it's a shop")

@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>Discover, plan, install, update, and monitor your local Cmoniq packs and services from one CLI and 5-tool MCP control plane — with explicit plan-and-apply approval and zero setup sprawl.</strong></p>
+<p align="center"><strong>Discover, plan, install, update, and monitor your local Cmoniq packs and services from one CLI and 5-tool MCP control plane — with tested-set pinning, explicit plan-and-apply approval, and zero setup sprawl.</strong></p>
 
 <p align="center">
   <img src="./assets/badges.svg" alt="Apache-2.0 · Node.js >= 22 · Zero-Config CLI · 5-Tool MCP" width="574" />
@@ -78,9 +78,9 @@ No. `wotter` installs, updates and removes Cmoniq tools together and shows you w
 wotter works alone. Each tool below adds a gain when used together with wotter.
 
 <details>
-<summary><img src="./assets/companions/reqcoon.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ reqcoon</strong> — See which recorded version each of your builds belongs to, and whether each build matches your code.</summary>
+<summary><img src="./assets/companions/reqcoon.svg" alt="" width="20" height="20" align="absmiddle" />&nbsp; <strong>+ reqcoon</strong> — See which recorded version each build belongs to, whether each build matches the code, and focus workflow lenses on the shared interface map.</summary>
 
-With `--versions`, wotter asks reqcoon for the recorded versions and shows the matching version next to each build. The answer never changes what wotter updates.
+With `--versions`, wotter asks reqcoon for the recorded versions and shows the matching version next to each build, and the wotter Service Cockpit can overlay reqcoon workflow lenses on the shared interface map.
 
 ```bash
 wotter plan install alignment
@@ -155,7 +155,7 @@ Browse the `wotter` listing on [Glama](https://glama.ai/mcp/servers/cmoniq/cmoni
 | Document | What's Inside |
 | :--- | :--- |
 | **[Quickstart Guide](docs/quickstart.md)** | 5-minute install, zero-config User Mode, pack discovery, explicit plan/apply workflow, MCP setup, and clean uninstall |
-| **[Technical Reference](docs/reference.md)** | Complete CLI commands and flags, exit codes, User Mode and Workstation Mode config, 5-tool stdio MCP server, Service Cockpit UI, and TypeScript API |
+| **[Technical Reference](docs/reference.md)** | Complete CLI commands and flags, exit codes, User Mode and Workstation Mode config, tested-set pack pinning, 5-tool stdio MCP server, Service Cockpit UI with live interface map, and TypeScript API |
 | **[`llms.txt`](llms.txt)** | Compact machine-friendly entry point for coding agents |
 
 ## License

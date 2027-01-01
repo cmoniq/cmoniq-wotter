@@ -36,7 +36,7 @@ async function applyInstall(answer: (command: readonly string[]) => Partial<Exec
   return applied
 }
 
-describe("a warning that a Cmoniq tool writes", () => {
+describe("a warning that a Cmoniq tool writes (WF-WOT-06)", () => {
   it("is shown as a whole with the name of the tool, and the apply stays successful", async () => {
     const applied = await applyInstall((command) => command[1] === "init" ? { stdout: '{"ok":true}', stderr: `loading\n${OLDER_PLUGIN}\ndone\n` } : {})
     assert.equal(applied.ok, true)

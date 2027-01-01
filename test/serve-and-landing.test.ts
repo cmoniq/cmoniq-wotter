@@ -63,7 +63,7 @@ describe("dashboard snapshot cache of wotter serve", () => {
   })
 })
 
-describe("SRQ-WOT-003: wotter serve interval loop, unchanged-failure suppression, and landing integration", () => {
+describe("SRQ-WOT-003: wotter serve interval loop, unchanged-failure suppression, and landing integration (WF-WOT-05)", () => {
   it("runs at configured interval, logs via cmon-logging, and skips repeated identical failures until sources change or --force", async () => {
     const dir = makeTempDir()
     const repo = join(dir, "repo")

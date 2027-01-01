@@ -34,7 +34,7 @@ function makeIsolatedEnv(dir: string): NodeJS.ProcessEnv {
   }
 }
 
-describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninstall shorthands, toggle)", () => {
+describe("SRQ-WOT-008: control-plane CLI (discover, plan, apply, install/uninstall shorthands, toggle) (WF-WOT-06)", () => {
   it("runs wotter discover read-only and matches problems to smallest fitting free packs", async () => {
     let outCore = ""
     const codeCore = await runCli(["discover", "keep", "repeating", "the", "same", "instructions", "--json"], {

@@ -138,14 +138,14 @@ export const COCKPIT_SWITCHER_SCRIPT = `
         run: () => refreshControl.click(),
       });
     }
-    const mapSection = document.getElementById("map-section");
-    if (mapSection) {
+    const mapOpenBtn = document.getElementById("map-open-btn");
+    if (mapOpenBtn) {
       actions.push({
         kind: "action",
-        label: "Jump to System Map",
-        detail: "View · inspect tool connections and health layer",
-        keywords: "map system interface connections graph health layer",
-        run: () => { if (typeof scrollToElement === "function") scrollToElement(mapSection); },
+        label: "Open System Map",
+        detail: "Modal · inspect tool connections and live layers",
+        keywords: "map system interface connections graph health layer modal",
+        run: () => { if (typeof openSystemMap === "function") void openSystemMap(); else mapOpenBtn.click(); },
       });
     }
     const isPane = document.documentElement.getAttribute("data-embed") === "pane";

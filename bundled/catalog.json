@@ -17,7 +17,7 @@
       "layer": "governance",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-rizzstructions && rizzstructions init --yes",
-      "testedVersion": "0.16.0",
+      "testedVersion": "0.17.0",
       "hasInit": true,
       "hasDaemon": true,
       "daemonCommand": "rizzstructions serve",
@@ -47,7 +47,7 @@
       "layer": "governance",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-rattorney && rattorney init --yes",
-      "testedVersion": "0.19.0",
+      "testedVersion": "0.20.0",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -67,7 +67,8 @@
         "rizzstructions",
         "squirrelevant",
         "tracehound",
-        "reqcoon"
+        "reqcoon",
+        "quotapus"
       ]
     },
     {
@@ -78,7 +79,7 @@
       "layer": "observability",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-tracehound",
-      "testedVersion": "0.7.0",
+      "testedVersion": "0.8.1",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -98,7 +99,8 @@
       "cooperatesWith": [
         "rizzstructions",
         "rattorney",
-        "squirrelevant"
+        "squirrelevant",
+        "reqcoon"
       ]
     },
     {
@@ -109,7 +111,7 @@
       "layer": "context",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-squirrelevant && squirrelevant init --yes",
-      "testedVersion": "0.7.2",
+      "testedVersion": "0.8.0",
       "hasInit": true,
       "hasDaemon": true,
       "daemonCommand": "squirrelevant serve",
@@ -128,7 +130,8 @@
       "cooperatesWith": [
         "rizzstructions",
         "rattorney",
-        "tracehound"
+        "tracehound",
+        "quotapus"
       ]
     },
     {
@@ -139,7 +142,7 @@
       "layer": "requirements",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-reqcoon && reqcoon init --yes",
-      "testedVersion": "0.11.0",
+      "testedVersion": "0.12.1",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -158,7 +161,10 @@
       "cooperatesWith": [
         "rattorney",
         "reqoncile",
-        "reqflect"
+        "reqflect",
+        "rizzstructions",
+        "wotter",
+        "tracehound"
       ]
     },
     {
@@ -169,7 +175,7 @@
       "layer": "requirements",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-reqflect",
-      "testedVersion": "0.5.0",
+      "testedVersion": "0.5.1",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -198,7 +204,7 @@
       "layer": "context",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-quotapus",
-      "testedVersion": "0.9.0",
+      "testedVersion": "0.10.0",
       "hasInit": true,
       "hasDaemon": true,
       "daemonCommand": "quotapus serve",
@@ -218,7 +224,9 @@
       "cooperatesWith": [
         "rizzstructions",
         "tracehound",
-        "taskybara"
+        "taskybara",
+        "squirrelevant",
+        "rattorney"
       ]
     },
     {
@@ -229,7 +237,7 @@
       "layer": "collaboration",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-converseal",
-      "testedVersion": "0.3.1",
+      "testedVersion": "0.5.0",
       "hasInit": false,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -255,7 +263,7 @@
       "layer": "governance",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-wotter && wotter init --yes",
-      "testedVersion": "0.7.0",
+      "testedVersion": "0.9.0",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,

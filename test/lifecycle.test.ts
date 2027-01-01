@@ -52,7 +52,7 @@ async function capture(argv: readonly string[], env: NodeJS.ProcessEnv) {
   return { code, stdout, stderr }
 }
 
-describe("wotter lifecycle commands (init, doctor, uninstall)", () => {
+describe("wotter lifecycle commands (init, doctor, uninstall) (WF-WOT-08)", () => {
   it("runs init preview, init --yes, doctor --json, uninstall (preserving config), and uninstall --purge", async () => {
     const m = makeMachine()
 

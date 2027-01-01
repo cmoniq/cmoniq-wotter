@@ -1,14 +1,14 @@
 <!-- generated: public-kit.llms-header -->
 # wotter (@cmoniq/cmoniq-wotter)
 
-> Discover, plan, install, update, and monitor your local Cmoniq packs and services from one CLI and 5-tool MCP control plane — with explicit plan-and-apply approval and zero setup sprawl.
+> Discover, plan, install, update, and monitor your local Cmoniq packs and services from one CLI and 5-tool MCP control plane — with tested-set pinning, explicit plan-and-apply approval, and zero setup sprawl.
 
 Local control plane, installer, and version updater for Cmoniq packs and services.
 
 ## Entry points
 - [README](README.md): Overview, highlights, quick start, and companions.
 - [Quickstart guide](docs/quickstart.md): 5-minute install, zero-config User Mode, pack discovery, explicit plan/apply workflow, MCP setup, and clean uninstall
-- [Technical reference](docs/reference.md): Complete CLI commands and flags, exit codes, User Mode and Workstation Mode config, 5-tool stdio MCP server, Service Cockpit UI, and TypeScript API
+- [Technical reference](docs/reference.md): Complete CLI commands and flags, exit codes, User Mode and Workstation Mode config, tested-set pack pinning, 5-tool stdio MCP server, Service Cockpit UI with live interface map, and TypeScript API
 <!-- /generated -->
 
 ## Agent Skills
@@ -33,7 +33,7 @@ Local control plane, installer, and version updater for Cmoniq packs and service
 
 <!-- generated: public-kit.llms-companions -->
 ## Works with
-- [reqcoon](https://github.com/cmoniq/cmoniq-reqcoon): See which recorded version each of your builds belongs to, and whether each build matches your code.
+- [reqcoon](https://github.com/cmoniq/cmoniq-reqcoon): See which recorded version each build belongs to, whether each build matches the code, and focus workflow lenses on the shared interface map.
 - A guide for your agent (rizzstructions): Your agent gets the guide to the tool when the work calls for the tool. You install no extra skill.
 - Details of a run (tracehound): Hunt down the details of a run of the tool: logged steps, warnings and refusals, in order.
 <!-- /generated -->

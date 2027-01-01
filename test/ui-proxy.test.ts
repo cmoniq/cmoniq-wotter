@@ -13,6 +13,7 @@ import {
   describePrettyUrlsReadiness,
   extractLocalhostSubdomain,
   resolveLocalProxyRoutes,
+  rewriteSameOriginHeader,
 } from "../src/ui-proxy.js"
 import { startStatusUiServer } from "../src/ui-server.js"
 
@@ -59,7 +60,7 @@ async function rawRequest(options: {
 }
 
 async function startEchoServer(
-  handler: (req: { method: string; url: string; host: string; forwardedHost: string; body: string }) => {
+  handler: (req: { method: string; url: string; host: string; origin: string; forwardedHost: string; body: string }) => {
     status: number
     headers?: Record<string, string>
     body: string
@@ -74,6 +75,7 @@ async function startEchoServer(
         method: req.method ?? "GET",
         url: req.url ?? "/",
         host: String(req.headers.host ?? ""),
+        origin: String(req.headers.origin ?? ""),
         forwardedHost: String(req.headers["x-forwarded-host"] ?? ""),
         body,
       })
@@ -101,6 +103,18 @@ describe("SRQ-WOT-006 & SRQ-WOT-007: built-in zero-dependency *.localhost pretty
 
     assert.equal(isLocalUiTarget("health-check", "http://cmoniq.localhost/design-preview/"), true)
     assert.equal(isLocalUiTarget("health-check", "https://forgejo.example/"), false)
+
+    // Same-origin Origin header rewriting for *.localhost proxy (preserves foreign/mismatched/malformed origins)
+    assert.equal(rewriteSameOriginHeader("http://rattorney.localhost", "rattorney.localhost", "http://127.0.0.1:4175"), "http://127.0.0.1:4175")
+    assert.equal(rewriteSameOriginHeader("http://RATTORNEY.LOCALHOST:80", "rattorney.localhost", "http://127.0.0.1:4175"), "http://127.0.0.1:4175")
+    assert.equal(rewriteSameOriginHeader("http://rattorney.localhost:4176", "rattorney.localhost:4176", "http://127.0.0.1:4175"), "http://127.0.0.1:4175")
+    assert.equal(rewriteSameOriginHeader("https://rattorney.localhost", "rattorney.localhost", "http://127.0.0.1:4175"), "https://rattorney.localhost")
+    assert.equal(rewriteSameOriginHeader("http://reqcoon.localhost", "rattorney.localhost", "http://127.0.0.1:4175"), "http://reqcoon.localhost")
+    assert.equal(rewriteSameOriginHeader("http://rattorney.localhost:9999", "rattorney.localhost", "http://127.0.0.1:4175"), "http://rattorney.localhost:9999")
+    assert.equal(rewriteSameOriginHeader("https://evil.example", "rattorney.localhost", "http://127.0.0.1:4175"), "https://evil.example")
+    assert.equal(rewriteSameOriginHeader("null", "rattorney.localhost", "http://127.0.0.1:4175"), "null")
+    assert.equal(rewriteSameOriginHeader("http://rattorney.localhost/", "rattorney.localhost", "http://127.0.0.1:4175"), "http://rattorney.localhost/")
+    assert.equal(rewriteSameOriginHeader(undefined, "rattorney.localhost", "http://127.0.0.1:4175"), undefined)
 
     const dir = mkdtempSync(join(tmpdir(), "wot-routes-"))
     try {
@@ -222,10 +236,33 @@ describe("SRQ-WOT-006 & SRQ-WOT-007: built-in zero-dependency *.localhost pretty
         hostHeader: `reqcoon.localhost:${proxyPort}`,
         path: "/save",
         method: "POST",
+        headers: { Origin: `http://reqcoon.localhost:${proxyPort}` },
         body: '{"ok":true}',
       })
       assert.equal(postRes.status, 200)
-      assert.equal((JSON.parse(postRes.body) as { body: string }).body, '{"ok":true}')
+      const postEcho = JSON.parse(postRes.body) as { body: string; origin: string; host: string; forwardedHost: string }
+      assert.equal(postEcho.body, '{"ok":true}')
+      assert.equal(postEcho.host, `127.0.0.1:${upstream.port}`)
+      assert.equal(postEcho.origin, upstream.url, "same-origin *.localhost Origin must rewrite to upstreamOrigin")
+      assert.equal(postEcho.forwardedHost, `reqcoon.localhost:${proxyPort}`)
+
+      // Cross-origin, sibling-subdomain, and wrong-port Origins must pass through untouched so upstream refuses them
+      for (const foreignOrigin of [
+        "https://evil.example",
+        `http://rattorney.localhost:${proxyPort}`,
+        "http://reqcoon.localhost:9999",
+      ]) {
+        const foreignPost = await rawRequest({
+          port: proxyPort,
+          hostHeader: `reqcoon.localhost:${proxyPort}`,
+          path: "/save",
+          method: "POST",
+          headers: { Origin: foreignOrigin },
+          body: '{"ok":true}',
+        })
+        assert.equal(foreignPost.status, 200)
+        assert.equal((JSON.parse(foreignPost.body) as { origin: string }).origin, foreignOrigin)
+      }
 
       // 2. Upstream Location redirect rewritten back to pretty *.localhost host
       const redirRes = await rawRequest({ port: proxyPort, hostHeader: `reqcoon.localhost:${proxyPort}`, path: "/redir" })
@@ -270,6 +307,50 @@ describe("SRQ-WOT-006 & SRQ-WOT-007: built-in zero-dependency *.localhost pretty
       const badGwHtml = await rawRequest({ port: proxyPort, hostHeader: `dead.localhost:${proxyPort}`, path: "/" })
       assert.equal(badGwHtml.status, 502)
       assert.ok(badGwHtml.body.includes("wotter update dead-ui"))
+
+      // 6b. API / JSON / browser fetch() calls to a stopped upstream or unknown subdomain receive JSON errors (never HTML)
+      const deadConflictPost = await rawRequest({
+        port: proxyPort,
+        hostHeader: `dead.localhost:${proxyPort}`,
+        path: "/api/backend/conflicts/resolve",
+        method: "POST",
+        headers: {
+          Accept: "*/*",
+          "Content-Type": "application/json",
+          "Sec-Fetch-Dest": "empty",
+        },
+        body: JSON.stringify({ id: "tasks/task:1", keep: "remote" }),
+      })
+      assert.equal(deadConflictPost.status, 502)
+      assert.match(String(deadConflictPost.headers["content-type"] ?? ""), /^application\/json\b/i)
+      const deadConflictJson = JSON.parse(deadConflictPost.body) as { error?: string; detail?: string; service?: string }
+      assert.equal(deadConflictJson.error, "upstream_unavailable")
+      assert.equal(deadConflictJson.service, "dead-ui")
+      assert.ok(deadConflictJson.detail && deadConflictJson.detail.length > 0)
+
+      const deadApiGet = await rawRequest({
+        port: proxyPort,
+        hostHeader: `dead.localhost:${proxyPort}`,
+        path: "/api/tasks",
+        headers: { Accept: "*/*" },
+      })
+      assert.equal(deadApiGet.status, 502)
+      assert.match(String(deadApiGet.headers["content-type"] ?? ""), /^application\/json\b/i)
+      assert.equal((JSON.parse(deadApiGet.body) as { error?: string }).error, "upstream_unavailable")
+
+      const unknownApiPost = await rawRequest({
+        port: proxyPort,
+        hostHeader: `unknown.localhost:${proxyPort}`,
+        path: "/api/backend/conflicts/resolve",
+        method: "POST",
+        headers: { Accept: "*/*", "Content-Type": "application/json" },
+        body: "{}",
+      })
+      assert.equal(unknownApiPost.status, 404)
+      assert.match(String(unknownApiPost.headers["content-type"] ?? ""), /^application\/json\b/i)
+      const unknownApiJson = JSON.parse(unknownApiPost.body) as { error?: string; detail?: string }
+      assert.equal(unknownApiJson.error, "unknown_local_service")
+      assert.ok(unknownApiJson.detail && unknownApiJson.detail.length > 0)
 
       // 7. Doctor readiness helper returns non-fatal guidance
       const readyDisabled = describePrettyUrlsReadiness(4176, 0, "linux")

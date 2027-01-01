@@ -2,6 +2,21 @@
 
 All notable changes to `@cmoniq/cmoniq-wotter` are documented in this file.
 
+## 0.9.0 - 2027-01-01
+
+### Added
+
+- Added read-only `--check` verification mode to the standalone bundled-assets builder (`build_user_assets.mjs --check`).
+
+### Fixed
+
+- Rewrote same-origin `Origin` headers to the upstream origin in the `*.localhost` Service Cockpit reverse proxy so proxied local tool UIs accept authenticated requests cleanly.
+- Fixed UI layout jumps and status-digest glitches in the Service Cockpit.
+
+### Documentation
+
+- Updated `README.md` and `llms.txt` with tested-set pack pinning and shared live interface map companion info, and tightened documented user workflows (`WORKFLOWS.md`).
+
 ## 0.8.0 - 2026-12-31
 
 ### Added

@@ -48,7 +48,7 @@ afterEach(() => {
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
 })
 
-describe("SRQ-WOT-012: a plan names the versions of the tested set, `--newest` the newest published ones", () => {
+describe("SRQ-WOT-012: a plan names the versions of the tested set, `--newest` the newest published ones (WF-WOT-06)", () => {
   it("names the tested version of every tool of the pack", async () => {
     const dir = makeTempDir()
     const env = makeIsolatedEnv(dir)

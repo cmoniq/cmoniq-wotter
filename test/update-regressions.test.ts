@@ -77,7 +77,7 @@ function fixture(t: TestContext) {
 
 const ci = "npm install --offline --no-audit --no-fund --no-package-lock"
 
-test("filtered service updates build the prerequisite chain and verify the published CLI", async t => {
+test("filtered service updates build the prerequisite chain and verify the published CLI (WF-WOT-04)", async t => {
   const f = fixture(t)
   assert.ok((await f.update()).ok)
   assert.deepEqual(f.commands, [ci, "lib", "app", "refresh", "health"])

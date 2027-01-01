@@ -110,7 +110,7 @@ function runProjects(home: string, args: readonly string[] = [], extraEnv: NodeJ
 
 const parseResult = (stdout: string): ProjectsResult => JSON.parse(stdout) as ProjectsResult
 
-describe("wotter projects", () => {
+describe("wotter projects (WF-WOT-06)", () => {
   it("counts the sessions of every agentic IDE per project and passes on nothing but directories and times", () => {
     const home = makeHome()
     const [shop, app, notes] = ["shop", "app", "notes"].map((name) => makeProject(home, name))

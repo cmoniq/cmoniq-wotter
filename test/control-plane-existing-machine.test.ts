@@ -69,7 +69,7 @@ function apply(planned: ControlPlanePlan, deps: ApplyDeps) {
 
 const okRunner: CommandRunner = { run: async () => ({ exitCode: 0, stdout: "ok", stderr: "" }) }
 
-describe("plans on a machine that already holds Cmoniq tools", () => {
+describe("plans on a machine that already holds Cmoniq tools (WF-WOT-06)", () => {
   it("does not adopt a tool that rizzstructions already governs, in update and in a repeated install", () => {
     const { env, planDeps } = makeMachine()
     upsertCmoniqToolEntry(env.CMONIQ_TOOLS_FILE!, "rattorney", { package: "@cmoniq/cmoniq-rattorney", enabled: true, governedBy: "rizzstructions" })

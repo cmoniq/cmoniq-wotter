@@ -337,7 +337,7 @@ export function buildClientScript(): string {
   }
 
   function computeStatusDigest(p) {
-    return p ? JSON.stringify({ reg: p.taskybaraRegistered ?? null, pause: p.taskybaraPause || null, targets: (p.targets || []).map((t) => [t.name, t.status, t.installedSha, t.sourceSha, t.reason || "", t.running]) }) : "";
+    return p ? JSON.stringify({ reg: p.taskybaraRegistered ?? null, pause: p.taskybaraPause || null, targets: (p.targets || []).map((t) => [t.name, t.status, t.desiredIdentity ?? null, t.observedIdentity ?? null, t.reason || "", t.uiUrl || "", t.deferredSince || "", Array.isArray(t.dependsOn) ? t.dependsOn : []]) }) : "";
   }
   function setReadyVisible(v) { if (overviewBandEl) overviewBandEl.hidden = !v; if (cockpitEl) cockpitEl.hidden = !v; }
   function showLoadingState(label) {

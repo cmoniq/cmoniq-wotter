@@ -22,7 +22,7 @@ afterEach(() => {
   }
 })
 
-describe("SRQ-WOT-002: wotter update dependency order, locking, offline deps, settings preservation, busy deferral, and failure isolation", () => {
+describe("SRQ-WOT-002: wotter update dependency order, locking, offline deps, settings preservation, busy deferral, and failure isolation (WF-WOT-04)", () => {
   it("runs offline npm install, updates in dependency order, preserves IDE user settings, and defers busy services", async () => {
     const dir = makeTempDir()
     const repo = join(dir, "repo")
@@ -421,5 +421,133 @@ describe("SRQ-WOT-002: wotter update dependency order, locking, offline deps, se
       "npm install --offline --no-audit --no-fund --no-package-lock",
       "npm run build",
     ])
+  })
+
+  it('refreshes standalone sub-package dependencies in offline-install mode when package-lock.json is present', async () => {
+    const dir = makeTempDir()
+    const repo = join(dir, "repo")
+    const stateDir = join(dir, "state")
+    mkdirSync(join(repo, "node_modules"), { recursive: true })
+    mkdirSync(join(repo, "pkg-a", "src"), { recursive: true })
+    mkdirSync(join(repo, "pkg-a", "dist"), { recursive: true })
+    mkdirSync(join(repo, "site", "src"), { recursive: true })
+    mkdirSync(join(repo, "site", "dist"), { recursive: true })
+    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "root", workspaces: ["pkg-a"] }))
+    writeFileSync(join(repo, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, rev: 1 }))
+    writeFileSync(join(repo, "pkg-a", "package.json"), JSON.stringify({ name: "pkg-a", version: "1.0.0" }))
+    writeFileSync(join(repo, "pkg-a", "src", "index.ts"), "export const a = 1\n")
+    writeFileSync(join(repo, "site", "package.json"), JSON.stringify({ name: "site", version: "1.0.0" }))
+    writeFileSync(join(repo, "site", "package-lock.json"), JSON.stringify({ lockfileVersion: 3, siteRev: 1 }))
+    writeFileSync(join(repo, "site", "src", "index.ts"), "export const site = 1\n")
+
+    const cfgPath = join(dir, "config.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        repoRoot: repo,
+        workspaceDepsMode: "offline-install",
+        stateDir,
+        targets: [
+          { name: "pkg-a", kind: "package-build", packageDir: "pkg-a" },
+          { name: "pkg-site", kind: "package-build", packageDir: "site" },
+        ],
+      }),
+    )
+    const loaded = loadConfig(cfgPath)
+    assert.equal(loaded.ok, true)
+
+    const ran: string[] = []
+    const runner: CommandRunner = {
+      async run(command, options) {
+        const label = options?.cwd === join(repo, "site") ? "site" : options?.cwd === join(repo, "pkg-a") ? "pkg-a" : "root"
+        ran.push(`${label}:${command.join(" ")}`)
+        if (label === "site" && command[0] === "npm" && command[1] === "install") {
+          mkdirSync(join(repo, "site", "node_modules"), { recursive: true })
+        }
+        return { exitCode: 0, stdout: "ok\n", stderr: "" }
+      },
+    }
+
+    // First run refreshes root deps once, builds pkg-a, refreshes site's standalone deps, and builds site.
+    const first = await updateTargets(loaded.config, { runner })
+    assert.equal(first.ok, true)
+    assert.deepEqual(ran, [
+      "root:npm install --offline --no-audit --no-fund --no-package-lock",
+      "pkg-a:npm run build",
+      "site:npm install --offline --no-audit --no-fund --no-package-lock",
+      "site:npm run build",
+    ])
+
+    // Second run with no changes is a no-op.
+    ran.length = 0
+    const second = await updateTargets(loaded.config, { runner })
+    assert.equal(second.ok, true)
+    assert.equal(ran.length, 0)
+
+    // Updating site/package-lock.json triggers a standalone refresh and rebuild for site.
+    writeFileSync(join(repo, "site", "package-lock.json"), JSON.stringify({ lockfileVersion: 3, siteRev: 2 }))
+    const third = await updateTargets(loaded.config, { runner })
+    assert.equal(third.ok, true)
+    assert.equal(ran.includes("site:npm install --offline --no-audit --no-fund --no-package-lock"), true)
+    assert.equal(ran.includes("site:npm run build"), true)
+  })
+
+  it('fails loudly and auto-recovers for missing standalone sub-package node_modules in external mode without blocking workspace siblings', async () => {
+    const dir = makeTempDir()
+    const repo = join(dir, "repo")
+    const stateDir = join(dir, "state")
+    mkdirSync(join(repo, "node_modules"), { recursive: true })
+    mkdirSync(join(repo, "pkg-a", "src"), { recursive: true })
+    mkdirSync(join(repo, "pkg-a", "dist"), { recursive: true })
+    mkdirSync(join(repo, "site", "src"), { recursive: true })
+    mkdirSync(join(repo, "site", "dist"), { recursive: true })
+    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "root", workspaces: ["pkg-a"] }))
+    writeFileSync(join(repo, "package-lock.json"), JSON.stringify({ lockfileVersion: 3 }))
+    writeFileSync(join(repo, "pkg-a", "package.json"), JSON.stringify({ name: "pkg-a" }))
+    writeFileSync(join(repo, "pkg-a", "src", "index.ts"), "export const a = 1\n")
+    writeFileSync(join(repo, "site", "package.json"), JSON.stringify({ name: "site" }))
+    writeFileSync(join(repo, "site", "package-lock.json"), JSON.stringify({ lockfileVersion: 3 }))
+    writeFileSync(join(repo, "site", "src", "index.ts"), "export const site = 1\n")
+
+    const cfgPath = join(dir, "config.json")
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        repoRoot: repo,
+        workspaceDepsMode: "external",
+        stateDir,
+        targets: [
+          { name: "pkg-a", kind: "package-build", packageDir: "pkg-a" },
+          { name: "pkg-site", kind: "package-build", packageDir: "site" },
+        ],
+      }),
+    )
+    const loaded = loadConfig(cfgPath)
+    assert.equal(loaded.ok, true)
+
+    const ran: string[] = []
+    const runner: CommandRunner = {
+      async run(command, options) {
+        const label = options?.cwd === join(repo, "site") ? "site" : options?.cwd === join(repo, "pkg-a") ? "pkg-a" : "root"
+        ran.push(`${label}:${command.join(" ")}`)
+        return { exitCode: 0, stdout: "ok\n", stderr: "" }
+      },
+    }
+
+    const failed = await updateTargets(loaded.config, { runner, skipUnchangedFailures: true })
+    assert.equal(failed.ok, false)
+    assert.equal(failed.results.find((r) => r.name === "pkg-a")?.action, "updated")
+    const siteResult = failed.results.find((r) => r.name === "pkg-site")
+    assert.equal(siteResult?.status, "failed")
+    assert.match(siteResult?.reason ?? "", /external workspace dependency refresh required: missing node_modules/)
+    assert.deepEqual(ran, ["pkg-a:npm run build"])
+
+    // Once host bootstrap creates site/node_modules, serve-mode automatically recovers without npm install.
+    ran.length = 0
+    mkdirSync(join(repo, "site", "node_modules"), { recursive: true })
+    const recovered = await updateTargets(loaded.config, { runner, skipUnchangedFailures: true })
+    assert.equal(recovered.ok, true)
+    assert.equal(recovered.results.find((r) => r.name === "pkg-site")?.action, "updated")
+    assert.deepEqual(ran, ["site:npm run build"])
   })
 })

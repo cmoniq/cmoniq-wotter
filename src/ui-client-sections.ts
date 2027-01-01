@@ -244,7 +244,16 @@ export const CLIENT_SECTIONS_SCRIPT = `
     const cmdBlock = el("div", "wot-drawer-block");
     cmdBlock.appendChild(el("p", "lc-group-label", item.status === "current" ? "CLI command" : "CLI fix command"));
     cmdBlock.appendChild(el("pre", "lc-text-well is-wrapped lc-mono", cmd));
-    cmdBlock.appendChild(makeCopyButton(cmd, "Copy command", false));
+    const drawerActions = el("div", "wot-head-inline");
+    drawerActions.appendChild(makeCopyButton(cmd, "Copy command", false));
+    const showOnMapBtn = el("button", "lc-button", "Show on Map");
+    showOnMapBtn.type = "button";
+    showOnMapBtn.setAttribute("data-show-on-map", item.name);
+    showOnMapBtn.addEventListener("click", () => {
+      if (typeof openSystemMapForTarget === "function") openSystemMapForTarget(item);
+    });
+    drawerActions.appendChild(showOnMapBtn);
+    cmdBlock.appendChild(drawerActions);
     detailBody.appendChild(cmdBlock);
 
     const desiredVal = item.desiredIdentity || "-";

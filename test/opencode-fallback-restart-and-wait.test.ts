@@ -177,7 +177,7 @@ process.exit(0)
   }
 }
 
-describe("SRQ-WOT-001, SRQ-WOT-002: idle fallback restart on plugin failure and shown deferral wait", () => {
+describe("SRQ-WOT-001, SRQ-WOT-002: idle fallback restart on plugin failure and shown deferral wait (WF-WOT-04)", () => {
   it("restarts idle OpenCode once when the plugin fails after reload, re-checks the plugin, and reports current", async () => {
     const m = createOpencodeMachine({
       activeResponses: [{}, {}],

@@ -46,7 +46,7 @@ test("TST-RZL-015: without a recorded unit, or with a broken registry, wotter re
   assert.equal(readOwnUnit(env), "wotter.service")
 })
 
-test("SRQ-WOT-003: self-restart schedules systemd-run with tight AccuracySec=100ms timer accuracy and logs failures", async (t) => {
+test("SRQ-WOT-003: self-restart schedules systemd-run with tight AccuracySec=100ms timer accuracy and logs failures (WF-WOT-05)", async (t) => {
   const { env, registryPath } = prepareMachine(t)
   const logDir = mkdtempSync(join(tmpdir(), "wotter-self-restart-log-"))
   t.after(() => rmSync(logDir, { recursive: true, force: true }))

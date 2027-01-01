@@ -329,10 +329,10 @@ describe("Shared interface map and health layer in wotter", () => {
         mapPayload.map.tools.components.map((c) => c.id).sort(),
         ["agents", "logs", "providers", "rattorney", "registry", "user", "wotter"],
       )
-      assert.equal(mapPayload.map.tools.interfaces.length, 12)
+      assert.equal(mapPayload.map.tools.interfaces.length, 13)
       assert.ok(
         mapPayload.map.tools.interfaces.some((edge) => edge.from === "wotter" && edge.to === "registry" && edge.type === "file"),
-        "clean 12-connection public map must include wotter -> registry",
+        "clean 13-connection public map must include wotter -> registry",
       )
       assert.equal(mapPayload.layers[0]?.endpoint, HEALTH_LAYER_ENDPOINT)
 
@@ -451,6 +451,17 @@ describe("Shared interface map and health layer in wotter", () => {
 
     try {
       await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" })
+      // Map stays lazily hidden in its modal until opened from the shared header trigger button.
+      const beforeOpen = await page.evaluate(() => ({
+        hasTrigger: Boolean(document.querySelector("#map-open-btn.lc-map-trigger")),
+        modalHidden: Boolean(document.getElementById("map-modal-layer")?.hidden),
+        inlineSectionExists: Boolean(document.getElementById("map-section")),
+      }))
+      assert.equal(beforeOpen.hasTrigger, true, "shared .lc-map-trigger header button must exist")
+      assert.equal(beforeOpen.modalHidden, true, "map modal must start closed")
+      assert.equal(beforeOpen.inlineSectionExists, false, "legacy inline #map-section must be removed")
+
+      await page.click("#map-open-btn")
       await page.waitForFunction(() => {
         const b = document.querySelector('#map-mount [data-part-id="wotter"] .lc-map-badge') as HTMLElement | null
         return Boolean(b && !b.hidden && b.textContent === "✓")
@@ -492,9 +503,20 @@ describe("Shared interface map and health layer in wotter", () => {
       assert.ok(rattorneyPanel.some((line) => line.includes("pkg-rattorney") && line.includes("outdated")))
       await page.click('#map-mount .lc-map-panel-layers a[href="#target=pkg-rattorney"]')
       await page.waitForFunction(() => document.getElementById("detail-drawer")?.getAttribute("data-open") === "true")
-      const drawerTitle = await page.evaluate(() => document.getElementById("detail-title")?.textContent ?? "")
-      assert.match(drawerTitle, /pkg-rattorney/)
-      await page.click("#detail-close-btn")
+      const afterTargetJump = await page.evaluate(() => ({
+        drawerTitle: document.getElementById("detail-title")?.textContent ?? "",
+        modalHidden: Boolean(document.getElementById("map-modal-layer")?.hidden),
+      }))
+      assert.match(afterTargetJump.drawerTitle, /pkg-rattorney/)
+      assert.equal(afterTargetJump.modalHidden, true, "following #target=... must close the map pop-up")
+
+      // Clicking "Show on Map" in the detail drawer re-opens the pop-up focused on rattorney.
+      await page.click('#detail-body button[data-show-on-map="pkg-rattorney"]')
+      await page.waitForFunction(() => {
+        const modal = document.getElementById("map-modal-layer")
+        const title = document.querySelector("#map-mount .lc-map-panel-head h2")?.textContent ?? ""
+        return Boolean(modal && !modal.hidden && /rattorney/i.test(title))
+      })
 
       await page.click('#map-mount [data-part-id="reqcoon"]')
       const reqcoonPanel = await page.evaluate(() =>
@@ -508,9 +530,9 @@ describe("Shared interface map and health layer in wotter", () => {
         assert.equal(badges[untargeted]?.text, "", `untargeted part "${untargeted}" must have empty badge text`)
       }
 
-      // Check #2b: stop the health layer server on purpose and refresh -> 'not available' and zero healthy signs.
+      // Check #2b: stop the health layer server on purpose and refresh inside modal -> 'not available' and zero healthy signs.
       await ui.close()
-      await page.click("#refresh-btn")
+      await page.click("#map-refresh-btn")
       await page.waitForFunction(() => {
         const notice = document.querySelector("#map-mount .lc-map-warning.is-unavailable")
         return Boolean(notice && notice.textContent?.includes("not available"))
@@ -558,7 +580,7 @@ describe("Shared interface map and health layer in wotter", () => {
     }
   })
 
-  it("shows wotter, rattorney, neutral parts and 12 connections in a clean HOME, and renders a private marker without logging it (live Chromium, WF-WOT-03)", async (t) => {
+  it("shows wotter, rattorney, neutral parts and 13 connections in a clean HOME, and renders a private marker without logging it (live Chromium, WF-WOT-03)", async (t) => {
     const browser = await getBrowser()
     if (!browser) {
       t.skip(browserSkipReason || "Browser unavailable")
@@ -630,8 +652,8 @@ describe("Shared interface map and health layer in wotter", () => {
     })
 
     try {
-      // Part A: Clean home, no private map -> wotter + rattorney + 5 neutral parts + 12 connections.
-      await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" })
+      // Part A: Clean home, no private map -> open pop-up via #map deep-link -> wotter + rattorney + 5 neutral parts + 13 connections.
+      await page.goto(`http://127.0.0.1:${port}/#map`, { waitUntil: "networkidle" })
       await page.waitForFunction(() => document.querySelectorAll("#map-mount .lc-map-node").length === 7)
 
       const cleanMetrics = await page.evaluate(() => {
@@ -649,8 +671,8 @@ describe("Shared interface map and health layer in wotter", () => {
       })
 
       assert.deepEqual(cleanMetrics.partIds, ["agents", "logs", "providers", "rattorney", "registry", "user", "wotter"])
-      assert.equal(cleanMetrics.lineCount, 12)
-      assert.equal(cleanMetrics.validPaths, 12)
+      assert.equal(cleanMetrics.lineCount, 13)
+      assert.equal(cleanMetrics.validPaths, 13)
       assert.equal(cleanMetrics.emptyLists, 0)
 
       // Part B: Add private overlay in ~/.config/cmoniq/map.json with unique marker name.
@@ -700,7 +722,7 @@ describe("Shared interface map and health layer in wotter", () => {
       assert.equal(privateMetrics.nodeNameText, MARKER_NAME)
       assert.equal(privateMetrics.panelTitle, MARKER_NAME)
       assert.equal(privateMetrics.badgeHidden, true, "private part without a target must show no health sign")
-      assert.equal(privateMetrics.lineCount, 13)
+      assert.equal(privateMetrics.lineCount, 14)
 
       // Part C: Malformed private overlay containing another marker must never log that marker either.
       const BROKEN_MARKER = "BrokenCanaryMarker5512"

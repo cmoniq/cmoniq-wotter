@@ -39,8 +39,71 @@ function renderProxyPage(tokenCss: string, title: string, bodyHtml: string): str
 }
 
 function wantsJson(req: IncomingMessage): boolean {
-  const accept = req.headers.accept ?? ""
-  return accept.includes("application/json") && !accept.includes("text/html")
+  const accept = (req.headers.accept ?? "").toLowerCase()
+  if (accept.includes("text/html")) return false
+  if (accept.includes("application/json")) return true
+  const contentType = (req.headers["content-type"] ?? "").toLowerCase()
+  if (contentType.includes("application/json") || contentType.includes("+json")) return true
+  const fetchDest = (req.headers["sec-fetch-dest"] ?? "").toLowerCase().trim()
+  if (fetchDest === "empty") return true
+  const method = (req.method ?? "GET").toUpperCase()
+  if (method !== "GET" && method !== "HEAD") return true
+  const pathname = (req.url ?? "/").split("?")[0] ?? "/"
+  return pathname === "/api" || pathname.startsWith("/api/")
+}
+
+const HTTP_DEFAULT_PORT = "80"
+
+function parseHttpHostPort(rawHost: string | undefined): { readonly hostname: string; readonly port: string } | null {
+  if (!rawHost) return null
+  const trimmed = rawHost.trim()
+  if (!trimmed || /[\s/?#@]/.test(trimmed)) return null
+  try {
+    const parsed = new URL(`http://${trimmed}`)
+    if (parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) return null
+    return { hostname: parsed.hostname.toLowerCase(), port: parsed.port || HTTP_DEFAULT_PORT }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Rewrite a browser `Origin` header to `upstreamOrigin` only when it strictly matches
+ * the incoming HTTP `Host` (same-origin request to `<slug>.localhost[:port]`).
+ * Cross-origin, wrong-port, non-HTTP, or malformed origins are forwarded untouched so
+ * upstream origin guards continue rejecting them.
+ */
+export function rewriteSameOriginHeader(
+  originHeader: string | undefined,
+  hostHeader: string | undefined,
+  upstreamOrigin: string,
+): string | undefined {
+  if (originHeader === undefined) return undefined
+  const trimmedOrigin = originHeader.trim()
+  if (!trimmedOrigin || trimmedOrigin.endsWith("/")) return originHeader
+  const incomingHost = parseHttpHostPort(hostHeader)
+  if (!incomingHost) return originHeader
+  try {
+    const parsedOrigin = new URL(trimmedOrigin)
+    if (
+      parsedOrigin.protocol !== "http:" ||
+      parsedOrigin.username ||
+      parsedOrigin.password ||
+      parsedOrigin.pathname !== "/" ||
+      parsedOrigin.search ||
+      parsedOrigin.hash
+    ) {
+      return originHeader
+    }
+    const originHost = parsedOrigin.hostname.toLowerCase()
+    const originPort = parsedOrigin.port || HTTP_DEFAULT_PORT
+    if (originHost === incomingHost.hostname && originPort === incomingHost.port) {
+      return upstreamOrigin
+    }
+    return originHeader
+  } catch {
+    return originHeader
+  }
 }
 
 function requestPortFromHost(hostHeader: string | undefined, fallbackPort: number): number {
@@ -66,7 +129,12 @@ export function handleLocalhostProxyRequest(
   if (!route) {
     if (wantsJson(req)) {
       res.writeHead(404, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" })
-      res.end(JSON.stringify({ error: "unknown_local_service", host: `${slug}.localhost` }))
+      const body = JSON.stringify({
+        error: "unknown_local_service",
+        host: `${slug}.localhost`,
+        detail: `No local service is registered at ${slug}.localhost.`,
+      })
+      res.end(req.method === "HEAD" ? "" : body)
       return
     }
     const links = [...routes.bySlug.values()]
@@ -99,6 +167,9 @@ export function handleLocalhostProxyRequest(
 
   const outboundHeaders: Record<string, string | string[] | undefined> = { ...req.headers }
   outboundHeaders["host"] = `${route.upstreamHost}:${route.upstreamPort}`
+  if (typeof req.headers.origin === "string") {
+    outboundHeaders["origin"] = rewriteSameOriginHeader(req.headers.origin, req.headers.host, route.upstreamOrigin)
+  }
   if (req.headers.host) outboundHeaders["x-forwarded-host"] = req.headers.host
   outboundHeaders["x-forwarded-proto"] = "http"
   outboundHeaders["x-forwarded-for"] = "127.0.0.1"
@@ -130,7 +201,13 @@ export function handleLocalhostProxyRequest(
     }
     if (wantsJson(req)) {
       res.writeHead(502, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" })
-      res.end(JSON.stringify({ error: "upstream_unavailable", service: route.targetName, upstream: route.upstreamOrigin }))
+      const body = JSON.stringify({
+        error: "upstream_unavailable",
+        service: route.targetName,
+        upstream: route.upstreamOrigin,
+        detail: `${route.label} is not running or is restarting (${route.upstreamOrigin}) — wait a moment and try again.`,
+      })
+      res.end(req.method === "HEAD" ? "" : body)
       return
     }
     const html = renderProxyPage(
@@ -172,7 +249,14 @@ export function handleLocalhostUpgrade(
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
       const k = req.rawHeaders[i]!
       const v = req.rawHeaders[i + 1] ?? ""
-      lines.push(k.toLowerCase() === "host" ? `${k}: ${route.upstreamHost}:${route.upstreamPort}` : `${k}: ${v}`)
+      const lowerKey = k.toLowerCase()
+      if (lowerKey === "host") {
+        lines.push(`${k}: ${route.upstreamHost}:${route.upstreamPort}`)
+      } else if (lowerKey === "origin") {
+        lines.push(`${k}: ${rewriteSameOriginHeader(v, req.headers.host, route.upstreamOrigin) ?? v}`)
+      } else {
+        lines.push(`${k}: ${v}`)
+      }
     }
     if (req.headers.host) lines.push(`X-Forwarded-Host: ${req.headers.host}`)
     lines.push("X-Forwarded-Proto: http", "", "")

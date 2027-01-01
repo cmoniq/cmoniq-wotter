@@ -9,6 +9,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { AgenticIde } from "@cmoniq/cmoniq-ide-adapter"
 import { AGENTIC_IDES } from "@cmoniq/cmoniq-ide-adapter"
+import { connectFrom } from "@cmoniq/cmoniq-logging"
 import { defaultConfigPath } from "./config.js"
 import { applyControlPlanePlan, type ApplyDeps } from "./control-plane-apply.js"
 import { runControlPlaneToggle } from "./control-plane-toggle.js"
@@ -301,6 +302,7 @@ export async function handleWotterMcpLine(rawLine: string, deps: WotterMcpDeps =
 export async function runWotterMcpStdio(
   options: WotterMcpDeps & { readonly input?: NodeJS.ReadableStream; readonly output?: NodeJS.WritableStream } = {},
 ): Promise<void> {
+  connectFrom("agents", "mcp")
   const input = options.input ?? process.stdin
   const output = options.output ?? process.stdout
   let remainder = ""

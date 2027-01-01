@@ -334,6 +334,7 @@ describe("Cross-tool reqcoon map layers in wotter", () => {
 
       try {
         await page.goto(`http://127.0.0.1:${ui.port}/`, { waitUntil: "networkidle" })
+        await page.click("#map-open-btn")
         await page.waitForFunction(() => {
           const b = document.querySelector('#map-mount [data-part-id="wotter"] .lc-map-badge') as HTMLElement | null
           return Boolean(b && !b.hidden && b.textContent === "✓")
@@ -371,7 +372,7 @@ describe("Cross-tool reqcoon map layers in wotter", () => {
         assert.deepEqual(layerHits, [REQUIREMENTS_LAYER_ENDPOINT, WORKFLOWS_LAYER_ENDPOINT])
 
         await stubReqcoon.close()
-        await page.click("#refresh-btn")
+        await page.click("#map-refresh-btn")
         await page.waitForFunction(() => {
           const notices = Array.from(document.querySelectorAll("#map-mount .lc-map-warning.is-unavailable")).map((el) => el.textContent ?? "")
           return notices.some((text) => text.includes("Requirements: not available")) && notices.some((text) => text.includes("Workflows: not available"))

@@ -11,6 +11,7 @@ import { serveLoop } from "../src/serve.js"
 import { readTaskybaraPauseSnapshot, type TaskybaraPauseSnapshot } from "../src/taskybara-pause.js"
 import { resolveUiBrand } from "../src/ui-brands.js"
 import { isLocalUiTarget, remediationCommandForTarget, sortAttentionFirst } from "../src/ui-cockpit.js"
+import { remediationGuideForTarget } from "../src/ui-remediation.js"
 import { startStatusUiServer, UI_BIND_HOST } from "../src/ui-server.js"
 import { DESIGN_TOKENS_REL_PATH } from "../src/ui-tokens.js"
 
@@ -685,6 +686,14 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       remediationCommandForTarget({ name: "board-outbox", kind: "health-check", reason: "HTTP 502" }),
       "wotter status board-outbox",
     )
+    const missingUnitGuide = remediationGuideForTarget({
+      name: "timer-custom-janitor",
+      kind: "health-check",
+      status: "failed",
+      reason: 'systemd unit "custom-janitor.timer" is not loaded (LoadState=not-found)',
+    })
+    assert.equal(missingUnitGuide.heading, "Install missing systemd unit")
+    assert.match(missingUnitGuide.instruction, /LoadState=not-found/)
 
     const dir = makeTempDir()
     const repoRoot = resolveUiTestRepoRoot(dir)

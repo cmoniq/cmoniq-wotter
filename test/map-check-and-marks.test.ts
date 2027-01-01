@@ -63,7 +63,7 @@ function makeEnv(dir: string, tools: readonly string[]): { readonly env: NodeJS.
   return { env, xdgConfig }
 }
 
-describe("SRQ-WOT-019: wotter map check [--json]", () => {
+describe("SRQ-WOT-019: wotter map check [--json] (WF-WOT-04)", () => {
   it("reports absent extension and exits 0 when recommendations are followed or proposed", async () => {
     const dir = makeTempDir()
     const { env, xdgConfig } = makeEnv(dir, ["squirrelevant", "quotapus"])
@@ -200,7 +200,7 @@ describe("SRQ-WOT-019: wotter map check [--json]", () => {
 })
 
 describe("SRQ-WOT-020: wotter serve cyclic map check and connection marks on web UI map", () => {
-  it("repeats the connection check in every wotter serve update cycle", async () => {
+  it("repeats the connection check in every wotter serve update cycle (WF-WOT-05)", async () => {
     const dir = makeTempDir()
     const { env } = makeEnv(dir, ["wotter"])
     const config = buildUserModeConfig({ env, uiPort: 0, stateDir: join(dir, "state") })
@@ -233,7 +233,7 @@ describe("SRQ-WOT-020: wotter serve cyclic map check and connection marks on web
     assert.equal(checkRuns, 3, "connection check must repeat once per serve update cycle")
   })
 
-  it("marks wrong, not-installed, and not-checkable connections on the web UI map even when endpoints are not installed", async () => {
+  it("marks wrong, not-installed, and not-checkable connections on the web UI map even when endpoints are not installed (WF-WOT-03)", async () => {
     const dir = makeTempDir()
     // Only squirrelevant and reqcoon are installed; quotapus and rattorney are NOT installed.
     const { env, xdgConfig } = makeEnv(dir, ["wotter", "squirrelevant", "reqcoon"])

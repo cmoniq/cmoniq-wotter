@@ -302,6 +302,8 @@ export interface TargetLogState {
 /** Persistent state file written by wotter in stateDir. */
 export interface WotterState {
   workspaceDepsHash?: string
+  /** Last refreshed dependency hash per standalone packageDir that owns its own package-lock.json. */
+  standaloneDepsHashes?: Record<string, string>
   appliedIdentity: Record<string, string>
   failures: Record<string, TargetFailureRecord>
   lastLogged?: Record<string, TargetLogState>

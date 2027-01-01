@@ -50,7 +50,7 @@ function makeMachine(installed: readonly string[], registered: readonly string[]
   return { env, stateDir, ran, runner, planUninstall }
 }
 
-describe("SRQ-WOT-008: the removal of a pack of which only some tools are installed", () => {
+describe("SRQ-WOT-008: the removal of a pack of which only some tools are installed (WF-WOT-06)", () => {
   it("removes the installed tools, never runs the command of a missing one, and names what it left out", async () => {
     const { env, stateDir, ran, runner, planUninstall } = makeMachine(["squirrelevant", "quotapus", "wotter"])
     const created = planUninstall(["full"])

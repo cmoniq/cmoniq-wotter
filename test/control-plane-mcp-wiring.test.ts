@@ -45,7 +45,7 @@ afterEach(() => {
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
 })
 
-describe("SRQ-WOT-013: the MCP server of wotter reaches an IDE only when the operator asks for it", () => {
+describe("SRQ-WOT-013: the MCP server of wotter reaches an IDE only when the operator asks for it (WF-WOT-06)", () => {
   it("wires no MCP server of wotter for a pack that does not hold wotter", async () => {
     const dir = makeTempDir()
     const steps = await planSteps(["plan", "install", "core", "--wire-mcp"], dir)

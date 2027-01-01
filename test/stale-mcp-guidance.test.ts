@@ -350,7 +350,7 @@ describe("stale MCP server diagnosis, revalidation and guidance in wotter", () =
     assertSameRouting(entries, IDE_ALPHA)
   })
 
-  it("publishes a clearing publication and invalidates the queued warning after a recovery", async () => {
+  it("publishes a clearing publication and invalidates the queued warning after a recovery (WF-WOT-04)", async () => {
     const server = startServer(OUTDATED_BUILD)
     const pid = server.pid!
     const bodies: string[] = []
@@ -407,7 +407,7 @@ describe("stale MCP server diagnosis, revalidation and guidance in wotter", () =
     assert.doesNotMatch(text, new RegExp(OUTDATED_BUILD))
   })
 
-  it("clears stale guidance before the next poll on /mcp reconnect (process exit) during serveLoop", async () => {
+  it("clears stale guidance before the next poll on /mcp reconnect (process exit) during serveLoop (WF-WOT-05)", async () => {
     const stateDir = mkdtempSync(join(tmpdir(), "wotter-stale-reconnect-"))
     const server = startServer(OUTDATED_BUILD)
     const pid = server.pid!

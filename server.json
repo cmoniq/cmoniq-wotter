@@ -3,7 +3,7 @@
   "name": "io.github.cmoniq/wotter",
   "title": "Cmoniq Manager (wotter)",
   "description": "Discover, plan, install, update, and monitor local Cmoniq packs with plan-and-apply approval",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "websiteUrl": "https://cmoniq.eu/#tool-wotter",
   "icons": [
     {
@@ -29,7 +29,7 @@
     {
       "registryType": "npm",
       "identifier": "@cmoniq/cmoniq-wotter",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "transport": {
         "type": "stdio"
       },

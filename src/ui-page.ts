@@ -13,12 +13,14 @@ import { PAGE_STYLES } from "./ui-styles.js"
 
 export { UI_AUTO_REFRESH_MS }
 
+const MAP_TRIGGER_ICON_SVG = `<svg class="lc-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="3.5" cy="4" r="1.6"/><circle cx="12.5" cy="4" r="1.6"/><circle cx="8" cy="12" r="1.6"/><line x1="5.1" y1="4" x2="10.9" y2="4"/><line x1="4.4" y1="5.4" x2="7.1" y2="10.6"/><line x1="11.6" y1="5.4" x2="8.9" y2="10.6"/></svg>`
+
 const PAGE_SCRIPT = `${buildClientScript()}
   ${CLIENT_MAP_SCRIPT}
   ${COCKPIT_SWITCHER_SCRIPT}
   ${INFO_DIALOG_SCRIPT}
   void refreshAvailableCockpits(false);
-  void refreshSystemMap(false);
+  initSystemMapDialog();
 })();
 `
 
@@ -78,6 +80,7 @@ ${PAGE_STYLES}
     <div class="controls">
       <a id="open-full-link" class="lc-button lc-button-small lc-pane-only" href="/" target="_blank" rel="noopener noreferrer">Open full</a>
       <button id="refresh-btn" class="lc-button" type="button" title="Refresh live status (r)">Refresh</button>
+      <button id="map-open-btn" class="lc-map-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="map-dialog" title="Open System Map">${MAP_TRIGGER_ICON_SVG}<span class="lc-top-bar-label">Map</span></button>
       ${THEME_TOGGLE_HTML}
       <button id="info-open-btn" class="lc-info-trigger lc-pane-hide" type="button" aria-label="Explain wotter cockpit" aria-haspopup="dialog" aria-expanded="false" aria-controls="info-modal-layer" title="How to read wotter">i</button>
     </div>
@@ -106,12 +109,23 @@ ${PAGE_STYLES}
 
     <section id="cockpit" class="lc-panel wot-launcher" aria-labelledby="cockpit-heading" hidden>${initialCockpitHtml}</section>
 
-    <section id="map-section" class="lc-panel wot-map-panel" aria-labelledby="map-heading">
-      <header class="lc-panel-head">
-        <h2 id="map-heading">System Map</h2>
-        <span id="map-meta" class="lc-small-print lc-mono">Loading map…</span>
+    <section id="inventory-section" class="wot-inventory" aria-label="Healthy inventory" hidden></section>
+  </main>
+
+  <div id="map-modal-layer" class="lc-modal-layer" hidden>
+    <div id="map-modal-scrim" class="lc-modal-scrim"></div>
+    <section id="map-dialog" class="lc-map-dialog" role="dialog" aria-modal="true" aria-labelledby="map-heading" tabindex="-1">
+      <header class="lc-map-dialog-head">
+        <div class="lc-map-dialog-title-wrap">
+          <h2 id="map-heading" class="lc-map-dialog-title">System Map</h2>
+          <span id="map-meta" class="lc-small-print lc-mono">Loading map…</span>
+        </div>
+        <div class="lc-map-dialog-actions">
+          <button id="map-refresh-btn" class="lc-button lc-button-small" type="button">Refresh</button>
+          <button id="map-close-btn" class="lc-icon-button is-quiet" type="button" aria-label="Close System Map">${CLOSE_ICON_SVG}</button>
+        </div>
       </header>
-      <div class="lc-panel-body wot-map-body">
+      <div class="lc-map-dialog-body">
         <div id="map-mount" class="wot-map-mount">
           <div class="lc-loading" role="status" aria-live="polite">
             <span class="lc-loading-icon" aria-hidden="true"></span>
@@ -120,9 +134,7 @@ ${PAGE_STYLES}
         </div>
       </div>
     </section>
-
-    <section id="inventory-section" class="wot-inventory" aria-label="Healthy inventory" hidden></section>
-  </main>
+  </div>
 
   <div id="detail-backdrop" class="lc-drawer-backdrop" hidden></div>
   <aside
