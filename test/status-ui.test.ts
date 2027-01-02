@@ -257,7 +257,7 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
   it("contains zero raw colour literals or raw pixel box-shadows in UI source files (SRQ-HRN-109)", () => {
     const rawColourPattern = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/
     for (const file of [
-      "src/ui-tokens.ts", "src/ui-styles.ts", "src/ui-brands.ts", "src/ui-cockpit.ts", "src/ui-cockpit-switcher.ts",
+      "src/ui-tokens.ts", "src/ui-styles.ts", "src/ui-brands.ts", "src/ui-cockpit.ts", "src/ui-cockpit-switcher.ts", "src/ui-structure-icons.ts",
       "src/ui-client-script.ts", "src/ui-client-attention.ts", "src/ui-remediation.ts", "src/ui-client-sections.ts",
       "src/ui-client-map.ts", "src/ui-map.ts", "src/ui-map-health.ts", "src/ui-info-dialog.ts",
       "src/ui-page.ts", "src/ui-proxy.ts", "src/ui-task-draft.ts", "src/ui-create-task.ts", "src/ui-server.ts", "src/taskybara-pause.ts",
@@ -642,8 +642,9 @@ describe("SRQ-WOT-006 & SRQ-HRN-109: lean loopback read-only status Web UI", () 
       assert.equal(bodyHtml.includes('id="summary"'), false, "redundant KPI strip container must be removed")
       assert.equal(bodyHtml.includes("lc-kpi"), false, "redundant KPI tiles must be removed")
       assert.equal(bodyHtml.includes('id="attention-text"'), false, "duplicate attention summary sentence above overview strip must be removed")
-      assert.ok(bodyHtml.includes('id="overview-strip"'), "Quick Overview lc-summary-strip must be rendered")
-      assert.ok(bodyHtml.includes('class="lc-summary-strip"'), "Quick Overview must use canonical .lc-summary-strip")
+      assert.ok(bodyHtml.includes('id="overview-strip"'), "Quick Overview lc-glance-bar must be rendered")
+      assert.ok(bodyHtml.includes('class="lc-glance-bar"'), "Quick Overview must use canonical .lc-glance-bar")
+      assert.ok(bodyHtml.includes('lc-zone'), "Sections must use canonical .lc-zone framing")
       assert.ok(bodyHtml.includes('id="attention-section"'), "Focal #1 Needs Attention section must be present")
       assert.ok(bodyHtml.includes('lc-attn-primary'), "Needs Attention must use canonical .lc-attn-primary")
       assert.ok(bodyHtml.includes('id="inventory-section"'), "Healthy Inventory section must be present")

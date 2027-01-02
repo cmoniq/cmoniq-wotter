@@ -36,7 +36,10 @@
       "cooperatesWith": [
         "rattorney",
         "squirrelevant",
-        "tracehound"
+        "tracehound",
+        "reqcoon",
+        "quotapus",
+        "wotter"
       ]
     },
     {
@@ -47,7 +50,7 @@
       "layer": "governance",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-rattorney && rattorney init --yes",
-      "testedVersion": "0.20.0",
+      "testedVersion": "0.21.0",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -68,7 +71,9 @@
         "squirrelevant",
         "tracehound",
         "reqcoon",
-        "quotapus"
+        "quotapus",
+        "reqflect",
+        "wotter"
       ]
     },
     {
@@ -100,7 +105,9 @@
         "rizzstructions",
         "rattorney",
         "squirrelevant",
-        "reqcoon"
+        "reqcoon",
+        "reqflect",
+        "quotapus"
       ]
     },
     {
@@ -131,7 +138,8 @@
         "rizzstructions",
         "rattorney",
         "tracehound",
-        "quotapus"
+        "quotapus",
+        "wotter"
       ]
     },
     {
@@ -142,7 +150,7 @@
       "layer": "requirements",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-reqcoon && reqcoon init --yes",
-      "testedVersion": "0.12.1",
+      "testedVersion": "0.13.0",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -193,7 +201,9 @@
       "undoCommand": "npm uninstall -g @cmoniq/cmoniq-reqflect",
       "cooperatesWith": [
         "reqcoon",
-        "reqoncile"
+        "reqoncile",
+        "rattorney",
+        "tracehound"
       ]
     },
     {
@@ -204,7 +214,7 @@
       "layer": "context",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-quotapus",
-      "testedVersion": "0.10.0",
+      "testedVersion": "0.10.1",
       "hasInit": true,
       "hasDaemon": true,
       "daemonCommand": "quotapus serve",
@@ -226,7 +236,8 @@
         "tracehound",
         "taskybara",
         "squirrelevant",
-        "rattorney"
+        "rattorney",
+        "wotter"
       ]
     },
     {
@@ -237,7 +248,7 @@
       "layer": "collaboration",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-converseal",
-      "testedVersion": "0.5.0",
+      "testedVersion": "0.5.2",
       "hasInit": false,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -263,7 +274,7 @@
       "layer": "governance",
       "tier": "free",
       "installCommand": "npm install -g @cmoniq/cmoniq-wotter && wotter init --yes",
-      "testedVersion": "0.9.0",
+      "testedVersion": "0.9.1",
       "hasInit": true,
       "hasDaemon": false,
       "daemonCommand": null,
@@ -283,7 +294,9 @@
       "cooperatesWith": [
         "rattorney",
         "rizzstructions",
-        "reqcoon"
+        "reqcoon",
+        "squirrelevant",
+        "quotapus"
       ]
     }
   ],

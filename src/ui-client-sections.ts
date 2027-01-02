@@ -98,9 +98,25 @@ export const CLIENT_SECTIONS_SCRIPT = `
   ${summarizeInventoryGroup.toString()}
   const summarizeGroup = summarizeInventoryGroup;
 
+  function makeCueKeyItem(tone, iconKey, label) {
+    const item = el("span", "lc-cue-item");
+    if (tone) {
+      item.setAttribute("data-tone", tone);
+      const dot = el("span", "lc-dot");
+      dot.setAttribute("data-tone", tone);
+      dot.setAttribute("aria-hidden", "true");
+      item.appendChild(dot);
+    } else if (iconKey) {
+      item.insertAdjacentHTML("beforeend", STRUCT_ICO[iconKey] || "");
+    }
+    item.appendChild(el("span", "", label));
+    return item;
+  }
+
   function renderHealthyInventory(targets) {
     if (!inventorySectionEl) return;
     const healthy = targets.filter((t) => t.status === "current");
+    inventorySectionEl.className = "lc-zone is-quiet is-compact wot-inventory";
     inventorySectionEl.replaceChildren();
 
     const populated = GROUPS.map(([kind, title]) => {
@@ -109,14 +125,7 @@ export const CLIENT_SECTIONS_SCRIPT = `
       return { kind, title, items, allKind, summary: summarizeGroup(kind, items, allKind) };
     }).filter((g) => g.items.length > 0);
 
-    const headRow = el("div", "wot-inv-head");
-    const headingWrap = el("div", "lc-section-head");
-    headingWrap.appendChild(el("h2", "lc-group-label", "Healthy Inventory"));
-    headingWrap.appendChild(
-      el("span", "lc-small-print lc-mono", healthy.length + "/" + targets.length + " current across " + populated.length + " groups"),
-    );
-    headRow.appendChild(headingWrap);
-
+    const actions = [];
     if (populated.length > 0) {
       const allOpen = populated.every((g) => openInventoryKinds.has(g.kind));
       const toggleAllBtn = el("button", "lc-text-button", allOpen ? "Collapse all" : "Expand all");
@@ -126,15 +135,24 @@ export const CLIENT_SECTIONS_SCRIPT = `
         else for (const g of populated) openInventoryKinds.add(g.kind);
         renderHealthyInventory(targets);
       });
-      headRow.appendChild(toggleAllBtn);
+      actions.push(toggleAllBtn);
     }
-    inventorySectionEl.appendChild(headRow);
+    inventorySectionEl.appendChild(makeZoneHead({
+      icon: "inventory",
+      title: "Healthy Inventory",
+      count: healthy.length + "/" + targets.length,
+      countTone: "good",
+      caption: populated.length + " groups · Click row for diff",
+      actions,
+    }));
 
+    const zoneBody = el("div", "lc-zone-body");
     if (populated.length === 0) {
       const empty = el("div", "lc-empty-state");
       empty.insertAdjacentHTML("beforeend", EMPTY_SVG);
       empty.appendChild(el("p", "lc-small-print", targets.length === 0 ? "No managed targets configured." : "All managed targets currently need attention above."));
-      inventorySectionEl.appendChild(empty);
+      zoneBody.appendChild(empty);
+      inventorySectionEl.appendChild(zoneBody);
       return;
     }
 
@@ -201,7 +219,19 @@ export const CLIENT_SECTIONS_SCRIPT = `
       fold.appendChild(body);
       stack.appendChild(fold);
     }
-    inventorySectionEl.appendChild(stack);
+    zoneBody.appendChild(stack);
+    const cueStrip = el("div", "lc-cue-strip wot-cue-footer");
+    cueStrip.setAttribute("aria-label", "Cockpit symbol key");
+    cueStrip.append(
+      makeCueKeyItem("good", "", "Current"),
+      makeCueKeyItem("warn", "", "Drift → Create task"),
+      makeCueKeyItem("bad", "", "Failed"),
+      el("span", "lc-cue-sep"),
+      makeCueKeyItem("", "launchers", "Tile → Open UI"),
+      makeCueKeyItem("", "inventory", "Row → Build diff"),
+    );
+    zoneBody.appendChild(cueStrip);
+    inventorySectionEl.appendChild(zoneBody);
   }
 
   function renderDetailDrawerContent(item) {

@@ -145,7 +145,7 @@ wotter toggle enable --ide codex rattorney
 wotter serve
 ```
 
-An update plan installs the packages, runs `<tool> update` and then `<tool> doctor` for every planned tool, and reports failure when a doctor of a planned tool fails.
+An update plan installs the packages, runs `<tool> update` and then `<tool> doctor` where the tool has them, and reports failure when a doctor of a planned tool fails. `wotter` itself gets no update step: a nested `wotter update` would meet the single-flight lock that `wotter apply` holds.
 
 An update restarts a service only when that cuts off no session. When a service keeps its old version, `wotter apply` says so and names the command to restart it.
 

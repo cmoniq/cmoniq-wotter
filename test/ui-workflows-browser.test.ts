@@ -289,7 +289,7 @@ describe("SRQ-WOT-006: live Chromium proofs for WF-WOT-01 and WF-WOT-02", () => 
 
       // Clicking "Builds & Decks" expands npm-package healthy inventory group as well as package-build.
       await page.evaluate(() => {
-        const buttons = Array.from(document.querySelectorAll("#overview-strip button.lc-summary-item"))
+        const buttons = Array.from(document.querySelectorAll("#overview-strip button.lc-glance-item"))
         const btn = buttons.find((b) => b.textContent?.includes("Builds & Decks")) as HTMLButtonElement | undefined
         btn?.click()
       })
@@ -516,20 +516,68 @@ describe("SRQ-WOT-006: live Chromium proofs for WF-WOT-01 and WF-WOT-02", () => 
       )
       assert.match(lightHref, /\?theme=light/)
 
+      // Top-bar Brand Switcher keeps identical box geometry between disabled (0) and enabled (1) states,
+      // and keeps comic-ink borders (no blue border) when expanded.
+      const switcherGeometry = await page.evaluate(() => {
+        const btn = document.getElementById("cockpits-menu-btn") as HTMLButtonElement | null
+        const count = document.getElementById("cockpits-count") as HTMLElement | null
+        if (!btn || !count) return null
+        const inkProbe = document.createElement("span")
+        inkProbe.style.color = "var(--ink-contour)"
+        document.body.appendChild(inkProbe)
+        const inkContour = getComputedStyle(inkProbe).color
+        inkProbe.remove()
+        const enabledRect = btn.getBoundingClientRect()
+        const enabledBorder = getComputedStyle(btn).borderTopColor
+        const enabledCountBorder = getComputedStyle(count).borderTopColor
+        const savedText = count.textContent
+        btn.disabled = true
+        count.textContent = "0"
+        const disabledRect = btn.getBoundingClientRect()
+        const disabledBorder = getComputedStyle(btn).borderTopColor
+        const disabledCountBorder = getComputedStyle(count).borderTopColor
+        const disabledCueDisplay = getComputedStyle(btn.querySelector(".lc-brand-switcher-cue")!).display
+        btn.disabled = false
+        count.textContent = savedText
+        return {
+          inkContour,
+          widthDelta: Math.abs(enabledRect.width - disabledRect.width),
+          heightDelta: Math.abs(enabledRect.height - disabledRect.height),
+          enabledBorder,
+          disabledBorder,
+          enabledCountBorder,
+          disabledCountBorder,
+          disabledCueDisplay,
+        }
+      })
+      assert.ok(switcherGeometry)
+      assert.equal(switcherGeometry.widthDelta, 0, "disabled 0-siblings trigger width must match enabled trigger")
+      assert.equal(switcherGeometry.heightDelta, 0, "disabled 0-siblings trigger height must match enabled trigger")
+      assert.equal(switcherGeometry.enabledBorder, switcherGeometry.inkContour)
+      assert.equal(switcherGeometry.disabledBorder, switcherGeometry.inkContour)
+      assert.equal(switcherGeometry.disabledCountBorder, switcherGeometry.inkContour)
+      assert.notEqual(switcherGeometry.disabledCueDisplay, "none")
+
       // Top-bar Brand Switcher popover lists live sibling cockpit in _self and closes on Escape restoring focus.
       await page.click("#cockpits-menu-btn")
       await page.waitForFunction(() => !document.getElementById("cockpits-popover")?.hidden)
       const popoverInfo = await page.evaluate(() => {
+        const btn = document.getElementById("cockpits-menu-btn") as HTMLButtonElement | null
+        const count = document.getElementById("cockpits-count") as HTMLElement | null
         const link = document.querySelector("#cockpit-links a.cockpit-switch-row") as HTMLAnchorElement | null
         return {
-          count: document.getElementById("cockpits-count")?.textContent ?? "",
+          count: count?.textContent ?? "",
           href: link?.href ?? "",
           target: link?.target ?? "",
+          openBtnBorder: btn ? getComputedStyle(btn).borderTopColor : "",
+          openCountBorder: count ? getComputedStyle(count).borderTopColor : "",
         }
       })
       assert.equal(popoverInfo.count, "1")
       assert.match(popoverInfo.href, /\?theme=light/)
       assert.equal(popoverInfo.target, "")
+      assert.equal(popoverInfo.openBtnBorder, switcherGeometry.inkContour, "open trigger must keep comic-ink border")
+      assert.equal(popoverInfo.openCountBorder, switcherGeometry.inkContour, "open count pill must keep comic-ink border")
 
       await page.keyboard.press("Escape")
       await page.waitForFunction(() => Boolean(document.getElementById("cockpits-popover")?.hidden))

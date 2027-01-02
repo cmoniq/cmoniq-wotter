@@ -31,9 +31,10 @@ describe("SRQ-WOT-011: an update plan installs the packages, updates every plann
     const dir = makeTempDir()
     const env = makeIsolatedEnv(dir)
     const stateDir = join(dir, "state")
+    const plannedTools = ["tracehound", "squirrelevant"]
 
     let planOut = ""
-    const planCode = await runCli(["plan", "update", "tracehound", "--json"], {
+    const planCode = await runCli(["plan", "update", ...plannedTools, "--json"], {
       env,
       planDeps: {
         stateDir,
@@ -52,12 +53,14 @@ describe("SRQ-WOT-011: an update plan installs the packages, updates every plann
       steps: { kind: string; tool: string; command: string[] }[]
       verifyCommands: { tool: string; command: string[] }[]
     }
-    const updateStep = plan.steps.find((s) => s.kind === "tool-update")
-    assert.deepEqual(updateStep?.command, ["tracehound", "update"])
-    assert.ok(
-      plan.verifyCommands.some((c) => c.command.join(" ") === "tracehound doctor --json"),
-      "the update plan checks the doctor of the planned tool",
-    )
+    for (const tool of plannedTools) {
+      const updateStep = plan.steps.find((s) => s.kind === "tool-update" && s.tool === tool)
+      assert.deepEqual(updateStep?.command, [tool, "update"])
+      assert.ok(
+        plan.verifyCommands.some((c) => c.command.join(" ") === `${tool} doctor --json`),
+        `the update plan checks the doctor of ${tool}`,
+      )
+    }
 
     const ran: string[][] = []
     let applyOut = ""
@@ -80,11 +83,13 @@ describe("SRQ-WOT-011: an update plan installs the packages, updates every plann
     const applied = JSON.parse(applyOut) as { ok: boolean; verification: { name: string; ok: boolean }[] }
     assert.equal(applied.ok, true)
 
-    const updateIndex = ran.findIndex((c) => c.join(" ") === "tracehound update")
-    const doctorIndex = ran.findIndex((c) => c.join(" ") === "tracehound doctor --json")
-    assert.ok(updateIndex >= 0, "the plan ran `<tool> update`")
-    assert.ok(doctorIndex >= 0, "the plan ran `<tool> doctor`")
-    assert.ok(updateIndex < doctorIndex, "`<tool> update` runs before `<tool> doctor`")
+    for (const tool of plannedTools) {
+      const updateIndex = ran.findIndex((c) => c.join(" ") === `${tool} update`)
+      const doctorIndex = ran.findIndex((c) => c.join(" ") === `${tool} doctor --json`)
+      assert.ok(updateIndex >= 0, `the plan ran \`${tool} update\``)
+      assert.ok(doctorIndex >= 0, `the plan ran \`${tool} doctor\``)
+      assert.ok(updateIndex < doctorIndex, `\`${tool} update\` runs before \`${tool} doctor\``)
+    }
     const plannedVersion = plan.packageVersions.find((v) => v.packageName === "@cmoniq/cmoniq-tracehound")?.version
     assert.ok(
       ran.some((c) => c[0] === "npm" && c.includes(`@cmoniq/cmoniq-tracehound@${plannedVersion}`)),

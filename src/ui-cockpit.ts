@@ -1,5 +1,6 @@
 import type { TargetKind, TargetStatus, WotterTarget } from "./types.js"
 import { EXTERNAL_SERVICE_ICONS, resolveUiBrand } from "./ui-brands.js"
+import { LAUNCHERS_ICON_SVG } from "./ui-structure-icons.js"
 
 /** One UI service surfaced in wotter's read-only Workspace Launchers strip. */
 export interface CockpitUiEntry {
@@ -227,12 +228,17 @@ export function renderCockpitInnerHtml(
   if (local.length > 0) summaryParts.push(`${local.length} local`)
   if (online.length > 0) summaryParts.push(`${online.length} online`)
   const head =
-    `<header class="lc-panel-head">` +
+    `<header class="lc-zone-head">` +
+    `<div class="lc-zone-lead">` +
+    `<span class="lc-zone-mark" aria-hidden="true">${LAUNCHERS_ICON_SVG}</span>` +
     `<h2 id="cockpit-heading">Workspace Launchers</h2>` +
-    `<span class="lc-small-print lc-mono">${summaryParts.join(" · ") || "0 UIs"}</span>` +
+    `<span class="lc-count" data-tone="secondary">${entries.length}</span>` +
+    `<span class="lc-zone-caption">1-click open</span>` +
+    `</div>` +
+    `<div class="lc-zone-actions"><span class="lc-small-print lc-mono">${summaryParts.join(" · ") || "0 UIs"}</span></div>` +
     `</header>`
   if (entries.length === 0) {
-    return `${head}<div class="lc-panel-body"><div class="lc-empty-state">${EMPTY_ICON_SVG}<p class="lc-small-print">No targets declare a uiUrl in this wotter configuration.</p></div></div>`
+    return `${head}<div class="lc-zone-body"><div class="lc-empty-state">${EMPTY_ICON_SVG}<p class="lc-small-print">No targets declare a uiUrl in this wotter configuration.</p></div></div>`
   }
   const localHtml =
     local.length > 0
@@ -245,5 +251,5 @@ export function renderCockpitInnerHtml(
         `<div class="lc-disclosure-body"><div class="lc-launcher-grid">${online.map((e) => renderLauncherCellHtml(e, embedPane)).join("")}</div></div>` +
         `</details>`
       : ""
-  return `${head}<div class="lc-panel-body wot-launcher-body">${localHtml}${onlineHtml}</div>`
+  return `${head}<div class="lc-zone-body wot-launcher-body">${localHtml}${onlineHtml}</div>`
 }

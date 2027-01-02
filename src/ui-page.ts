@@ -63,7 +63,7 @@ ${PAGE_STYLES}
             <span class="sr-only">wotter</span>
             <span class="lc-brand-switcher-cue" aria-hidden="true">
               <svg class="lc-brand-switcher-caret" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.25 6 7.75 9.5 4.25"/></svg>
-              <span id="cockpits-count" class="lc-count" data-tone="accent" hidden>0</span>
+              <span id="cockpits-count" class="lc-count" data-tone="accent">0</span>
             </span>
           </button>
         </h1>
@@ -101,15 +101,17 @@ ${PAGE_STYLES}
     </section>
 
     <div id="overview-band" class="wot-overview-band" hidden>
-      <section id="overview-strip" class="lc-summary-strip" aria-label="Quick overview" hidden></section>
+      <section id="overview-strip" class="lc-glance-bar" aria-label="Quick overview" hidden></section>
       <section id="taskybara-pause" class="lc-batch-gate" data-state="${pauseState}"${pauseToneAttr}${pauseHiddenAttr} aria-label="taskybara batch pause">${initialPauseHtml}</section>
     </div>
 
-    <section id="attention-section" class="wot-attention-section" aria-label="Targets needing attention" hidden></section>
+    <div id="cockpit-grid" class="wot-cockpit-grid" data-has-attention="false">
+      <section id="attention-section" class="lc-zone is-compact wot-attention-section" aria-label="Targets needing attention" hidden></section>
 
-    <section id="cockpit" class="lc-panel wot-launcher" aria-labelledby="cockpit-heading" hidden>${initialCockpitHtml}</section>
+      <section id="cockpit" class="lc-zone is-compact wot-launcher" data-tone="secondary" aria-labelledby="cockpit-heading" hidden>${initialCockpitHtml}</section>
+    </div>
 
-    <section id="inventory-section" class="wot-inventory" aria-label="Healthy inventory" hidden></section>
+    <section id="inventory-section" class="lc-zone is-quiet is-compact wot-inventory" aria-label="Healthy inventory" hidden></section>
   </main>
 
   <div id="map-modal-layer" class="lc-modal-layer" hidden>

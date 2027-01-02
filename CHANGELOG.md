@@ -2,6 +2,21 @@
 
 All notable changes to `@cmoniq/cmoniq-wotter` are documented in this file.
 
+## 0.9.1 - 2027-01-02
+
+### Changed
+
+- Added secondary-zone framing, glance-bar summaries, and refined above-the-fold layout in the Service Cockpit Web UI, and refreshed the bundled User Mode catalog.
+- Unified control-plane plan refusal payloads across `wotter plan` and `wotter apply`.
+
+### Fixed
+
+- Ordered published package versions by full semver precedence so `wotter plan ... --newest` selects the newest stable version even when the registry holds prereleases.
+
+### Documentation
+
+- Clarified `wotter plan update` behavior in `docs/quickstart.md` and bundled `use-wotter` guidance: `<tool> update` and `<tool> doctor` run for every planned tool that provides them, while `wotter` itself skips a nested `wotter update` step under `wotter apply`'s single-flight lock.
+
 ## 0.9.0 - 2027-01-01
 
 ### Added

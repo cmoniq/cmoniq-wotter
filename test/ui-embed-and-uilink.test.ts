@@ -56,6 +56,16 @@ describe("wotter ?embed=pane, #target=<name> deep link & target uiLink handoffs 
       /id="cockpits-menu-btn" class="lc-brand-switcher-trigger"[^>]*disabled/,
       "left brandmark trigger must start disabled when 0 siblings live",
     )
+    assert.match(
+      brandZoneMatch[1]!,
+      /id="cockpits-count" class="lc-count"[^>]*>0<\/span>/,
+      "left brandmark count badge must render 0 initially without hidden",
+    )
+    assert.doesNotMatch(
+      brandZoneMatch[1]!,
+      /id="cockpits-count"[^>]*\bhidden\b/,
+      "left brandmark count badge must stay visible at 0 siblings to prevent layout jump",
+    )
     assert.match(brandZoneMatch[1]!, /id="cockpits-popover" class="lc-popover lc-brand-switcher-popover"/, "left popover must use .lc-brand-switcher-popover")
     assert.match(pageHtml, /<dialog id="cockpits-palette" class="lc-dialog/)
     assert.match(pageHtml, /<h2 class="lc-info-dialog-title" id="cockpits-palette-title">Command palette<\/h2>/)

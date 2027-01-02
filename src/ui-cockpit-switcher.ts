@@ -104,7 +104,6 @@ export const COCKPIT_SWITCHER_SCRIPT = `
       cockpitsMenuBtn.removeAttribute("aria-label");
     }
     cockpitsCountEl.textContent = String(availableCockpits.length);
-    cockpitsCountEl.hidden = !hasSiblings;
     if (!hasSiblings) {
       closeCockpitsPopover();
       return;

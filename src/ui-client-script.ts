@@ -2,6 +2,7 @@ import { CLIENT_BRAND_SCRIPT } from "./ui-brands.js"
 import { CLIENT_ATTENTION_SCRIPT } from "./ui-client-attention.js"
 import { CLIENT_EMBED_SCRIPT } from "./ui-client-embed.js"
 import { CLIENT_SECTIONS_SCRIPT } from "./ui-client-sections.js"
+import { CLIENT_STRUCTURE_SCRIPT } from "./ui-structure-icons.js"
 import {
   CHEVRON_RIGHT_SVG,
   COPY_ICON_SVG,
@@ -35,6 +36,7 @@ export function buildClientScript(): string {
   let lastReverseDeps = new Map();
   let boardManuallyToggled = false;
   let boardOpenState = false;
+  let showAllAttention = false;
   const openInventoryKinds = new Set();
   let activeDrawerTargetName = null;
   let lastDrawerTrigger = null;
@@ -55,6 +57,7 @@ export function buildClientScript(): string {
   const errorDetailEl = document.getElementById("error-detail");
   const retryBtn = document.getElementById("retry-btn");
   const pauseEl = document.getElementById("taskybara-pause");
+  const cockpitGridEl = document.getElementById("cockpit-grid");
   const cockpitEl = document.getElementById("cockpit");
   const attentionSectionEl = document.getElementById("attention-section");
   const inventorySectionEl = document.getElementById("inventory-section");
@@ -159,49 +162,6 @@ export function buildClientScript(): string {
     return link;
   }
 
-  function makeCopyButton(command, label, compact) {
-    const btn = el("button", compact ? "lc-button lc-button-small" : "lc-button");
-    btn.type = "button";
-    btn.insertAdjacentHTML("beforeend", COPY_SVG);
-    const textSpan = el("span", "", label || "Copy fix");
-    btn.appendChild(textSpan);
-    btn.addEventListener("click", async (ev) => {
-      ev.stopPropagation();
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(command);
-        } else {
-          const ta = document.createElement("textarea");
-          ta.value = command;
-          ta.setAttribute("readonly", "");
-          ta.style.position = "fixed";
-          ta.style.opacity = "0";
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand("copy");
-          ta.remove();
-        }
-        const orig = textSpan.textContent;
-        textSpan.textContent = "Copied!";
-        setTimeout(() => { textSpan.textContent = orig; }, 1800);
-      } catch {
-        textSpan.textContent = "Copy failed";
-        setTimeout(() => { textSpan.textContent = label || "Copy fix"; }, 1800);
-      }
-    });
-    return btn;
-  }
-
-  function makeDisclosure(label, bodyNode, startOpen) {
-    const details = el("details", "lc-disclosure wot-sha-fold");
-    if (startOpen) details.open = true;
-    details.appendChild(el("summary", "", label));
-    const body = el("div", "lc-disclosure-body");
-    body.appendChild(bodyNode);
-    details.appendChild(body);
-    return details;
-  }
-
   ${CLIENT_EMBED_SCRIPT}
   function syncThemeSwitch() {
     const isLight = document.documentElement.getAttribute("data-theme") === "light";
@@ -218,6 +178,7 @@ export function buildClientScript(): string {
   });
 
   ${CLIENT_BRAND_SCRIPT}
+  ${CLIENT_STRUCTURE_SCRIPT}
 
   function makeLauncherCell(item) {
     const label = item.uiLabel || item.name;
@@ -263,22 +224,27 @@ export function buildClientScript(): string {
     const online = sortAttention(uiTargets.filter((t) => !isLocalUi(t)));
     const attentionAll = targets.filter((t) => t.status !== "current").length;
 
-    cockpitEl.className = "lc-panel wot-launcher " + (attentionAll > 0 ? "lc-attn-option" : "lc-attn-primary");
+    cockpitEl.className = "lc-zone is-compact wot-launcher " + (attentionAll > 0 ? "lc-attn-option" : "lc-attn-primary");
+    cockpitEl.setAttribute("data-tone", "secondary");
     cockpitEl.replaceChildren();
 
-    const head = el("header", "lc-panel-head");
-    const h2 = el("h2", "", "Workspace Launchers");
-    h2.id = "cockpit-heading";
     const healthyUi = uiTargets.filter((t) => t.status === "current").length;
     const summaryBits = [
       ...(local.length > 0 ? [local.length + " local"] : []),
       ...(online.length > 0 ? [online.length + " online"] : []),
       healthyUi + "/" + uiTargets.length + " current",
     ];
-    head.append(h2, el("span", "lc-small-print lc-mono", summaryBits.join(" · ")));
-    cockpitEl.appendChild(head);
+    cockpitEl.appendChild(makeZoneHead({
+      icon: "launchers",
+      title: "Workspace Launchers",
+      headingId: "cockpit-heading",
+      count: uiTargets.length,
+      countTone: "secondary",
+      caption: "1-click open",
+      actions: [el("span", "lc-small-print lc-mono", summaryBits.join(" · "))],
+    }));
 
-    const panelBody = el("div", "lc-panel-body wot-launcher-body");
+    const panelBody = el("div", "lc-zone-body wot-launcher-body");
     if (uiTargets.length === 0) {
       const empty = el("div", "lc-empty-state");
       empty.insertAdjacentHTML("beforeend", EMPTY_SVG);

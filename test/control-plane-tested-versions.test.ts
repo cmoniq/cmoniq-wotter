@@ -135,4 +135,31 @@ describe("SRQ-WOT-012: a plan names the versions of the tested set, `--newest` t
       assert.equal(entry.version, newerVersionOf(entry.packageName))
     }
   })
+
+  it("names the newest published version when the registry holds prereleases", async () => {
+    const dir = makeTempDir()
+    const env = makeIsolatedEnv(dir)
+
+    let planOut = ""
+    const planCode = await runCli(["plan", "install", "core", "--newest", "--json"], {
+      env,
+      planDeps: {
+        stateDir: join(dir, "state"),
+        probeNpmPrefix: () => ({ prefix: dir, writable: true }),
+        // The registry holds a release and two prereleases whose numbers order numerically.
+        readPublishedVersions: () => ["2.0.0-rc.9", "2.0.0-rc.10", "1.9.0"],
+        readInstalledVersion: () => null,
+        isToolConfigured: () => true,
+      },
+      io: { out: (t) => { planOut += t }, err: () => {} },
+    })
+    assert.equal(planCode, 0)
+    const plan = JSON.parse(planOut) as {
+      packageVersions: { packageName: string; version: string; source: string }[]
+    }
+    for (const entry of plan.packageVersions) {
+      assert.equal(entry.source, "newest-published")
+      assert.equal(entry.version, "2.0.0-rc.10")
+    }
+  })
 })

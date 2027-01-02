@@ -42,11 +42,11 @@ export const WOTTER_INFO_FLAVORS: readonly WotterInfoFlavorMeta[] = [
     id: "wotter.overview",
     project: "wotter",
     kind: "leaf",
-    coreComponent: "lc-batch-gate",
-    name: "Overview Strip & Batch Gate",
-    summary: "Live counts of current, outdated, deferred, and failed targets beside the taskybara batch pause gate.",
+    coreComponent: "lc-glance-bar",
+    name: "Glance Bar & Batch Gate",
+    summary: "Icon-backed jump counts of current, attention, and UI targets beside the taskybara batch pause gate.",
     explanation:
-      "The summary strip condenses every watched service, MCP server, and health check into scannable status counters beside the height-matched taskybara batch gate. When taskybara pauses automated batch runs or the registry cannot be read, the gate expands above the strip with reason, timestamp, actor, and registry path.",
+      "The glance bar condenses every watched service, MCP server, and health check into icon-backed jump tiles beside the height-matched taskybara batch gate. When taskybara pauses automated batch runs or the registry cannot be read, the gate expands above the bar with reason, timestamp, actor, and registry path.",
     anchor: "#overview-strip",
   },
   {
@@ -150,9 +150,9 @@ export const INFO_DIALOG_SCRIPT = `
       "wotter.home": () =>
         mk("div", { class: "wot-specimen-stack" }, [
           mk("div", { class: "wot-specimen-row", "data-part": "wotter.overview" }, [
-            mk("div", { class: "lc-summary-strip" }, [
-              mk("div", { class: "lc-summary-item" }, [mk("span", { class: "lc-summary-value lc-mono" }, ["12"]), mk("span", { class: "lc-summary-label" }, ["Healthy"])]),
-              mk("div", { class: "lc-summary-item", "data-tone": "warn" }, [mk("span", { class: "lc-summary-value lc-mono" }, ["1"]), mk("span", { class: "lc-summary-label" }, ["Attention"])]),
+            mk("div", { class: "lc-glance-bar" }, [
+              mk("div", { class: "lc-glance-item", "data-tone": "good" }, [mk("span", { class: "lc-glance-copy" }, [mk("span", { class: "lc-glance-val" }, ["12"]), mk("span", { class: "lc-glance-lbl" }, ["Healthy"])])]),
+              mk("div", { class: "lc-glance-item", "data-tone": "warn" }, [mk("span", { class: "lc-glance-copy" }, [mk("span", { class: "lc-glance-val" }, ["1"]), mk("span", { class: "lc-glance-lbl" }, ["Attention"])])]),
             ]),
             mk("div", { class: "lc-batch-gate", "data-state": "running" }, [
               mk("span", { class: "lc-dot", "data-tone": "good", "aria-hidden": "true" }),
@@ -199,9 +199,9 @@ export const INFO_DIALOG_SCRIPT = `
         ]),
       "wotter.overview": () =>
         mk("div", { class: "wot-specimen-stack" }, [
-          mk("div", { class: "lc-summary-strip" }, [
-            mk("div", { class: "lc-summary-item" }, [mk("span", { class: "lc-summary-value lc-mono" }, ["14"]), mk("span", { class: "lc-summary-label" }, ["Healthy"])]),
-            mk("div", { class: "lc-summary-item", "data-tone": "warn" }, [mk("span", { class: "lc-summary-value lc-mono" }, ["1"]), mk("span", { class: "lc-summary-label" }, ["Attention"])]),
+          mk("div", { class: "lc-glance-bar" }, [
+            mk("div", { class: "lc-glance-item", "data-tone": "good" }, [mk("span", { class: "lc-glance-copy" }, [mk("span", { class: "lc-glance-val" }, ["14"]), mk("span", { class: "lc-glance-lbl" }, ["Healthy"])])]),
+            mk("div", { class: "lc-glance-item", "data-tone": "warn" }, [mk("span", { class: "lc-glance-copy" }, [mk("span", { class: "lc-glance-val" }, ["1"]), mk("span", { class: "lc-glance-lbl" }, ["Attention"])])]),
           ]),
           mk("div", { class: "lc-batch-gate", "data-state": "running" }, [
             mk("span", { class: "lc-dot", "data-tone": "good", "aria-hidden": "true" }),

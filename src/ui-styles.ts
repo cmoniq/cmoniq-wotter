@@ -3,7 +3,7 @@ export const PAGE_STYLES = `
 body { margin: 0; min-height: 100vh; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.shell { max-width: 1180px; margin: 0 auto; padding: var(--space-4) var(--space-4) var(--space-7); display: grid; gap: var(--space-4); }
+.shell { max-width: 1240px; margin: 0 auto; padding: var(--space-3) var(--space-4) var(--space-6); display: grid; gap: var(--space-3); }
 
 .wot-topbar { position: relative; z-index: 40; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .wot-brand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
@@ -13,15 +13,20 @@ body { margin: 0; min-height: 100vh; }
 #refresh-btn { min-width: 96px; justify-content: center; }
 
 .wot-overview-band { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2) var(--space-3); }
-.wot-overview-band > .lc-summary-strip { flex: 1 1 680px; }
+.wot-overview-band > .lc-glance-bar { flex: 1 1 680px; }
+
+.wot-cockpit-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.wot-cockpit-grid[data-has-attention="true"] { grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); }
+.wot-cockpit-grid[data-has-attention="true"] #cockpit .lc-launcher-grid { grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: var(--space-2); }
 
 .wot-head-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.wot-attention-section { display: grid; gap: var(--space-3); }
-.wot-attn-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.wot-attn-stack { display: grid; gap: var(--space-3); }
+.wot-attention-section { min-inline-size: 0; }
+.wot-attn-stack { display: grid; gap: var(--space-2); }
+.wot-attn-more { display: flex; align-items: center; justify-content: flex-start; padding-block-start: var(--space-1); }
 .wot-attn-guide { display: grid; gap: var(--space-2); }
 
-.wot-launcher-body { display: grid; gap: var(--space-3); }
+.wot-launcher { min-inline-size: 0; }
+.wot-launcher-body { display: grid; gap: var(--space-2); }
 .wot-map-panel { min-width: 0; }
 .wot-map-body { min-width: 0; }
 .wot-map-mount { min-width: 0; }
@@ -29,9 +34,9 @@ body { margin: 0; min-height: 100vh; }
 .wot-service-ico { display: block; inline-size: 20px; block-size: 20px; flex: 0 0 auto; }
 .wot-drawer-mark { display: inline-block; inline-size: 24px; block-size: 24px; flex: 0 0 auto; }
 
-.wot-inventory { display: grid; gap: var(--space-3); }
-.wot-inv-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.wot-inv-stack { display: grid; gap: var(--space-2); }
+.wot-inventory { min-inline-size: 0; }
+.wot-inv-stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); align-items: start; }
+.wot-cue-footer { margin-block-start: var(--space-1); }
 
 .wot-detail-drawer { position: fixed; inset-block: 0; inset-inline-end: 0; width: min(460px, 100vw); max-width: 100vw; }
 .wot-detail-drawer:not([data-open="true"]) { transform: translateX(100%); }
@@ -57,6 +62,12 @@ body { margin: 0; min-height: 100vh; }
 @media (pointer: coarse) {
   .controls .lc-button, .lc-disclosure summary { min-height: 44px; min-width: 44px; }
 }
+@media (max-width: 1040px) {
+  .wot-cockpit-grid[data-has-attention="true"] { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 880px) {
+  .wot-inv-stack { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 720px) {
   .shell { padding: var(--space-3) var(--space-3) var(--space-6); }
   .wot-topbar { flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
@@ -67,6 +78,8 @@ body { margin: 0; min-height: 100vh; }
 [data-embed="pane"] .wot-topbar { flex-wrap: nowrap; padding: 4px var(--space-3); gap: var(--space-2); }
 [data-embed="pane"] .wot-brand { flex: 0 1 auto; flex-direction: row; align-items: center; }
 [data-embed="pane"] .controls { flex-wrap: nowrap; }
+[data-embed="pane"] .wot-cockpit-grid[data-has-attention="true"],
+[data-embed="pane"] .wot-inv-stack { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 640px) {
   .wot-overview-band > .lc-batch-gate[data-state="running"] { inline-size: 100%; justify-content: flex-start; }
 }

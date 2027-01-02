@@ -125,30 +125,38 @@ export const CLIENT_ATTENTION_SCRIPT = `
       return "";
     }
 
-    function addCell(value, label, tone, onClick) {
-      const btn = el("button", "lc-summary-item");
+    function addCell(iconKey, value, label, tone, onClick) {
+      const btn = el("button", "lc-glance-item");
       btn.type = "button";
       if (tone) btn.setAttribute("data-tone", tone);
-      btn.appendChild(el("span", "lc-summary-value", value));
-      btn.appendChild(el("span", "lc-summary-label", label));
+      const ico = el("span", "lc-glance-icon");
+      ico.setAttribute("aria-hidden", "true");
+      ico.insertAdjacentHTML("beforeend", STRUCT_ICO[iconKey] || STRUCT_ICO.inventory);
+      const copy = el("span", "lc-glance-copy");
+      copy.append(el("span", "lc-glance-val", value), el("span", "lc-glance-lbl", label));
+      const cue = el("span", "lc-glance-cue");
+      cue.setAttribute("aria-hidden", "true");
+      cue.insertAdjacentHTML("beforeend", CHEV_SVG);
+      btn.append(ico, copy, cue);
       btn.addEventListener("click", onClick);
       overviewStripEl.appendChild(btn);
     }
 
     addCell(
+      "attention",
       String(attention.length),
       attention.length === 1 ? "Needs attention" : "Need attention",
       failed > 0 ? "bad" : attention.length > 0 ? "warn" : "good",
       () => scrollToElement(attention.length > 0 ? attentionSectionEl : cockpitEl),
     );
-    addCell(healthy + "/" + targets.length, "Healthy", "good", () => scrollToElement(inventorySectionEl));
+    addCell("healthy", healthy + "/" + targets.length, "Healthy", "good", () => scrollToElement(inventorySectionEl));
     if (localUis.length > 0) {
       const localOk = localUis.filter((t) => t.status === "current").length;
-      addCell(localOk + "/" + localUis.length, "Local UIs", groupTone(localUis), () => scrollToElement(cockpitEl));
+      addCell("launchers", localOk + "/" + localUis.length, "Local UIs", groupTone(localUis) || "secondary", () => scrollToElement(cockpitEl));
     }
     if (onlineUis.length > 0) {
       const onlineOk = onlineUis.filter((t) => t.status === "current").length;
-      addCell(onlineOk + "/" + onlineUis.length, "Remote & Online", groupTone(onlineUis), () => {
+      addCell("online", onlineOk + "/" + onlineUis.length, "Remote & Online", groupTone(onlineUis) || "secondary", () => {
         boardManuallyToggled = true;
         boardOpenState = true;
         renderLauncher(targets);
@@ -158,7 +166,7 @@ export const CLIENT_ATTENTION_SCRIPT = `
     }
     if (serviceGroup.length > 0) {
       const svcOk = serviceGroup.filter((t) => t.status === "current").length;
-      addCell(svcOk + "/" + serviceGroup.length, "Services & MCP", groupTone(serviceGroup), () => {
+      addCell("services", svcOk + "/" + serviceGroup.length, "Services & MCP", groupTone(serviceGroup), () => {
         openInventoryKinds.add("service");
         openInventoryKinds.add("mcp-server");
         renderHealthyInventory(targets);
@@ -167,7 +175,7 @@ export const CLIENT_ATTENTION_SCRIPT = `
     }
     if (buildGroup.length > 0) {
       const bldOk = buildGroup.filter((t) => t.status === "current").length;
-      addCell(bldOk + "/" + buildGroup.length, "Builds & Decks", groupTone(buildGroup), () => {
+      addCell("builds", bldOk + "/" + buildGroup.length, "Builds & Decks", groupTone(buildGroup), () => {
         openInventoryKinds.add("package-build");
         openInventoryKinds.add("npm-package");
         openInventoryKinds.add("skills-rizzplay");
@@ -241,19 +249,17 @@ export const CLIENT_ATTENTION_SCRIPT = `
     if (!attentionSectionEl) return;
     const attention = sortAttention(targets.filter((t) => t.status !== "current"));
     attentionSectionEl.replaceChildren();
+    if (cockpitGridEl) cockpitGridEl.setAttribute("data-has-attention", attention.length > 0 ? "true" : "false");
     if (attention.length === 0) {
       attentionSectionEl.hidden = true;
+      attentionSectionEl.removeAttribute("data-tone");
       return;
     }
     attentionSectionEl.hidden = false;
     const hasFailed = attention.some((t) => t.status === "failed");
-
-    const head = el("header", "wot-attn-head");
-    const headingWrap = el("div", "lc-section-head");
-    headingWrap.appendChild(el("h2", "", "Needs Attention"));
-    const count = el("span", "lc-count", String(attention.length));
-    count.setAttribute("data-tone", hasFailed ? "bad" : "warn");
-    headingWrap.appendChild(count);
+    const zoneTone = hasFailed ? "bad" : "warn";
+    attentionSectionEl.className = "lc-zone is-compact wot-attention-section";
+    attentionSectionEl.setAttribute("data-tone", zoneTone);
 
     const tally = el("span", "lc-tally");
     for (const [statusKey, tone] of [["failed", "bad"], ["outdated", "warn"], ["stale", "warn"], ["deferred", "open"], ["unknown", "other"]]) {
@@ -264,12 +270,19 @@ export const CLIENT_ATTENTION_SCRIPT = `
         tally.appendChild(bit);
       }
     }
-    headingWrap.appendChild(tally);
-    head.appendChild(headingWrap);
-    attentionSectionEl.appendChild(head);
+    attentionSectionEl.appendChild(makeZoneHead({
+      icon: "attention",
+      title: "Needs Attention",
+      count: attention.length,
+      countTone: zoneTone,
+      extraLead: [tally],
+      caption: "Drift · 1-click task",
+    }));
 
+    const zoneBody = el("div", "lc-zone-body");
     const stack = el("div", "wot-attn-stack");
-    for (const item of attention) {
+    const visibleItems = showAllAttention ? attention : attention.slice(0, 3);
+    for (const item of visibleItems) {
       const tone = statusTone(item.status);
       const blocks = lastReverseDeps.get(item.name) || [];
 
@@ -351,6 +364,19 @@ export const CLIENT_ATTENTION_SCRIPT = `
       card.append(body, stub);
       stack.appendChild(card);
     }
-    attentionSectionEl.appendChild(stack);
+    zoneBody.appendChild(stack);
+    if (attention.length > 3) {
+      const moreBar = el("div", "wot-attn-more");
+      const hiddenCount = attention.length - 3;
+      const moreBtn = el("button", "lc-text-button", showAllAttention ? "Show top 3" : "Show +" + hiddenCount + " more needing attention");
+      moreBtn.type = "button";
+      moreBtn.addEventListener("click", () => {
+        showAllAttention = !showAllAttention;
+        renderAttentionSection(targets);
+      });
+      moreBar.appendChild(moreBtn);
+      zoneBody.appendChild(moreBar);
+    }
+    attentionSectionEl.appendChild(zoneBody);
   }
 `

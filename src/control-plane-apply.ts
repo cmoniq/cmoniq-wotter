@@ -131,6 +131,12 @@ function recordAppliedServices(stateDir: string, plan: ControlPlanePlan, tools: 
   if (changed) writeWotterState(stateDir, state)
 }
 
+/** Refuse a plan that cannot be applied, naming the verdict, what arrived and the way out. */
+function refusePlan(verdict: string, received: unknown, wayOut: string): { readonly ok: false; readonly reason: string } {
+  return { ok: false, reason: formatRefusal({ verdict, received, wayOut }) }
+}
+
+/** Load a plan of the state directory and hold it against the hash and the time the operator gave. */
 function loadValidatedPlan(
   planId: string,
   stateDir: string,
@@ -138,49 +144,28 @@ function loadValidatedPlan(
   requireHash: boolean,
   nowMs: number,
 ): { readonly ok: true; readonly plan: ControlPlanePlan; readonly planPath: string } | { readonly ok: false; readonly reason: string } {
-    if (!validateSafePlanId(planId)) {
-      return { ok: false, reason: formatRefusal({ verdict: `REFUSED: invalid planId "${planId}".`, received: planId, wayOut: 'Generate a plan first via "wotter plan <install|update|uninstall> <pack>" and pass its planId.' }) }
-    }
-    const planPath = join(plansDirectory(stateDir), `${planId}.json`)
-    if (!existsSync(planPath)) {
-      return { ok: false, reason: formatRefusal({ verdict: `REFUSED: plan "${planId}" was not found.`, received: planId, wayOut: 'Run "wotter plan <install|update|uninstall> <pack>" to generate a fresh plan.' }) }
-    }
+  if (!validateSafePlanId(planId)) {
+    return refusePlan(`REFUSED: invalid planId "${planId}".`, planId, 'Generate a plan first via "wotter plan <install|update|uninstall> <pack>" and pass its planId.')
+  }
+  const planPath = join(plansDirectory(stateDir), `${planId}.json`)
+  if (!existsSync(planPath)) {
+    return refusePlan(`REFUSED: plan "${planId}" was not found.`, planId, 'Run "wotter plan <install|update|uninstall> <pack>" to generate a fresh plan.')
+  }
 
   let plan: ControlPlanePlan
   try {
     plan = JSON.parse(readFileSync(planPath, "utf8")) as ControlPlanePlan
   } catch (err) {
-    return {
-      ok: false,
-      reason: formatRefusal({
-        verdict: `REFUSED: plan "${planId}" is unreadable or malformed JSON.`,
-        received: err instanceof Error ? err.message : String(err),
-        wayOut: 'Generate a fresh plan via "wotter plan ...".',
-      }),
-    }
+    return refusePlan(`REFUSED: plan "${planId}" is unreadable or malformed JSON.`, err instanceof Error ? err.message : String(err), 'Generate a fresh plan via "wotter plan ...".')
   }
 
   if (plan.consumed) {
-    return {
-      ok: false,
-      reason: formatRefusal({
-        verdict: `REFUSED: plan "${planId}" was already applied and cannot be replayed.`,
-        received: planId,
-        wayOut: 'Generate a fresh plan via "wotter plan ..." if you want to run again.',
-      }),
-    }
+    return refusePlan(`REFUSED: plan "${planId}" was already applied and cannot be replayed.`, planId, 'Generate a fresh plan via "wotter plan ..." if you want to run again.')
   }
 
   const expiresMs = Date.parse(plan.expiresAt)
   if (!Number.isFinite(expiresMs) || nowMs > expiresMs) {
-    return {
-      ok: false,
-      reason: formatRefusal({
-        verdict: `REFUSED: plan "${planId}" expired at ${plan.expiresAt}.`,
-        received: plan.expiresAt,
-        wayOut: 'Generate a fresh plan via "wotter plan ..." before applying.',
-      }),
-    }
+    return refusePlan(`REFUSED: plan "${planId}" expired at ${plan.expiresAt}.`, plan.expiresAt, 'Generate a fresh plan via "wotter plan ..." before applying.')
   }
 
   const recomputed = computePlanHash({
@@ -194,59 +179,24 @@ function loadValidatedPlan(
     rollbackCommands: plan.rollbackCommands,
   })
   if (recomputed !== plan.planHash) {
-    return {
-      ok: false,
-      reason: formatRefusal({
-        verdict: `REFUSED: plan "${planId}" failed integrity check (persisted hash mismatch).`,
-        received: plan.planHash,
-        wayOut: 'Discard the tampered plan file and generate a fresh plan via "wotter plan ...".',
-      }),
-    }
+    return refusePlan(`REFUSED: plan "${planId}" failed integrity check (persisted hash mismatch).`, plan.planHash, 'Discard the tampered plan file and generate a fresh plan via "wotter plan ...".')
   }
 
   if (requireHash && (!expectedHash || expectedHash.trim().length === 0)) {
-    return {
-      ok: false,
-      reason: formatRefusal({
-        verdict: `REFUSED: "planHash" is required to apply plan "${planId}".`,
-        received: expectedHash,
-        wayOut: `Pass the exact planHash returned by wotter_plan ("${plan.planHash}").`,
-      }),
-    }
+    return refusePlan(`REFUSED: "planHash" is required to apply plan "${planId}".`, expectedHash, `Pass the exact planHash returned by wotter_plan ("${plan.planHash}").`)
   }
   if (expectedHash !== undefined && expectedHash !== plan.planHash) {
-    return {
-      ok: false,
-      reason: formatRefusal({
-        verdict: `REFUSED: planHash mismatch for "${planId}".`,
-        received: expectedHash,
-        wayOut: `Pass the exact planHash "${plan.planHash}" returned by wotter plan, or create a new plan.`,
-      }),
-    }
+    return refusePlan(`REFUSED: planHash mismatch for "${planId}".`, expectedHash, `Pass the exact planHash "${plan.planHash}" returned by wotter plan, or create a new plan.`)
   }
 
   for (const step of plan.steps) {
     if (!ALLOWED_STEP_KINDS.has(step.kind)) {
-      return {
-        ok: false,
-        reason: formatRefusal({
-          verdict: `REFUSED: plan "${planId}" contains disallowed step kind "${String(step.kind)}".`,
-          received: step.kind,
-          wayOut: "Generate a fresh plan through wotter plan.",
-        }),
-      }
+      return refusePlan(`REFUSED: plan "${planId}" contains disallowed step kind "${String(step.kind)}".`, step.kind, "Generate a fresh plan through wotter plan.")
     }
   }
 
   if (!plan.preflight.ok) {
-    return {
-      ok: false,
-      reason: formatRefusal({
-        verdict: `REFUSED: preflight checks failed for plan "${planId}".`,
-        received: plan.preflight.blockers.join("; "),
-        wayOut: "Resolve the preflight blockers above and generate a fresh plan.",
-      }),
-    }
+    return refusePlan(`REFUSED: preflight checks failed for plan "${planId}".`, plan.preflight.blockers.join("; "), "Resolve the preflight blockers above and generate a fresh plan.")
   }
 
   return { ok: true, plan, planPath }
